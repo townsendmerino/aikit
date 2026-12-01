@@ -21,6 +21,10 @@ var attnRows = []kernreg.Row{
 	{Symbol: "avAcc64NEON32F16", Arch: "arm64", Dispatch: "avAcc64BlocksF16", Oracle: "TestAcc64F16NEON_isLoadBearing"},
 	{Symbol: "avAcc64NEON8G6", Arch: "arm64", Dispatch: "avAcc64GroupBlocks", Oracle: "TestAVAcc64NEON8G6_matchesGo"},
 	{Symbol: "qkAcc64NEON8G6", Arch: "arm64", Dispatch: "qkAcc64GroupKeys", Oracle: "TestQKAcc64NEON8G6_matchesGo"},
+	// SKETCH (KS2, branch ks-attn-qktranspose): not wired into a dispatch; checked by its own identity test.
+	{Symbol: "qkAcc64AVX16T", Arch: "amd64", Undispatched: "KS2 sketch, not wired", NoSlices: "KS2 sketch: covered by TestQkAcc64AVX16T_matchesAVX16AndGo", Oracle: "TestQkAcc64AVX16T_matchesAVX16AndGo"},
+	{Symbol: "qkAcc64AVX16TP", Arch: "amd64", Undispatched: "KS2 sketch, not wired", NoSlices: "KS2 sketch: covered by TestQkAcc64AVX16T_matchesAVX16AndGo", Oracle: "TestQkAcc64AVX16T_matchesAVX16AndGo"},
+	{Symbol: "qkAcc64AVX32Tiled", Arch: "amd64", Undispatched: "KS2 sketch, not wired", NoSlices: "KS2 sketch: covered by TestQkAcc64AVX16T_matchesAVX16AndGo", Oracle: "TestQkAcc64AVX16T_matchesAVX16AndGo"},
 }
 
 // avShape is one call of an AV kernel: nKeys keys of a block of width dims, value rows
