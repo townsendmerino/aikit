@@ -30,7 +30,8 @@ var w4a8Rows = []kernreg.Row{
 	{Symbol: "dotW4A8SplitHalf4RowFold", Arch: "arm64", Dispatch: "w4a8Row4Span", Oracle: "TestDotW4A8SplitHalf4RowFold_bitIdenticalToSplitHalf4Row"},
 	{Symbol: "dotW4A8SplitHalf4RowFoldF16", Arch: "arm64", Dispatch: "w4a8Row4SpanF16", Oracle: "TestDotW4A8SplitHalf4RowFoldF16_matchesF32"},
 	{Symbol: "dotW4A8Tile4RowSDOT", Arch: "arm64", Dispatch: "w4a8TileRows", Oracle: "TestW4A8Tile4RowSDOT_bitIdenticalToFoldSDOT"},
-	{Symbol: "dotW4A8Row4Tile4x4", Arch: "arm64", Dispatch: "w4a8Row4TileSpan", Oracle: "TestMatmulBTW4A8Row4TileInto_bitIdenticalToCanonical"},
+	{Symbol: "unpackW4A8Row4QuadI8", Arch: "arm64", Dispatch: "w4a8Row4TileSpan", Oracle: "TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row"},
+	{Symbol: "dotW4A8Row4Tile4x4I8", Arch: "arm64", Dispatch: "w4a8Row4TileSpan", Oracle: "TestMatmulBTW4A8Row4TileInto_bitIdenticalToCanonical"},
 }
 
 // w4a8Groups returns the group counts a W4A8 adapter sweeps: lo, lo+step, … up to 24

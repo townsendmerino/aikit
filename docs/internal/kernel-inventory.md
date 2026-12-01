@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-87 entry points: 42 amd64, 45 arm64.
+88 entry points: 42 amd64, 46 arm64.
 
-## linalg (59)
+## linalg (60)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -57,7 +57,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `dotW4A8FoldSDOT2Acc` | dot_w4a8_arm64.s | none: a measurement arm: the two-chain probe of the SDOT fold | `TestDotW4A8FoldSDOT2Acc_matchesOracle` |
 | arm64 | `dotW4A8FoldSDOT4Acc` | dot_w4a8_arm64.s | none: a measurement arm: the four-chain probe of the SDOT fold | `TestDotW4A8FoldSDOT4Acc_matchesOracle` |
 | arm64 | `dotW4A8FoldSDOTv2` | dot_w4a8_arm64.s | none: a measurement arm kept beside dotW4A8FoldSDOT for comparison | `TestDotW4A8FoldSDOTv2_matchesOracle` |
-| arm64 | `dotW4A8Row4Tile4x4` | dot_w4a8_tile_arm64.s | `w4a8Row4TileSpan` | `TestMatmulBTW4A8Row4TileInto_bitIdenticalToCanonical` |
+| arm64 | `dotW4A8Row4Tile4x4I8` | dot_w4a8_tile_arm64.s | `w4a8Row4TileSpan` | `TestMatmulBTW4A8Row4TileInto_bitIdenticalToCanonical` |
 | arm64 | `dotW4A8SplitHalf2Acc` | dot_w4a8_arm64.s | none: a measurement arm: two chains over the split-half layout | `TestDotW4A8SplitHalf2Acc_matchesOracle` |
 | arm64 | `dotW4A8SplitHalf4Acc` | dot_w4a8_arm64.s | none: a measurement arm: four chains over the split-half layout | `TestDotW4A8SplitHalf4Acc_matchesOracle` |
 | arm64 | `dotW4A8SplitHalf4Row` | dot_w4a8_arm64.s | `w4a8Row4Span` | `TestDotW4A8SplitHalf4RowFold_bitIdenticalToSplitHalf4Row` |
@@ -72,6 +72,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `quantizeF32NEON` | quant_act_arm64.s | `quantizeRowScaled` | `TestQuantActNEONKernels_matchScalar` |
 | arm64 | `quantizeInt4F32NEON` | quant_int4_arm64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
 | arm64 | `sdotIssuePeak` | sdot_peak_arm64.s | none (a register-only SDOT issue-rate probe (takes an iteration count)) | none (not swept: a register-only SDOT issue-rate probe (takes an iteration count)) |
+| arm64 | `unpackW4A8Row4QuadI8` | dot_w4a8_tile_arm64.s | `w4a8Row4TileSpan` | `TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row` |
 | arm64 | `w4a8LaneCorrNeg8` | dot_w4a8_fold_arm64.s | `matmulBTW4A8Row4Into` | `TestW4A8LaneCorrNeg8_matchesScalar` |
 
 ## linalg/attn (12)
