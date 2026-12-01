@@ -2,7 +2,11 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import (
+	"sync"
+
+	"github.com/townsendmerino/aikit/internal/cpufeat"
+)
 
 // dotW4A8Tile4RowAVX2 computes four W4A8 outputs in one call — four activation
 // rows, actStride bytes apart, against ONE weight row — into dst[0..3] (before
@@ -12,6 +16,23 @@ import "github.com/townsendmerino/aikit/internal/cpufeat"
 //
 //go:noescape
 func dotW4A8Tile4RowAVX2(act *int8, actStride int, packed *byte, scales *float32, dst *float32, nGroups int)
+
+// unpackW4A8RowI16AVX2 writes a canonical int4 weight row's nGroups·32 weights, centred and sign-extended
+// to int16, into dst (64 bytes per group: the group's low 16 weights, then its high 16). Only safe when
+// cpufeat.HasAVX2. See dot_w4a8_tile_w16_amd64.s.
+//
+//go:noescape
+func unpackW4A8RowI16AVX2(packed *byte, dst *int16, nGroups int)
+
+// dotW4A8Tile4RowW16AVX2 is dotW4A8Tile4RowAVX2 over a row already unpacked by unpackW4A8RowI16AVX2:
+// the same four outputs, bit for bit. Only safe when cpufeat.HasAVX2.
+//
+//go:noescape
+func dotW4A8Tile4RowW16AVX2(act *int8, actStride int, w16 *int16, scales *float32, dst *float32, nGroups int)
+
+// w16RowPool holds the per-call int16 row w4a8TileRows unpacks into (K·2 bytes, 17.5 KB at K = 8960),
+// so a weight row is unpacked once per span rather than once per four activation rows.
+var w16RowPool = sync.Pool{New: func() any { b := make([]int16, 0); return &b }}
 
 // w4a8TileRows runs the AVX2 activation-blocked tile over the first M&^3
 // activation rows for every column of this span, and returns how many rows it
@@ -41,11 +62,18 @@ func w4a8TileRows(aq []int8, aScales []float32, w4 []byte, wScales, dst []float3
 	nFull := K / 32
 	done := nFull * 32
 	var out [4]float32
+	wp := w16RowPool.Get().(*[]int16)
+	if cap(*wp) < nFull*32 {
+		*wp = make([]int16, nFull*32)
+	}
+	w16 := (*wp)[:nFull*32]
+	defer w16RowPool.Put(wp)
 	for j := j0; j < j1; j++ {
 		prow := w4[j*bpr : j*bpr+bpr]
 		srow := wScales[j*nGroups : j*nGroups+nGroups]
+		unpackW4A8RowI16AVX2(&prow[0], &w16[0], nFull)
 		for i := 0; i < mFull; i += 4 {
-			dotW4A8Tile4RowAVX2(&aq[i*K], K, &prow[0], &srow[0], &out[0], nFull)
+			dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
 			for m := range 4 {
 				aScale := aScales[i+m]
 				if aScale == 0 {
