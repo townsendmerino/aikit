@@ -70,10 +70,8 @@ shtile4rowloop:
 	VBROADCASTSS (BX), Y11
 
 	// ---- activation row 0 ----
-	VMOVDQU     (SI), X5
-	VMOVDQU     16(SI), X6
-	VPMOVSXBW   X5, Y5
-	VPMOVSXBW   X6, Y6
+	VPMOVSXBW   (SI), Y5
+	VPMOVSXBW   16(SI), Y6
 	VPMADDWD    Y5, Y3, Y7
 	VPMADDWD    Y6, Y4, Y12
 	VPADDD      Y12, Y7, Y7
@@ -81,10 +79,8 @@ shtile4rowloop:
 	VFMADD231PS Y11, Y7, Y8
 
 	// ---- activation row 1 ----
-	VMOVDQU     (R8), X5
-	VMOVDQU     16(R8), X6
-	VPMOVSXBW   X5, Y5
-	VPMOVSXBW   X6, Y6
+	VPMOVSXBW   (R8), Y5
+	VPMOVSXBW   16(R8), Y6
 	VPMADDWD    Y5, Y3, Y7
 	VPMADDWD    Y6, Y4, Y12
 	VPADDD      Y12, Y7, Y7
@@ -92,10 +88,8 @@ shtile4rowloop:
 	VFMADD231PS Y11, Y7, Y9
 
 	// ---- activation row 2 ----
-	VMOVDQU     (R9), X5
-	VMOVDQU     16(R9), X6
-	VPMOVSXBW   X5, Y5
-	VPMOVSXBW   X6, Y6
+	VPMOVSXBW   (R9), Y5
+	VPMOVSXBW   16(R9), Y6
 	VPMADDWD    Y5, Y3, Y7
 	VPMADDWD    Y6, Y4, Y12
 	VPADDD      Y12, Y7, Y7
@@ -103,10 +97,8 @@ shtile4rowloop:
 	VFMADD231PS Y11, Y7, Y10
 
 	// ---- activation row 3 ----
-	VMOVDQU     (R10), X5
-	VMOVDQU     16(R10), X6
-	VPMOVSXBW   X5, Y5
-	VPMOVSXBW   X6, Y6
+	VPMOVSXBW   (R10), Y5
+	VPMOVSXBW   16(R10), Y6
 	VPMADDWD    Y5, Y3, Y7
 	VPMADDWD    Y6, Y4, Y12
 	VPADDD      Y12, Y7, Y7

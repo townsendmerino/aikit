@@ -13,8 +13,13 @@
 // again for every activation row over the identical weight bytes. Here they are
 // paid once and four activation rows consume them:
 //
-//     (10 unpack + 1 broadcast + 4 x 9 per-row + 5 loop) / 4 rows
-//       = 13 instructions per 32 MACs per row, against 25.
+//     (10 unpack + 1 broadcast + 4 x 7 per-row + 5 loop) / 4 rows
+//       = 11 instructions per 32 MACs per row, against 25.
+//
+// Each activation row is sign-extended straight from memory (VPMOVSXBW m128):
+// that form is one uop where the load-then-widen register form is two on Zen 3
+// (uops.info, VPMOVSXBW_YMM_M128 and VPMOVSXBW_YMM_XMM), and the values widened
+// are the same bytes, so the per-row arithmetic is unchanged.
 //
 // The VPMADDWD count per MAC is unchanged at 1 per 16 MACs, so this does not move
 // the Zen 2 port floor (~67 GMAC/s at 4.2 GHz); it moves the kernel toward it
@@ -84,10 +89,8 @@ tile4rowloop:
 	VBROADCASTSS (BX), Y11
 
 	// ---- activation row 0 ----
-	VMOVDQU     (SI), X5
-	VMOVDQU     16(SI), X6
-	VPMOVSXBW   X5, Y5
-	VPMOVSXBW   X6, Y6
+	VPMOVSXBW   (SI), Y5
+	VPMOVSXBW   16(SI), Y6
 	VPMADDWD    Y5, Y3, Y7
 	VPMADDWD    Y6, Y4, Y12
 	VPADDD      Y12, Y7, Y7
@@ -95,10 +98,8 @@ tile4rowloop:
 	VFMADD231PS Y11, Y7, Y8
 
 	// ---- activation row 1 ----
-	VMOVDQU     (R8), X5
-	VMOVDQU     16(R8), X6
-	VPMOVSXBW   X5, Y5
-	VPMOVSXBW   X6, Y6
+	VPMOVSXBW   (R8), Y5
+	VPMOVSXBW   16(R8), Y6
 	VPMADDWD    Y5, Y3, Y7
 	VPMADDWD    Y6, Y4, Y12
 	VPADDD      Y12, Y7, Y7
@@ -106,10 +107,8 @@ tile4rowloop:
 	VFMADD231PS Y11, Y7, Y9
 
 	// ---- activation row 2 ----
-	VMOVDQU     (R9), X5
-	VMOVDQU     16(R9), X6
-	VPMOVSXBW   X5, Y5
-	VPMOVSXBW   X6, Y6
+	VPMOVSXBW   (R9), Y5
+	VPMOVSXBW   16(R9), Y6
 	VPMADDWD    Y5, Y3, Y7
 	VPMADDWD    Y6, Y4, Y12
 	VPADDD      Y12, Y7, Y7
@@ -117,10 +116,8 @@ tile4rowloop:
 	VFMADD231PS Y11, Y7, Y10
 
 	// ---- activation row 3 ----
-	VMOVDQU     (R10), X5
-	VMOVDQU     16(R10), X6
-	VPMOVSXBW   X5, Y5
-	VPMOVSXBW   X6, Y6
+	VPMOVSXBW   (R10), Y5
+	VPMOVSXBW   16(R10), Y6
 	VPMADDWD    Y5, Y3, Y7
 	VPMADDWD    Y6, Y4, Y12
 	VPADDD      Y12, Y7, Y7
