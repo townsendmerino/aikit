@@ -3,7 +3,6 @@
 package linalg
 
 import (
-	"math"
 	"sync"
 
 	"github.com/townsendmerino/aikit/internal/cpufeat"
@@ -56,12 +55,7 @@ var w16RowPool = sync.Pool{New: func() any { b := make([]int16, 0); return &b }}
 // verify relies on. Neither project box has VNNI, so this could not have been
 // caught by measurement here; it is excluded by construction instead.
 func w4a8TileRows(aq []int8, aScales []float32, w4 []byte, wScales, dst []float32, M, K, N, group, nGroups, bpr, j0, j1 int) int {
-	panel := w4a8TilePanelBytes
-	if panel/K < w4a8TilePanelMinRows {
-		// A panel this short would cut M2's unpack reuse to a few blocks; a wide K keeps one panel.
-		panel = math.MaxInt / 2
-	}
-	return w4a8TileRowsPanel(aq, aScales, w4, wScales, dst, M, K, N, group, nGroups, bpr, j0, j1, panel)
+	return w4a8TileRowsPanel(aq, aScales, w4, wScales, dst, M, K, N, group, nGroups, bpr, j0, j1, w4a8TilePanelBytes)
 }
 
 // w4a8TilePanelBytes bounds the activation rows one pass of a span's columns sweeps (rows × K int8 bytes), so
@@ -70,10 +64,6 @@ func w4a8TileRows(aq []int8, aScales []float32, w4 []byte, wScales, dst []float3
 // leaving room for an SMT sibling's panel. Only the order outputs are computed in changes; each output is still
 // one tile call over all of K, so the result is the same bits.
 const w4a8TilePanelBytes = 128 << 10
-
-// w4a8TilePanelMinRows is the shortest panel worth taking. Below it (K above 2,048 at the 128 KB bound) each
-// panel would re-unpack every weight row for only a few activation blocks, so a wide K keeps one panel.
-const w4a8TilePanelMinRows = 64
 
 // w4a8TileRowsPanel is w4a8TileRows with the activation panel bound given: the M rows are taken in panels of
 // panelBytes/K rows (a multiple of 4, at least 4), and the span's columns run over one panel before the next.
