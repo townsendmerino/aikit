@@ -193,3 +193,84 @@ pstore:
 pdone:
 	VZEROUPPER
 	RET
+
+// func qkAcc64AVX32Tiled(qw *float64, tiles *float32, k int, n32 int, dst *float32)
+//
+// SKETCH (KS2 mechanism D, the key-tiled layout): keys stored in tiles of 16, d-major inside a tile (tile[d][16]), so the sixteen
+// keys' d-th elements are one contiguous 64 B line and QK takes AV's shape: VCVTPS2PD from memory, one FMA per four keys. Two tiles
+// (32 keys, eight accumulators Y0-Y7) per group, to keep eight FMA chains in flight. Each lane is one key's chain over ascending d:
+// the same sums as the Go loop. tiles points at the first tile; a tile is 64·k bytes.
+TEXT ·qkAcc64AVX32Tiled(SB), NOSPLIT, $0-40
+	MOVQ qw+0(FP), SI
+	MOVQ tiles+8(FP), DI
+	MOVQ k+16(FP), R9
+	MOVQ n32+24(FP), R10
+	MOVQ dst+32(FP), DX
+	MOVQ R9, R11
+	SHLQ $6, R11 // tile bytes = 64·k
+	TESTQ R10, R10
+	JZ    ddone
+
+dgroup:
+	VXORPD Y0, Y0, Y0
+	VXORPD Y1, Y1, Y1
+	VXORPD Y2, Y2, Y2
+	VXORPD Y3, Y3, Y3
+	VXORPD Y4, Y4, Y4
+	VXORPD Y5, Y5, Y5
+	VXORPD Y6, Y6, Y6
+	VXORPD Y7, Y7, Y7
+	MOVQ  DI, R12
+	MOVQ  SI, AX
+	MOVQ  R9, CX
+	TESTQ CX, CX
+	JZ    dstore
+
+dloop:
+	VBROADCASTSD (AX), Y15
+	VCVTPS2PD    0(R12), Y12
+	VFMADD231PD  Y15, Y12, Y0
+	VCVTPS2PD    16(R12), Y13
+	VFMADD231PD  Y15, Y13, Y1
+	VCVTPS2PD    32(R12), Y14
+	VFMADD231PD  Y15, Y14, Y2
+	VCVTPS2PD    48(R12), Y12
+	VFMADD231PD  Y15, Y12, Y3
+	VCVTPS2PD    0(R12)(R11*1), Y13
+	VFMADD231PD  Y15, Y13, Y4
+	VCVTPS2PD    16(R12)(R11*1), Y14
+	VFMADD231PD  Y15, Y14, Y5
+	VCVTPS2PD    32(R12)(R11*1), Y12
+	VFMADD231PD  Y15, Y12, Y6
+	VCVTPS2PD    48(R12)(R11*1), Y13
+	VFMADD231PD  Y15, Y13, Y7
+	ADDQ $64, R12
+	ADDQ $8, AX
+	DECQ CX
+	JNZ  dloop
+
+dstore:
+	VCVTPD2PSY Y0, X8
+	VMOVUPS    X8, 0(DX)
+	VCVTPD2PSY Y1, X8
+	VMOVUPS    X8, 16(DX)
+	VCVTPD2PSY Y2, X8
+	VMOVUPS    X8, 32(DX)
+	VCVTPD2PSY Y3, X8
+	VMOVUPS    X8, 48(DX)
+	VCVTPD2PSY Y4, X8
+	VMOVUPS    X8, 64(DX)
+	VCVTPD2PSY Y5, X8
+	VMOVUPS    X8, 80(DX)
+	VCVTPD2PSY Y6, X8
+	VMOVUPS    X8, 96(DX)
+	VCVTPD2PSY Y7, X8
+	VMOVUPS    X8, 112(DX)
+	ADDQ $128, DX
+	LEAQ (DI)(R11*2), DI // next two tiles
+	DECQ R10
+	JNZ  dgroup
+
+ddone:
+	VZEROUPPER
+	RET

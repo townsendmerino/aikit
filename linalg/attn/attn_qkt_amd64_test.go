@@ -72,6 +72,14 @@ func TestQkAcc64AVX16T_matchesAVX16AndGo(t *testing.T) {
 						t.Fatalf("T K=%d stride=%d key %d: got %x, go %x, dispatch %x", K, stride, j, math.Float32bits(got[j]), math.Float32bits(goRef[j]), math.Float32bits(want[j]))
 					}
 				}
+				tiles := qktTile(rows, K, stride, N)
+				clear(got)
+				qkAcc64AVX32Tiled(&qw[0], &tiles[0], K, N/32, &got[0])
+				for j := range N {
+					if math.Float32bits(got[j]) != math.Float32bits(goRef[j]) {
+						t.Fatalf("tiled K=%d stride=%d key %d: got %x, go %x", K, stride, j, math.Float32bits(got[j]), math.Float32bits(goRef[j]))
+					}
+				}
 				if K%16 == 0 {
 					clear(got)
 					qkAcc64AVX16TP(&qw[0], &rows[0], stride*4, K/16, N/16, &got[0])
@@ -88,7 +96,7 @@ func TestQkAcc64AVX16T_matchesAVX16AndGo(t *testing.T) {
 
 // BenchmarkQkAcc64Transpose times today's 16-key kernel against the sketch (T) and the sketch with prefetch (TP), one thread.
 // "resident": one head of 3,904 keys, re-read every call (hot in L2/L3, the GQA case). "streamed": 262,144 keys at hd 128 contiguous
-// (128 MiB, the census shape P47k), walked a 3,904-key window at a time so each call reads cold rows. Sub-benchmarks run k16, T, TP.
+// (128 MiB, the census shape P47k), walked a 3,904-key window at a time so each call reads cold rows. Sub-benchmarks run k16, T, TP, then the tiled layout (mechanism D) on the same keys.
 // SetBytes is the key bytes read per call, so MB/s is comparable to the census's GB/s.
 func BenchmarkQkAcc64Transpose(b *testing.B) {
 	if !cpufeat.HasAVX2 {
@@ -104,6 +112,8 @@ func BenchmarkQkAcc64Transpose(b *testing.B) {
 		{"resident/hd64/s128", 64, 128, N},   // 0.5B: 2 KV heads × 64
 		{"resident/hd128/s256", 128, 256, N}, // 1.5B: 2 KV heads × 128
 		{"resident/hd96/s3088", 96, 3088, N}, // Phi-3 f32, padded row
+		{"resident/hd128/s512", 128, 512, N}, // 7B / gpt-oss f32 row (2 KiB): 8 of 16 rows per L1 set (mechanism E)
+		{"resident/hd128/s528", 128, 528, N}, // the same padded by 64 B
 		{"streamed/hd128/s128", 128, 128, 262144},
 	}
 	for _, sh := range shapes {
@@ -134,5 +144,18 @@ func BenchmarkQkAcc64Transpose(b *testing.B) {
 		run("1-k16", func(base int) { qkAcc64AVX16(&q[0], &rows[base], sh.stride*4, sh.K/4, N/16, &dst[0]) })
 		run("2-T", func(base int) { qkAcc64AVX16T(&qw[0], &rows[base], sh.stride*4, sh.K/4, N/16, &dst[0]) })
 		run("3-TP", func(base int) { qkAcc64AVX16TP(&qw[0], &rows[base], sh.stride*4, sh.K/16, N/16, &dst[0]) })
+		if sh.stride != 512 && sh.stride != 528 { // the tiled layout has no row stride: one tiled run per head shape
+			tiles := qktTile(rows, sh.K, sh.stride, windows*N)
+			b.Run(fmt.Sprintf("%s/4-tiled", sh.name), func(b *testing.B) {
+				b.SetBytes(int64(N * sh.K * 4))
+				w := 0
+				for range b.N {
+					qkAcc64AVX32Tiled(&qw[0], &tiles[w*N*sh.K], sh.K, N/32, &dst[0])
+					if w++; w == windows {
+						w = 0
+					}
+				}
+			})
+		}
 	}
 }
