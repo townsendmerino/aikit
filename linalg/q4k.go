@@ -136,7 +136,7 @@ func matmulQ4K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
 		for n := n0; n < n1; n++ {
 			row := raw[n*rb : (n+1)*rb]
-			for m := range M {
+			for m := q4kTileRows(row, aq, aS, asumf, dst, M, N, K, nG, n); m < M; m++ {
 				g := m * nG
 				dst[m*N+n] = dotQ4K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
 			}
