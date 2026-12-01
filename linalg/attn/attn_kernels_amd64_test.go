@@ -45,7 +45,30 @@ func attnAdapters() []kernreg.Adapter {
 		}
 		return dst
 	}
+	// Key-tile shapes: k dims, n32 groups of two tiles, tiles k·16 + gap floats apart.
+	type tiledShape struct{ k, n32, gap int }
+	var tiled []tiledShape
+	for _, k := range []int{1, 2, 4, 5, 8} {
+		for _, n32 := range []int{1, 2, 3} {
+			for _, gap := range []int{0, 1, 16} {
+				tiled = append(tiled, tiledShape{k, n32, gap})
+			}
+		}
+	}
+	tiledCall := func(s tiledShape, p *kernreg.Placer) any {
+		qw := kernreg.Put(p, "qw", make([]float64, s.k))
+		for i := range qw {
+			qw[i] = float64(i + 1)
+		}
+		ts := 16*s.k + s.gap
+		tiles := kernreg.Put(p, "tiles", seqF32((2*s.n32-1)*ts+16*s.k, 2))
+		dst := kernreg.Put(p, "dst", make([]float32, 32*s.n32))
+		qkAcc64AVX32Tiled(&qw[0], ptr(tiles), s.k, s.n32, 4*ts, ptr(dst))
+		return dst
+	}
 	return []kernreg.Adapter{
+		{Symbol: "qkAcc64AVX32Tiled", Needs: avx2, Lengths: shapeIndices(len(tiled)),
+			Call: func(p *kernreg.Placer, i int) any { return tiledCall(tiled[i], p) }},
 		{Symbol: "avAcc64AVX32", Needs: avx2, Lengths: shapeIndices(len(av)),
 			Call: func(p *kernreg.Placer, i int) any { return avCall(av[i], p, false) }},
 		{Symbol: "avAcc64AVX32F16", Needs: f16, Lengths: shapeIndices(len(av)),

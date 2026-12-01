@@ -232,6 +232,25 @@ func tmAttnAdapters() []kernreg.Adapter {
 		qkAd("MatmulQKAcc64", false, false),
 		qkAd("MatmulQKAcc64F16", true, false),
 		qkAd("MatmulQKAcc64Group", false, true),
+		{
+			// MatmulQKAcc64Tiled: K = red, N = out, tiles tileStride apart (16·K plus the shape's row pad), exactly as long as required.
+			Symbol: "MatmulQKAcc64Tiled", Lengths: shapeIndices(len(qk)), Label: shapeLabels(qk),
+			Call: func(p *kernreg.Placer, i int) any {
+				s := qk[i]
+				K, N := s.red, s.out
+				ts := KeyTileWidth*K + (s.stride - s.red)
+				n := 0
+				if N > 0 {
+					n = (N-1)/KeyTileWidth*ts + K*KeyTileWidth
+				}
+				q := kernreg.Put(p, "q", seqF32(K, 1))
+				tiles := kernreg.Put(p, "tiles", seqF32(n, 2))
+				dst := kernreg.Put(p, "dst", make([]float32, N))
+				qw := kernreg.Put(p, "qw", make([]float64, K))
+				r := kernreg.Refused(func() { MatmulQKAcc64Tiled(q, tiles, dst, qw, K, N, ts) })
+				return tmResult(r, dst)
+			},
+		},
 		avAd("MatmulAVAcc64", false, false),
 		avAd("MatmulAVAcc64F16", true, false),
 		avAd("MatmulAVAcc64Group", false, true),
