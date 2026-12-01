@@ -55,6 +55,19 @@ var w16RowPool = sync.Pool{New: func() any { b := make([]int16, 0); return &b }}
 // verify relies on. Neither project box has VNNI, so this could not have been
 // caught by measurement here; it is excluded by construction instead.
 func w4a8TileRows(aq []int8, aScales []float32, w4 []byte, wScales, dst []float32, M, K, N, group, nGroups, bpr, j0, j1 int) int {
+	return w4a8TileRowsPanel(aq, aScales, w4, wScales, dst, M, K, N, group, nGroups, bpr, j0, j1, w4a8TilePanelBytes)
+}
+
+// w4a8TilePanelBytes bounds the activation rows one pass of a span's columns sweeps (rows × K int8 bytes), so
+// the panel stays in the core's L2 while every column of the span reads it, instead of each column re-reading
+// all M rows from L3 (2.5 MB at M = 512, K = 4864). Half of a Zen 3 core's 512 KB L2 (uncited: AMD 56665),
+// leaving room for an SMT sibling's panel. Only the order outputs are computed in changes; each output is still
+// one tile call over all of K, so the result is the same bits.
+const w4a8TilePanelBytes = 128 << 10
+
+// w4a8TileRowsPanel is w4a8TileRows with the activation panel bound given: the M rows are taken in panels of
+// panelBytes/K rows (a multiple of 4, at least 4), and the span's columns run over one panel before the next.
+func w4a8TileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst []float32, M, K, N, group, nGroups, bpr, j0, j1, panelBytes int) int {
 	if !cpufeat.HasAVX2 || cpufeat.HasAVX512VNNIVL || M < 4 || group != 32 || K < 32 {
 		return 0
 	}
@@ -68,37 +81,41 @@ func w4a8TileRows(aq []int8, aScales []float32, w4 []byte, wScales, dst []float3
 	}
 	w16 := (*wp)[:nFull*32]
 	defer w16RowPool.Put(wp)
-	for j := j0; j < j1; j++ {
-		prow := w4[j*bpr : j*bpr+bpr]
-		srow := wScales[j*nGroups : j*nGroups+nGroups]
-		unpackW4A8RowI16AVX2(&prow[0], &w16[0], nFull)
-		for i := 0; i < mFull; i += 4 {
-			dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
-			for m := range 4 {
-				aScale := aScales[i+m]
-				if aScale == 0 {
-					dst[(i+m)*N+j] = 0
-					continue
-				}
-				total := out[m]
-				if done < K {
-					// The ragged final group, mopped up exactly as dotW4A8 does
-					// it after the AVX2 kernel — same nibble extraction, same
-					// scales[nFull], added to the kernel's total in the same
-					// place, so a K%32!=0 shape stays bit-identical too.
-					arow := aq[(i+m)*K : (i+m)*K+K]
-					var acc int32
-					for k := done; k < K; k++ {
-						b := prow[k>>1]
-						nib := b & 0x0F
-						if k&1 == 1 {
-							nib = b >> 4
-						}
-						acc += int32(arow[k]) * int32(int(nib)-8)
+	mb := max(4, (panelBytes/K)&^3)
+	for i0 := 0; i0 < mFull; i0 += mb {
+		i1 := min(i0+mb, mFull)
+		for j := j0; j < j1; j++ {
+			prow := w4[j*bpr : j*bpr+bpr]
+			srow := wScales[j*nGroups : j*nGroups+nGroups]
+			unpackW4A8RowI16AVX2(&prow[0], &w16[0], nFull)
+			for i := i0; i < i1; i += 4 {
+				dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
+				for m := range 4 {
+					aScale := aScales[i+m]
+					if aScale == 0 {
+						dst[(i+m)*N+j] = 0
+						continue
 					}
-					total += float32(acc) * srow[nFull]
+					total := out[m]
+					if done < K {
+						// The ragged final group, mopped up exactly as dotW4A8 does
+						// it after the AVX2 kernel — same nibble extraction, same
+						// scales[nFull], added to the kernel's total in the same
+						// place, so a K%32!=0 shape stays bit-identical too.
+						arow := aq[(i+m)*K : (i+m)*K+K]
+						var acc int32
+						for k := done; k < K; k++ {
+							b := prow[k>>1]
+							nib := b & 0x0F
+							if k&1 == 1 {
+								nib = b >> 4
+							}
+							acc += int32(arow[k]) * int32(int(nib)-8)
+						}
+						total += float32(acc) * srow[nFull]
+					}
+					dst[(i+m)*N+j] = total * aScale
 				}
-				dst[(i+m)*N+j] = total * aScale
 			}
 		}
 	}
