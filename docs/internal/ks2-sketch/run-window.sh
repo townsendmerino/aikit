@@ -15,6 +15,7 @@ B=./ks-attn-qkt.test; CORE=${CORE:-2}
   for i in 0 1 2 3; do echo "cache index$i: level $(cat /sys/devices/system/cpu/cpu0/cache/index$i/level) type $(cat /sys/devices/system/cpu/cpu0/cache/index$i/type) size $(cat /sys/devices/system/cpu/cpu0/cache/index$i/size) ways $(cat /sys/devices/system/cpu/cpu0/cache/index$i/ways_of_associativity) sets $(cat /sys/devices/system/cpu/cpu0/cache/index$i/number_of_sets)"; done
   cat /sys/devices/system/cpu/cpu$CORE/cpufreq/scaling_governor /sys/devices/system/cpu/cpu$CORE/cpufreq/energy_performance_preference 2>/dev/null
   cat /proc/loadavg; grep -E 'MemAvailable|SwapFree' /proc/meminfo; sha256sum $B
+  echo "perf: $(perf --version 2>&1); perf_event_paranoid: $(cat /proc/sys/kernel/perf_event_paranoid)"
 } > "$OUT/box.txt" 2>&1
 echo "phase 1/3: bench B/C/D/E (count 5, interleaved by -count), $(date +%T)"
 timeout 15m taskset -c $CORE $B -test.run XXX -test.bench 'BenchmarkQkAcc64Transpose|BenchmarkQkAcc64Stride$|BenchmarkQkAcc64StrideF16' \
