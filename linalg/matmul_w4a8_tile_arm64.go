@@ -66,14 +66,15 @@ func matmulBTW4A8Row4TileInto(ws *Workspace, a []float32, w4Row4 []byte, wScales
 }
 
 // unpackW4A8Row4QuadI8 writes one row4 quad's centred int8 weights to dst: per group, the four rows in
-// order, 32 bytes each (the low 16 weights, then the high 16). Only safe on arm64. See
-// dot_w4a8_tile_i8_arm64.s.
+// order, 32 bytes each (the low 16 weights, then the high 16). See dot_w4a8_tile_arm64.s.
 //
 //go:noescape
 func unpackW4A8Row4QuadI8(packed4 *byte, dst *int8, nGroups int)
 
-// dotW4A8Row4Tile4x4I8 is dotW4A8Row4Tile4x4 over a quad already unpacked by unpackW4A8Row4QuadI8: the
-// same 16 outputs, bit for bit. Requires DotProd.
+// dotW4A8Row4Tile4x4I8 is the M>1 tile: four activation rows, actStride bytes apart, against the four
+// weight rows of one quad already unpacked by unpackW4A8Row4QuadI8, with scales4 in interleaveScales4Row's
+// layout. It writes 16 float32 row-major to dst (dst[m*4+r] is activation row m against weight row r),
+// each the bits dotW4A8SplitHalf4Row gives that activation row. Requires DotProd.
 //
 //go:noescape
 func dotW4A8Row4Tile4x4I8(act *int8, actStride int, w8 *int8, scales4 *float32, dst *float32, nGroups int)

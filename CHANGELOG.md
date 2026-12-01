@@ -9,6 +9,17 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Changed
+
+- `linalg` (arm64): the M>1 W4A8 tile over the row4 layout unpacks each weight quad once per column span instead of once
+  per four activation rows. `unpackW4A8Row4QuadI8` writes a quad's centred int8 weights to a pooled per-call scratch
+  (128 bytes a group: 35 KB at K = 8960, nothing resident), and `dotW4A8Row4Tile4x4I8` replaces `dotW4A8Row4Tile4x4`,
+  loading those bytes where it unpacked them. Every output is the bits `dotW4A8SplitHalf4Row` gives its activation row, as
+  before (`TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row`, `TestMatmulBTW4A8_MConsistent`). On an Apple M1 Pro,
+  `BenchmarkMatmulBTW4A8Row4TilePrefill` reads 1.14–1.23× (72 of 72 interleaved pairs faster), and goinfer's Qwen2.5-Coder
+  1.5B int4 CPU prefill at K = 512 spends 16% less in its int4 projections (time to first token 2,123 → 1,829 ms), measured
+  interleaved against v1.82.0 on 2026-12-01. goinfer's `testdata/kernel_fingerprints.json` does not change.
+
 ## [1.82.0] — 2026-11-27
 
 `perfgate` VERDICT: PASS — no regression vs v1.81.0 above each shape's floor — 17/75 shapes resolve the 5.0% class
