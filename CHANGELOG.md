@@ -9,12 +9,44 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.84.0] — 2026-12-02
+
+`perfgate` VERDICT: FAIL — 1 regression(s) vs v1.83.0 across 79 shapes, confirmed on a second measurement
+
+sensitivity: 53/79 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 36137d8 vs v1.83.0, 2026-12-02 (08:00–08:17 PST), under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+> **PERFGATE EXCEPTION: shipped on the maintainer's decision of 2026-12-02.** The regressed shape flips between two speeds on
+> this box, and this release changes no amd64 code on its path.
+>
+> **The one regression:** `MatmulBTW8A8Batch_prefill/gateup/M128`, 85 ms against v1.83.0's 5.46 ms (+1455.72%, floor ±241.01%),
+> reproduced on the second measurement. The box was quiet: the 1, 5 and 15-minute loads at the start were 0.08, 0.06 and 0.26.
+>
+> **Why it ships:**
+> 1. **The shape has two speeds, whatever the version.** v1.83.0 itself read 85.1 ms on it the night before, in its own release
+>    run on the same box, and 5.46 ms in this one. The slow speed is about 41 GMAC/s and the fast one about 645. The cause is not
+>    known yet, and finding it is tracked as its own item.
+> 2. **The amd64 code is the same.** `linalg`'s non-test amd64 source differs from v1.83.0's by one comment. Its other changes
+>    are arm64 files, files whose build tags exclude amd64, and tests.
+>
+> **The limit of this gate here:** the release's kernels are arm64 only, so this box cannot measure them. The evidence for them
+> is 10 of 10 interleaved pairs faster on an Apple M1 Pro (under "Changed").
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 36137d8 (2026-12-02T14:34:28Z) Intel Core i5-8257U (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+RETRIEVAL: yes — vs v1.83.0, 9 of 79 changed files are in the retrieval zone (encoder/gte.go, linalg/actgroup.go, linalg/dot_i8_scaled_arm64.go, linalg/dot_i8_scaled_arm64.s, and 5 more)
+
 ### Changed
 
-- **`linalg`: arm64 runs the Q4_K matmul and the W8A8 matmul under per-32 activation scales with SDOT kernels** instead of
-  portable Go loops. Output is bit-identical to before. On an Apple M1 Pro, goinfer's CPU decode of a Phi-3-mini Q4_K_M
-  file went from 276 to 68 ms per token (median of 10 interleaved pairs, 10 of 10 faster). A core without DotProd runs the
-  Go loops as before. `Q5_K` and `Q6_K` are unchanged.
+- **`linalg`: arm64 runs the Q4_K matmul and the W8A8 matmul under per-32 activation scales with SDOT kernels**
+  (`q4kIntDotsSDOT`, `i8GroupDots32SDOT`) instead of portable Go loops. The second also serves the Q5_K and Q6_K tensors that
+  goinfer widens to int8 on arm64. Every output is bit-identical to before (`TestQ4K_arm64BitIdentical`,
+  `TestDotI8Scaled32_arm64BitIdentical`, and through `matmulQ4K` and `matmulW8A8Grouped`), and goinfer's
+  `testdata/kernel_fingerprints.json` does not change. On an Apple M1 Pro, goinfer's CPU decode of a Phi-3-mini Q4_K_M file went
+  from 276 to 68 ms per token (median of 10 interleaved pairs against v1.82.0, 10 of 10 faster, 2026-12-01 and 02). A core
+  without DotProd runs the Go loops as before. `Q5_K` and `Q6_K` weights held natively are unchanged.
+- `tools/perfgate`: `BenchmarkKQuantDecodeDots` (Q4_K and per-32 W8A8 at M = 1) is a family on every architecture, and the
+  roofline census gains `MatmulW8A8Grouped_g32_M1`.
+- `encoder` (tests): 15 more goldens are generated with `refforward` from committed inputs files
+  (`go generate -run refforward ./encoder/`), and 11 Python oracle scripts are deleted. No product code changes.
 
 ## [1.83.0] — 2026-12-01
 
@@ -6375,7 +6407,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.83.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.84.0...HEAD
+[1.84.0]: https://github.com/townsendmerino/aikit/compare/v1.83.0...v1.84.0
 [1.83.0]: https://github.com/townsendmerino/aikit/compare/v1.82.0...v1.83.0
 [1.82.0]: https://github.com/townsendmerino/aikit/compare/v1.81.0...v1.82.0
 [1.81.0]: https://github.com/townsendmerino/aikit/compare/v1.80.0...v1.81.0
