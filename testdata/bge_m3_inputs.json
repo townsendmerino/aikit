@@ -1,0 +1,161 @@
+{
+ "meta": {
+  "model": "BAAI/bge-m3",
+  "hidden": 1024,
+  "layers": 24,
+  "model_type": "xlm-roberta",
+  "pad_token_id": 1,
+  "pos_offset": 2,
+  "pooling": "cls"
+ },
+ "cases": [
+  {
+   "text": "how do i parse json",
+   "input_ids": [
+    0,
+    3642,
+    54,
+    17,
+    366,
+    184,
+    1647,
+    1681,
+    2
+   ]
+  },
+  {
+   "text": "",
+   "input_ids": [
+    0,
+    2
+   ]
+  },
+  {
+   "text": "hello world",
+   "input_ids": [
+    0,
+    33600,
+    31,
+    8999,
+    2
+   ]
+  },
+  {
+   "text": "x",
+   "input_ids": [
+    0,
+    1022,
+    2
+   ]
+  },
+  {
+   "text": "Bonjour le monde, ça va?",
+   "input_ids": [
+    0,
+    84602,
+    95,
+    11146,
+    4,
+    3244,
+    307,
+    32,
+    2
+   ]
+  },
+  {
+   "text": "Grüße aus München — Straße",
+   "input_ids": [
+    0,
+    184191,
+    1312,
+    43769,
+    292,
+    90515,
+    2
+   ]
+  },
+  {
+   "text": "識別子を検索する",
+   "input_ids": [
+    0,
+    6,
+    200988,
+    1344,
+    251,
+    46413,
+    1786,
+    2
+   ]
+  },
+  {
+   "text": "Здравствуй, мир",
+   "input_ids": [
+    0,
+    65559,
+    11312,
+    312,
+    4,
+    11373,
+    2
+   ]
+  },
+  {
+   "text": "مرحبا بالعالم",
+   "input_ids": [
+    0,
+    665,
+    193478,
+    258,
+    1705,
+    77796,
+    2
+   ]
+  },
+  {
+   "text": "search the knowledge base for relevant passages",
+   "input_ids": [
+    0,
+    33938,
+    70,
+    51359,
+    3647,
+    100,
+    29191,
+    46692,
+    7,
+    2
+   ]
+  },
+  {
+   "text": "a  b  c",
+   "input_ids": [
+    0,
+    10,
+    876,
+    501,
+    2
+   ]
+  },
+  {
+   "text": "  leading spaces",
+   "input_ids": [
+    0,
+    105207,
+    32628,
+    7,
+    2
+   ]
+  },
+  {
+   "text": "tab\tand\nnewline",
+   "input_ids": [
+    0,
+    20928,
+    136,
+    3525,
+    2256,
+    2
+   ]
+  }
+ ]
+}

@@ -521,7 +521,7 @@ Regenerate the committed golden fixtures:
 
 ```bash
 .venv/bin/python scripts/oracle/pin_inference.py    # Model2Vec → testdata/golden.json
-.venv/bin/python scripts/oracle/pin_encoder.py      # CodeRankEmbed → testdata/encoder_golden.json
+GOWORK=off go generate -run refforward ./encoder/    # the encoder goldens, via refforward (no Python)
 ```
 
 ---

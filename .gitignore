@@ -35,8 +35,8 @@ testdata/gemma-3-270m
 .idea/
 *.swp
 
-# Python tooling (pin_inference.py + pin_encoder.py regenerate the
-# golden fixtures; their venvs are reproducible and not committed)
+# Python tooling (the scripts/oracle generators; their venvs are reproducible
+# and not committed)
 .venv/
 __pycache__/
 *.pyc
