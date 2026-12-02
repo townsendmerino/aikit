@@ -254,14 +254,15 @@ func parallelSpawnCols(N, workers int, fn func(j0, j1 int)) {
 	// does not enter the arithmetic.
 	//
 	// grain is smaller than chunk so there is something left to steal — one shard
-	// per worker would reduce to the static split. 8-aligned for the contract
-	// above; clamped so a tiny N does not spawn a counter per column.
+	// per worker would reduce to the static split. A multiple of fanoutAlign, which keeps
+	// the 8-alignment the contract above needs; clamped so a tiny N does not spawn a
+	// counter per column.
 	grain := chunk / 4
-	if r := grain % 8; r != 0 {
-		grain += 8 - r
+	if r := grain % fanoutAlign; r != 0 {
+		grain += fanoutAlign - r
 	}
-	if grain < 8 {
-		grain = 8
+	if grain < fanoutAlign {
+		grain = fanoutAlign
 	}
 	var next atomic.Int64
 	var wg sync.WaitGroup
