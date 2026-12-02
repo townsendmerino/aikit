@@ -9,6 +9,44 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Changed
+
+- `linalg/attn` (arm64): `SoftmaxExpAcc64` runs blocks of four scores through a NEON kernel that replays `math/exp_arm64.s`'s main path
+  with the same operations in the same order, and still adds the exps one at a time in ascending order. A block holding a
+  shifted value that is neither 0 nor in magnitude within [2⁻²⁸, 708] goes through `math.Exp` itself. Bit-identical to the scalar loop: every float32 in [-40, -0], and each
+  exp's own float64 bits in every lane (`TestSoftmaxExpAcc64_eachExpBits`). On an Apple M1 Pro core it is 3.46× the scalar loop (1.78
+  against 6.15 ns a score), and goinfer's CPU decode at depth 3,900 is 1.076× on Qwen2.5-Coder-0.5B and 1.040× on the 1.5B (10 of 10
+  interleaved pairs each, 2026-12-02), peak memory flat.
+
+## [1.85.0] — 2026-12-02
+
+`perfgate` VERDICT: FAIL — 2 regression(s) vs v1.84.0 across 83 shapes, confirmed on a second measurement
+
+sensitivity: 56/83 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), acae80a vs v1.84.0, 2026-12-02 (15:17–15:35 PST), under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+> **PERFGATE EXCEPTION: shipped on the maintainer's decision of 2026-12-02.** Both regressed shapes are one function that this release
+> does not change, and the evidence points to where the linker put it.
+>
+> **The two regressions,** both reproduced on the second measurement:
+> - `QuantizeRowInt8/scalar/K1536` +4.59% (floor ±3.11%)
+> - `QuantizeRowInt8/scalar/K8960` +3.95% (floor ±3.00%)
+>
+> The 1, 5 and 15-minute loads at the start were 0.05, 0.99 and 1.76.
+>
+> **Why it ships:**
+> 1. **No existing amd64 source changed.** The module's only non-test code changes are the new `linalg/elem/swiglu_acc64*` files.
+> 2. **The function moved, unchanged.** In linux/amd64 builds of the two versions' test binaries, `quantizeRowInt8CoreScalar` has the same 67
+>    instructions, apart from six embedded addresses, and starts 0 bytes past a 64-byte boundary in v1.84.0 and 32 in this release.
+>    That points to code layout. No timing has proved it.
+> 3. **It is the reference copy.** Outside tests, only `linalg`'s kernel self-check calls it. The quantizer that consumers run,
+>    `QuantizeRowInt8/dispatched`, reads −0.17% at K1536 and +0.62% at K8960.
+>
+> `MatmulBTW8A8Batch_prefill/gateup/M32` also crossed its floor once (21.3 ms against 1.49 ms, floor ±81.36%) and did not reproduce. It is
+> the benchmark that v1.84.0's exception describes as flipping between two speeds.
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at acae80a (2026-12-02T22:18:45Z) Intel Core i5-8257U (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+RETRIEVAL: no — vs v1.84.0, none of 13 changed files is in the retrieval zone
+
 ### Added
 
 - `linalg/elem`: `SwiGLUAcc64(gate, up []float32)`, the SwiGLU activation with a float64 SiLU,
@@ -21,12 +59,7 @@ excluded from that promise and may change in any release until it graduates.
 
 ### Changed
 
-- `linalg/attn` (arm64): `SoftmaxExpAcc64` runs blocks of four scores through a NEON kernel that replays `math/exp_arm64.s`'s main path
-  with the same operations in the same order, and still adds the exps one at a time in ascending order. A block holding a
-  shifted value that is neither 0 nor in magnitude within [2⁻²⁸, 708] goes through `math.Exp` itself. Bit-identical to the scalar loop: every float32 in [-40, -0], and each
-  exp's own float64 bits in every lane (`TestSoftmaxExpAcc64_eachExpBits`). On an Apple M1 Pro core it is 3.46× the scalar loop (1.78
-  against 6.15 ns a score), and goinfer's CPU decode at depth 3,900 is 1.076× on Qwen2.5-Coder-0.5B and 1.040× on the 1.5B (10 of 10
-  interleaved pairs each, 2026-12-02), peak memory flat.
+- `tools/perfgate`: `BenchmarkSwiGLUAcc64` is a family on every architecture, and the roofline census gains `SwiGLUAcc64`.
 
 ## [1.84.0] — 2026-12-02
 
@@ -6426,7 +6459,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.84.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.85.0...HEAD
+[1.85.0]: https://github.com/townsendmerino/aikit/compare/v1.84.0...v1.85.0
 [1.84.0]: https://github.com/townsendmerino/aikit/compare/v1.83.0...v1.84.0
 [1.83.0]: https://github.com/townsendmerino/aikit/compare/v1.82.0...v1.83.0
 [1.82.0]: https://github.com/townsendmerino/aikit/compare/v1.81.0...v1.82.0
