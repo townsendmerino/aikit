@@ -8,7 +8,7 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-91 entry points: 43 amd64, 48 arm64.
+92 entry points: 43 amd64, 49 arm64.
 
 ## linalg (62)
 
@@ -77,7 +77,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `unpackW4A8Row4QuadI8` | dot_w4a8_tile_arm64.s | `w4a8Row4TileSpan` | `TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row` |
 | arm64 | `w4a8LaneCorrNeg8` | dot_w4a8_fold_arm64.s | `matmulBTW4A8Row4Into` | `TestW4A8LaneCorrNeg8_matchesScalar` |
 
-## linalg/attn (13)
+## linalg/attn (14)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -94,6 +94,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `qkAcc64NEON16` | attn_acc64_arm64.s | `qkAcc64Keys` | `TestQKAcc64NEON16_matchesGo` |
 | arm64 | `qkAcc64NEON16F16` | attn_acc64_arm64.s | `qkAcc64KeysF16` | `TestAcc64F16NEON_isLoadBearing` |
 | arm64 | `qkAcc64NEON8G6` | attn_acc64_group_arm64.s | `qkAcc64GroupKeys` | `TestQKAcc64NEON8G6_matchesGo` |
+| arm64 | `softmaxExpNEON` | softmax_exp_acc64_arm64.s | `softmaxExpBlocks` | `TestSoftmaxExpAcc64_matchesMathExp` |
 
 ## linalg/elem (8)
 

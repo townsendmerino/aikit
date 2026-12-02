@@ -92,3 +92,25 @@ func TestSoftmaxExpAcc64_exhaustiveFloat32Band(t *testing.T) {
 	}
 	flush()
 }
+
+// TestSoftmaxExpAcc64_eachExpBits compares every exp's own float64 bits with math.Exp's, which the sum over a long row rounds away: the
+// other three values of a block are -700, whose exps vanish beside any exp of a value above -600, so the returned sum is that one exp.
+// Each value goes through every lane.
+func TestSoftmaxExpAcc64_eachExpBits(t *testing.T) {
+	rng := rand.New(rand.NewPCG(53, 59))
+	e28 := float32(math.Ldexp(1, -28))
+	vals := []float32{0, float32(math.Copysign(0, -1)), -e28, e28, math.Nextafter32(-e28, 0), math.Nextafter32(-e28, -1), -1e-30, 1e-45, -0.34657359, 0.34657359, -1, 1, 700, -599}
+	for range 200000 {
+		vals = append(vals, float32(-30*rng.Float64()), float32(-600+1200*rng.Float64()), float32(rng.NormFloat64()*1e-7))
+	}
+	for _, v := range vals {
+		for lane := range 4 {
+			row := [4]float32{-700, -700, -700, -700}
+			row[lane] = v
+			got, want := SoftmaxExpAcc64(row[:], 0), math.Exp(float64(v))
+			if math.Float64bits(got) != math.Float64bits(want) {
+				t.Fatalf("exp(%v) (%#x) in lane %d: %x, want %x", v, math.Float32bits(v), lane, math.Float64bits(got), math.Float64bits(want))
+			}
+		}
+	}
+}
