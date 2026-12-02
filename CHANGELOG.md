@@ -11,6 +11,39 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [1.83.0] — 2026-12-01
 
+`perfgate` VERDICT: FAIL — 5 regression(s) vs v1.82.0 across 75 shapes, confirmed on a second measurement
+
+sensitivity: 51/75 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 6dc1183 vs v1.82.0, 2026-12-01 (21:29–21:46 PST), under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain). The reference box's CPU changed from a Ryzen 7 3700X on 2026-11-30, so this is the first comparison measured on the new CPU.
+
+> **PERFGATE EXCEPTION: shipped on the maintainer's decision of 2026-12-01.** The five regressions are code-layout shifts in
+> perfgate's benchmark binaries, not changes to the kernels.
+>
+> **The five regressions:**
+> - `AttendTileFused_expKind/np1024/contract` +5.92% (floor ±2.22%)
+> - `AttendTileFused_expKind/np2048/contract` +5.80% (floor ±2.12%)
+> - `MatmulBTW8A8Batch_prefill/qkv/M4` +13.84% (floor ±2.00%)
+> - `W4A8_CanonicalVsSplitHalf/cold-canonical/dotW4A8FoldAVX2` +2.75% (floor ±2.00%)
+> - `W8A8SpanShapes/K1536_N8960` +3.91% (floor ±2.53%)
+>
+> A sixth, `AttendTileFused_expKind/np576/contract` (+5.21%, floor ±4.97%), did not reproduce on the second measurement.
+>
+> **Why it ships:**
+> 1. **No amd64 code on these paths changed since v1.82.0.** The `linalg` changes in this release are arm64-only plus test
+>    files, and `attn` only adds `SoftmaxExpAcc64`.
+> 2. **The kernels moved, unchanged.** In the amd64 test binaries every regressed kernel has the same size in both builds and
+>    sits 32 bytes away modulo 64: `dotW4A8FoldAVX2` 0→32, `matmulBTW8A8Batch` 0→32, `w8a8Span` 0→32, `attn.attendTileFused`
+>    0→32.
+> 3. **A second possible cause.** The run started at a 1-minute load of 0.86, but a 5-minute load of 6.30, right after another
+>    timed run.
+> 4. **The consumer's own binary is faster.** goinfer's end-to-end A/B on its own binary, with aikit `e9274af`
+>    (`SoftmaxExpAcc64` on v1.82.0) linked, read decode at depth 3,900 faster on every model: Qwen2.5-Coder-0.5B 1.143×, 1.5B
+>    1.057×, Phi-3 mini 1.025×, 10/10 pairs each (goinfer `docs/measurements/cpu-softmax-exp-2026-12-01`).
+>
+> Pricing hot-loop alignment, so that layout cannot move a kernel's speed, is tracked as its own item.
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 6dc1183 +dirty (2026-12-02T05:46:58Z) The tree was dirty only in CHANGELOG.md (this section). AMD Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4), govulncheck v1.8.0.
+RETRIEVAL: yes — vs v1.82.0, 5 of 28 changed files are in the retrieval zone (encoder/bert.go, internal/cpufeat/dotprod_darwin.go, linalg/dot_w4a8_tile_arm64.s, linalg/matmul_w4a8_tile_arm64.go, and 1 more)
+
 ### Added
 
 - `attn`: `SoftmaxExpAcc64(row []float32, shift float64) float64`, the f64 decode softmax's exponent pass. It stores
