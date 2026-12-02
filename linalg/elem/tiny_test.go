@@ -66,6 +66,17 @@ func tinyAdapters() []kernreg.Adapter {
 			},
 		})
 	}
+	// In place over gate, with up its second operand.
+	ads = append(ads, kernreg.Adapter{
+		Symbol:  "SwiGLUAcc64",
+		Lengths: idx,
+		Label:   func(i int) string { return fmt.Sprintf("n=%d", tinyLens[i]) },
+		Call: func(p *kernreg.Placer, i int) any {
+			n := tinyLens[i]
+			gate, up := kernreg.Put(p, "gate", seqF32(n, 1)), kernreg.Put(p, "up", seqF32(n, 2))
+			return tinyResult{kernreg.Refused(func() { SwiGLUAcc64(gate, up) }), gate}
+		},
+	})
 	return ads
 }
 

@@ -96,7 +96,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `qkAcc64NEON8G6` | attn_acc64_group_arm64.s | `qkAcc64GroupKeys` | `TestQKAcc64NEON8G6_matchesGo` |
 | arm64 | `softmaxExpNEON` | softmax_exp_acc64_arm64.s | `softmaxExpBlocks` | `TestSoftmaxExpAcc64_matchesMathExp` |
 
-## linalg/elem (8)
+## linalg/elem (9)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -107,6 +107,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `expBiasSumF32NEON` | exp_neon_arm64.s | `softmaxRowContractNEONWithMax` | `TestSoftmaxContractNEON_bitIdenticalToScalar` |
 | arm64 | `expF32ContractNEON` | exp_neon_arm64.s | `expContractImpl` | `TestExpF32NEON_bitIdenticalToContract` |
 | arm64 | `siluF32ContractNEON` | exp_neon_arm64.s | `siluContractImpl` | `TestSiLUContractNEON_bitIdenticalToScalar` |
+| arm64 | `swigluAcc64NEON` | swiglu_acc64_arm64.s | `swigluAcc64Blocks` | `TestSwiGLUAcc64_matchesMathExp` |
 | arm64 | `tanhF32ContractNEON` | exp_neon_arm64.s | `geluTanhContractImpl` | `TestTanhContractNEON_bitIdenticalToScalar` |
 
 ## linalg/bitvec (2)

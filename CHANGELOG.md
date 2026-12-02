@@ -9,6 +9,16 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Added
+
+- `linalg/elem`: `SwiGLUAcc64(gate, up []float32)`, the SwiGLU activation with a float64 SiLU,
+  `gate[i] = float32(x / (1 + math.Exp(-x))) * up[i]`, in place. On arm64 it runs four elements at a time, replaying
+  `math/exp_arm64.s`'s main path and the two divisions on float64 pairs; a block holding a value with |x| outside [2⁻²⁸, 708] goes
+  through `math.Exp` itself, and other arches run the scalar loop. Bit-identical to the scalar expression: all 647,102,464 float32
+  gates with |x| in [2⁻²⁹, 800] (`TestSwiGLUAcc64_float32Band`, a 1-in-61 sample unless `AIKIT_EXHAUSTIVE=1`), and special values in
+  every lane. On an Apple M1 Pro core it is 4.1× the scalar loop (1.74 against 7.15 ns an element), and goinfer's CPU decode at depth
+  128 is 1.071× on Qwen2.5-Coder-0.5B and 1.050× on the 1.5B (10 of 10 interleaved pairs each, 2026-12-02).
+
 ## [1.84.0] — 2026-12-02
 
 `perfgate` VERDICT: FAIL — 1 regression(s) vs v1.83.0 across 79 shapes, confirmed on a second measurement

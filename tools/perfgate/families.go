@@ -43,6 +43,7 @@ var defaultFamilies = []family{
 	{name: "BenchmarkAttendTileFused_expKind"},              // the fused ViT attention schedule
 	{name: "BenchmarkSoftmaxRowKernels", arches: arm64Only}, // the S-06 contract transcendentals, per arch
 	{name: "BenchmarkSiLUKernels", arches: arm64Only},
+	{name: "BenchmarkSwiGLUAcc64"}, // the f64 SwiGLU activation: its scalar definition and the dispatched kernel
 	{name: "BenchmarkExpF32KernelsAMD64", arches: amd64Only},
 	{name: "BenchmarkSiLUAMD64", arches: amd64Only},
 	{name: "BenchmarkQuantizeRowInt8"},                   // the activation quantiser
