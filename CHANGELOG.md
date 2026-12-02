@@ -9,6 +9,21 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.83.0] — 2026-12-01
+
+### Added
+
+- `attn`: `SoftmaxExpAcc64(row []float32, shift float64) float64`, the f64 decode softmax's exponent pass. It stores
+  `float32(math.Exp(float64(row[s]) - shift))` in place and returns the sum of the f64 exps, added in ascending order. On amd64
+  with AVX2 (which implies FMA, so `math.Exp` takes its FMA path) it replays `math/exp_amd64.s`'s FMA path four lanes at a time
+  with the same IEEE operations in the same order. A block holding a value outside [-708, 709] after the shift goes through
+  `math.Exp` itself, and other arches run the scalar loop.
+  - **Bit-identical** to the scalar loop: `TestSoftmaxExpAcc64_matchesMathExp`, and `_exhaustiveFloat32Band` over every float32
+    in [-40, -0], on an AVX2 host and on Zen 3.
+  - **One core** (a Ryzen 9 5900XT, a 3,900-score row): 4.7× the scalar loop.
+  - **In goinfer's CPU decode at depth 3,900** (10 interleaved pairs each, 2026-12-01): Qwen2.5-Coder-0.5B 1.143×, 1.5B 1.057×,
+    Phi-3 mini 1.025×, peak memory flat.
+
 ### Changed
 
 - `linalg` (arm64): the M>1 W4A8 tile over the row4 layout unpacks each weight quad once per column span instead of once
@@ -19,6 +34,9 @@ excluded from that promise and may change in any release until it graduates.
   `BenchmarkMatmulBTW4A8Row4TilePrefill` reads 1.14–1.23× (72 of 72 interleaved pairs faster), and goinfer's Qwen2.5-Coder
   1.5B int4 CPU prefill at K = 512 spends 16% less in its int4 projections (time to first token 2,123 → 1,829 ms), measured
   interleaved against v1.82.0 on 2026-12-01. goinfer's `testdata/kernel_fingerprints.json` does not change.
+- `cpufeat`: `DetectDotProd`'s darwin comment is in doc-comment form, which the pinned staticcheck asks for (ST1020). No
+  behavior change.
+- `encoder` (tests): the MiniLM golden is generated with `refforward`, and `pin_minilm.py` is deleted.
 
 ## [1.82.0] — 2026-11-27
 
@@ -6317,7 +6335,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.82.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.83.0...HEAD
+[1.83.0]: https://github.com/townsendmerino/aikit/compare/v1.82.0...v1.83.0
 [1.82.0]: https://github.com/townsendmerino/aikit/compare/v1.81.0...v1.82.0
 [1.81.0]: https://github.com/townsendmerino/aikit/compare/v1.80.0...v1.81.0
 [1.80.0]: https://github.com/townsendmerino/aikit/compare/v1.79.0...v1.80.0
