@@ -1,0 +1,140 @@
+{
+ "meta": {
+  "model": "Snowflake/snowflake-arctic-embed-m-v2.0",
+  "hidden": 768,
+  "layers": 12,
+  "heads": 12,
+  "intermediate": 3072,
+  "rope_theta": 160000,
+  "pooling": "cls"
+ },
+ "cases": [
+  {
+   "text": "how do i parse json",
+   "input_ids": [
+    0,
+    3642,
+    54,
+    17,
+    366,
+    184,
+    1647,
+    1681,
+    2
+   ]
+  },
+  {
+   "text": "def add(a, b):\n    return a + b",
+   "input_ids": [
+    0,
+    8,
+    420,
+    15190,
+    132,
+    11,
+    4,
+    876,
+    2077,
+    30646,
+    10,
+    997,
+    876,
+    2
+   ]
+  },
+  {
+   "text": "",
+   "input_ids": [
+    0,
+    2
+   ]
+  },
+  {
+   "text": "hello world",
+   "input_ids": [
+    0,
+    33600,
+    31,
+    8999,
+    2
+   ]
+  },
+  {
+   "text": "x",
+   "input_ids": [
+    0,
+    1022,
+    2
+   ]
+  },
+  {
+   "text": "compute the sha256 hash of a file",
+   "input_ids": [
+    0,
+    9969,
+    6743,
+    70,
+    9638,
+    127892,
+    1556,
+    127,
+    111,
+    10,
+    11435,
+    2
+   ]
+  },
+  {
+   "text": "Bonjour le monde, ça va?",
+   "input_ids": [
+    0,
+    84602,
+    95,
+    11146,
+    4,
+    3244,
+    307,
+    32,
+    2
+   ]
+  },
+  {
+   "text": "Здравствуй, мир",
+   "input_ids": [
+    0,
+    65559,
+    11312,
+    312,
+    4,
+    11373,
+    2
+   ]
+  },
+  {
+   "text": "識別子を検索する",
+   "input_ids": [
+    0,
+    6,
+    200988,
+    1344,
+    251,
+    46413,
+    1786,
+    2
+   ]
+  },
+  {
+   "text": "quantization reduces model memory",
+   "input_ids": [
+    0,
+    55230,
+    47691,
+    34390,
+    7,
+    3299,
+    98323,
+    2
+   ]
+  }
+ ]
+}
