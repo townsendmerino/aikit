@@ -9,6 +9,8 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.85.0] — 2026-12-02
+
 ### Added
 
 - `linalg/elem`: `SwiGLUAcc64(gate, up []float32)`, the SwiGLU activation with a float64 SiLU,
@@ -18,6 +20,10 @@ excluded from that promise and may change in any release until it graduates.
   gates with |x| in [2⁻²⁹, 800] (`TestSwiGLUAcc64_float32Band`, a 1-in-61 sample unless `AIKIT_EXHAUSTIVE=1`), and special values in
   every lane. On an Apple M1 Pro core it is 4.1× the scalar loop (1.74 against 7.15 ns an element), and goinfer's CPU decode at depth
   128 is 1.071× on Qwen2.5-Coder-0.5B and 1.050× on the 1.5B (10 of 10 interleaved pairs each, 2026-12-02).
+
+### Changed
+
+- `tools/perfgate`: `BenchmarkSwiGLUAcc64` is a family on every architecture, and the roofline census gains `SwiGLUAcc64`.
 
 ## [1.84.0] — 2026-12-02
 
@@ -6417,7 +6423,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.84.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.85.0...HEAD
+[1.85.0]: https://github.com/townsendmerino/aikit/compare/v1.84.0...v1.85.0
 [1.84.0]: https://github.com/townsendmerino/aikit/compare/v1.83.0...v1.84.0
 [1.83.0]: https://github.com/townsendmerino/aikit/compare/v1.82.0...v1.83.0
 [1.82.0]: https://github.com/townsendmerino/aikit/compare/v1.81.0...v1.82.0
