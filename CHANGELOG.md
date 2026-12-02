@@ -19,6 +19,15 @@ excluded from that promise and may change in any release until it graduates.
   every lane. On an Apple M1 Pro core it is 4.1× the scalar loop (1.74 against 7.15 ns an element), and goinfer's CPU decode at depth
   128 is 1.071× on Qwen2.5-Coder-0.5B and 1.050× on the 1.5B (10 of 10 interleaved pairs each, 2026-12-02).
 
+### Changed
+
+- `linalg/attn` (arm64): `SoftmaxExpAcc64` runs blocks of four scores through a NEON kernel that replays `math/exp_arm64.s`'s main path
+  with the same operations in the same order, and still adds the exps one at a time in ascending order. A block holding a value outside
+  [-708, 709] after the shift goes through `math.Exp` itself. Bit-identical to the scalar loop: every float32 in [-40, -0], and each
+  exp's own float64 bits in every lane (`TestSoftmaxExpAcc64_eachExpBits`). On an Apple M1 Pro core it is 3.46× the scalar loop (1.78
+  against 6.15 ns a score), and goinfer's CPU decode at depth 3,900 is 1.076× on Qwen2.5-Coder-0.5B and 1.040× on the 1.5B (10 of 10
+  interleaved pairs each, 2026-12-02), peak memory flat.
+
 ## [1.84.0] — 2026-12-02
 
 `perfgate` VERDICT: FAIL — 1 regression(s) vs v1.83.0 across 79 shapes, confirmed on a second measurement
