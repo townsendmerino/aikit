@@ -20,5 +20,17 @@ func expAdapters() []kernreg.Adapter {
 				return []any{dst, partials}
 			},
 		},
+		{
+			// n a multiple of 4. Gates are in the kernel's range, so no block is declined and every one is read and written.
+			Symbol: "swigluAcc64NEON", Lengths: upTo(4, 48, 1020, 1024, 1028)[1:],
+			Call: func(p *kernreg.Placer, n int) any {
+				g := make([]float32, n)
+				for i := range g {
+					g[i] = float32(i%37) - 18.5
+				}
+				gate, up := kernreg.Put(p, "gate", g), kernreg.Put(p, "up", seqF32(n, 2))
+				return []any{swigluAcc64NEON(ptr(gate), ptr(up), n/4), gate}
+			},
+		},
 	}
 }
