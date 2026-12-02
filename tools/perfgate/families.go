@@ -39,6 +39,7 @@ var defaultFamilies = []family{
 	{name: "BenchmarkMatmulAVAcc64"},
 	{name: "BenchmarkMatmulQKAcc64F16"}, // the same over a binary16 cache
 	{name: "BenchmarkMatmulAVAcc64F16"},
+	{name: "BenchmarkSoftmaxExpAcc64"},                      // the decode softmax's exp pass (math.Exp four lanes at a time on amd64)
 	{name: "BenchmarkAttendTileFused_expKind"},              // the fused ViT attention schedule
 	{name: "BenchmarkSoftmaxRowKernels", arches: arm64Only}, // the S-06 contract transcendentals, per arch
 	{name: "BenchmarkSiLUKernels", arches: arm64Only},

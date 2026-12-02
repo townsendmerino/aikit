@@ -1,0 +1,33 @@
+package attn
+
+import "math"
+
+// SoftmaxExpAcc64 is the f64 softmax's exponent pass over one row of scores: it replaces each row[s] with
+// float32(math.Exp(float64(row[s]) - shift)) and returns the sum of the f64 exps, added one at a time in ascending s from zero. Every
+// stored value and the sum are bit-identical to that scalar loop (TestSoftmaxExpAcc64_matchesMathExp).
+//
+// On amd64 with AVX2 (which implies FMA, so math.Exp takes its FMA path) four exps run at once, replaying math.Exp's own operations lane
+// by lane (softmax_exp_acc64_amd64.s). A block holding a value outside [-708, 709] after the shift, where math.Exp leaves its main
+// path, goes through math.Exp itself.
+func SoftmaxExpAcc64(row []float32, shift float64) float64 {
+	var sum float64
+	s := 0
+	for {
+		done, partial, declined := softmaxExpBlocks(row[s:], shift, sum)
+		s, sum = s+done, partial
+		if !declined {
+			break
+		}
+		for end := s + 4; s < end; s++ {
+			e := math.Exp(float64(row[s]) - shift)
+			row[s] = float32(e)
+			sum += e
+		}
+	}
+	for ; s < len(row); s++ {
+		e := math.Exp(float64(row[s]) - shift)
+		row[s] = float32(e)
+		sum += e
+	}
+	return sum
+}
