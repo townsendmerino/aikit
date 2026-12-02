@@ -322,6 +322,12 @@ func censusEntries() []censusEntry {
 			return func() { attn.SoftmaxExpAcc64(row, 0) }
 		})),
 		e("stream", "SiLUContractInto", censusElem(4, f32In(elem.SiLUContractInto))),
+		e("stream", "SwiGLUAcc64", censusElem(12, func(r *rand.Rand, n int) func() {
+			// It works in place, and a gate fed back to it shrinks out of the kernel's range, so each pass copies fresh ones in:
+			// 12 bytes read an element, the copy's source, the gate and up.
+			src, up, gate := censusF32(r, n), censusF32(r, n), make([]float32, n)
+			return func() { copy(gate, src); elem.SwiGLUAcc64(gate, up) }
+		})),
 		e("stream", "GELUContractInto", censusElem(4, f32In(elem.GELUContractInto))),
 		e("stream", "QuantizeRowInt8", censusElem(4, func(r *rand.Rand, n int) func() {
 			src, q := censusF32(r, n), make([]int8, n)

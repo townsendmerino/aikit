@@ -57,13 +57,15 @@ func TestSwiGLUAcc64_matchesMathExp(t *testing.T) {
 	}
 }
 
-// TestSwiGLUAcc64_exhaustiveFloat32Band checks every float32 gate with |x| in [2**-29, 800], both signs: the kernel's whole range and
-// the scalar path on either side of it. up is 1, so the SiLU's own bits are compared.
-func TestSwiGLUAcc64_exhaustiveFloat32Band(t *testing.T) {
-	if os.Getenv("AIKIT_EXHAUSTIVE") == "" {
-		t.Skip("set AIKIT_EXHAUSTIVE=1: every float32 in the band, about a minute")
-	}
+// TestSwiGLUAcc64_float32Band checks float32 gates with |x| in [2**-29, 800], both signs: the kernel's whole range and the scalar path on
+// either side of it. Every 61st bit pattern by default, every one with AIKIT_EXHAUSTIVE=1 (647,102,464 gates, about 7 s on an M1 Pro).
+// up is 1, so the SiLU's own bits are compared.
+func TestSwiGLUAcc64_float32Band(t *testing.T) {
 	const n = 1 << 16
+	step := uint32(61)
+	if os.Getenv("AIKIT_EXHAUSTIVE") != "" {
+		step = 1
+	}
 	lo, hi := math.Float32bits(float32(math.Ldexp(1, -29))), math.Float32bits(800)
 	gate, up := make([]float32, n), make([]float32, n)
 	for i := range up {
@@ -71,15 +73,15 @@ func TestSwiGLUAcc64_exhaustiveFloat32Band(t *testing.T) {
 	}
 	checked := 0
 	for _, sign := range []uint32{0, 1 << 31} {
-		for b := lo; b <= hi; b += n {
+		for b := lo; b <= hi; b += n * step {
 			for i := range gate {
-				gate[i] = math.Float32frombits(min(b+uint32(i), hi) | sign)
+				gate[i] = math.Float32frombits(min(b+uint32(i)*step, hi) | sign)
 			}
 			checkSwiGLUAcc64(t, gate, up)
 			checked += n
 		}
 	}
-	t.Logf("%d gates bit-identical", checked)
+	t.Logf("%d gates bit-identical (step %d)", checked, step)
 }
 
 // BenchmarkSwiGLUAcc64 is one decode token's activation in one layer (4,864 elements, one core): the scalar definition against the kernel.
