@@ -2,7 +2,10 @@
 
 package linalg
 
-import "fmt"
+import (
+	"fmt"
+	"sync"
+)
 
 // matmulBTW4A8Row4TileInto is matmulBTW4A8Row4Into's M>1 sibling: the same
 // row4 weights (RepackW4A8Row4 / repackW4A8Row4Scales), the same numerics, but
@@ -62,6 +65,24 @@ func matmulBTW4A8Row4TileInto(ws *Workspace, a []float32, w4Row4 []byte, wScales
 	})
 }
 
+// unpackW4A8Row4QuadI8 writes one row4 quad's centred int8 weights to dst: per group, the four rows in
+// order, 32 bytes each (the low 16 weights, then the high 16). See dot_w4a8_tile_arm64.s.
+//
+//go:noescape
+func unpackW4A8Row4QuadI8(packed4 *byte, dst *int8, nGroups int)
+
+// dotW4A8Row4Tile4x4I8 is the M>1 tile: four activation rows, actStride bytes apart, against the four
+// weight rows of one quad already unpacked by unpackW4A8Row4QuadI8, with scales4 in interleaveScales4Row's
+// layout. It writes 16 float32 row-major to dst (dst[m*4+r] is activation row m against weight row r),
+// each the bits dotW4A8SplitHalf4Row gives that activation row. Requires DotProd.
+//
+//go:noescape
+func dotW4A8Row4Tile4x4I8(act *int8, actStride int, w8 *int8, scales4 *float32, dst *float32, nGroups int)
+
+// quadI8Pool holds the per-call int8 quad w4a8Row4TileSpan unpacks into (128 bytes per group: 35 KB at
+// K = 8960), so a quad is unpacked once per span rather than once per four activation rows.
+var quadI8Pool = sync.Pool{New: func() any { b := make([]int8, 0); return &b }}
+
 // w4a8Row4TileSpan computes output quads [q0,q1) — 4 weight rows each — for all
 // M activation rows, given the already-quantized activations.
 //
@@ -74,11 +95,23 @@ func w4a8Row4TileSpan(aq []int8, aScales []float32, w4Row4 []byte, wScales4 []fl
 	var tile [16]float32
 	var one [4]float32
 	mFull := M &^ 3 // the largest multiple of 4 at or below M
+	var w8 []int8
+	if mFull > 0 {
+		wp := quadI8Pool.Get().(*[]int8)
+		if cap(*wp) < 128*nGroups {
+			*wp = make([]int8, 128*nGroups)
+		}
+		w8 = (*wp)[:128*nGroups]
+		defer quadI8Pool.Put(wp)
+	}
 	for q := q0; q < q1; q++ {
 		blk := w4Row4[q*4*bpr : q*4*bpr+4*bpr]
 		sblk := wScales4[q*4*nGroups : q*4*nGroups+4*nGroups]
+		if mFull > 0 {
+			unpackW4A8Row4QuadI8(&blk[0], &w8[0], nGroups)
+		}
 		for i := 0; i < mFull; i += 4 {
-			dotW4A8Row4Tile4x4(&aq[i*K], K, &blk[0], &sblk[0], &tile[0], nGroups)
+			dotW4A8Row4Tile4x4I8(&aq[i*K], K, &w8[0], &sblk[0], &tile[0], nGroups)
 			for m := range 4 {
 				scatterRow4(dst, (i+m)*N+q*4, tile[m*4:m*4+4], aScales[i+m])
 			}

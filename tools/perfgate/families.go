@@ -34,10 +34,12 @@ var defaultFamilies = []family{
 	{name: "BenchmarkMatmulBTW8A8Batch_prefill"},                        // W8A8 M>1, the batched tile
 	{name: "BenchmarkW4A8_CanonicalVsSplitHalf", arches: amd64AndArm64}, // W4A8 M=1, the int4 decode kernel
 	{name: "BenchmarkMatmulBTW4A8SplitHalfTile", arches: amd64Only},     // W4A8 M>1 on amd64 split-half-only
+	{name: "BenchmarkMatmulBTW4A8Row4TilePrefill", arches: arm64Only},   // W4A8 M>1 on arm64 row4, the prefill tile
 	{name: "BenchmarkMatmulQKAcc64"},                                    // the f64 attention kernels at depth
 	{name: "BenchmarkMatmulAVAcc64"},
 	{name: "BenchmarkMatmulQKAcc64F16"}, // the same over a binary16 cache
 	{name: "BenchmarkMatmulAVAcc64F16"},
+	{name: "BenchmarkSoftmaxExpAcc64"},                      // the decode softmax's exp pass (math.Exp four lanes at a time on amd64)
 	{name: "BenchmarkAttendTileFused_expKind"},              // the fused ViT attention schedule
 	{name: "BenchmarkSoftmaxRowKernels", arches: arm64Only}, // the S-06 contract transcendentals, per arch
 	{name: "BenchmarkSiLUKernels", arches: arm64Only},
@@ -46,6 +48,7 @@ var defaultFamilies = []family{
 	{name: "BenchmarkQuantizeRowInt8"},                   // the activation quantiser
 	{name: "BenchmarkQ56KvsInt8", arches: amd64Only},     // the Q5_K and Q6_K kinds, against int8
 	{name: "BenchmarkQ4KvsSplitHalf", arches: amd64Only}, // the Q4_K kind, against split-half int4
+	{name: "BenchmarkKQuantDecodeDots"},                  // Q4_K and per-32 W8A8 at M=1, every arch
 }
 
 var (

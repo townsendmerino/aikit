@@ -1,0 +1,130 @@
+{
+ "meta": {
+  "model": "ibm-granite/granite-embedding-125m-english",
+  "hidden": 768,
+  "layers": 12,
+  "pooling": "cls"
+ },
+ "cases": [
+  {
+   "text": "how do i parse json",
+   "input_ids": [
+    0,
+    9178,
+    109,
+    939,
+    43756,
+    49133,
+    2
+   ]
+  },
+  {
+   "text": "def add(a, b):\n    return a + b",
+   "input_ids": [
+    0,
+    9232,
+    1606,
+    1640,
+    102,
+    6,
+    741,
+    3256,
+    50118,
+    1437,
+    1437,
+    1437,
+    671,
+    10,
+    2055,
+    741,
+    2
+   ]
+  },
+  {
+   "text": "",
+   "input_ids": [
+    0,
+    2
+   ]
+  },
+  {
+   "text": "hello world",
+   "input_ids": [
+    0,
+    42891,
+    232,
+    2
+   ]
+  },
+  {
+   "text": "x",
+   "input_ids": [
+    0,
+    1178,
+    2
+   ]
+  },
+  {
+   "text": "compute the sha256 hash of a file",
+   "input_ids": [
+    0,
+    11828,
+    4467,
+    5,
+    1481,
+    102,
+    24554,
+    29524,
+    9,
+    10,
+    2870,
+    2
+   ]
+  },
+  {
+   "text": "a  double  space",
+   "input_ids": [
+    0,
+    102,
+    1437,
+    1457,
+    1437,
+    980,
+    2
+   ]
+  },
+  {
+   "text": "trailing space ",
+   "input_ids": [
+    0,
+    9738,
+    7022,
+    980,
+    1437,
+    2
+   ]
+  },
+  {
+   "text": " leading space",
+   "input_ids": [
+    0,
+    981,
+    980,
+    2
+   ]
+  },
+  {
+   "text": "tab\tseparated\tvalues",
+   "input_ids": [
+    0,
+    34108,
+    50117,
+    39114,
+    1070,
+    50117,
+    43994,
+    2
+   ]
+  }
+ ]
+}

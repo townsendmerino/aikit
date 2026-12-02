@@ -9,6 +9,107 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.84.0] — 2026-12-02
+
+`perfgate` VERDICT: FAIL — 1 regression(s) vs v1.83.0 across 79 shapes, confirmed on a second measurement
+
+sensitivity: 53/79 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 36137d8 vs v1.83.0, 2026-12-02 (08:00–08:17 PST), under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+> **PERFGATE EXCEPTION: shipped on the maintainer's decision of 2026-12-02.** The regressed shape flips between two speeds on
+> this box, and this release changes no amd64 code on its path.
+>
+> **The one regression:** `MatmulBTW8A8Batch_prefill/gateup/M128`, 85 ms against v1.83.0's 5.46 ms (+1455.72%, floor ±241.01%),
+> reproduced on the second measurement. The box was quiet: the 1, 5 and 15-minute loads at the start were 0.08, 0.06 and 0.26.
+>
+> **Why it ships:**
+> 1. **The shape has two speeds, whatever the version.** v1.83.0 itself read 85.1 ms on it the night before, in its own release
+>    run on the same box, and 5.46 ms in this one. The slow speed is about 41 GMAC/s and the fast one about 645. The cause is not
+>    known yet, and finding it is tracked as its own item.
+> 2. **The amd64 code is the same.** `linalg`'s non-test amd64 source differs from v1.83.0's by one comment. Its other changes
+>    are arm64 files, files whose build tags exclude amd64, and tests.
+>
+> **The limit of this gate here:** the release's kernels are arm64 only, so this box cannot measure them. The evidence for them
+> is 10 of 10 interleaved pairs faster on an Apple M1 Pro (under "Changed").
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 36137d8 (2026-12-02T14:34:28Z) Intel Core i5-8257U (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+RETRIEVAL: yes — vs v1.83.0, 9 of 79 changed files are in the retrieval zone (encoder/gte.go, linalg/actgroup.go, linalg/dot_i8_scaled_arm64.go, linalg/dot_i8_scaled_arm64.s, and 5 more)
+
+### Changed
+
+- **`linalg`: arm64 runs the Q4_K matmul and the W8A8 matmul under per-32 activation scales with SDOT kernels**
+  (`q4kIntDotsSDOT`, `i8GroupDots32SDOT`) instead of portable Go loops. The second also serves the Q5_K and Q6_K tensors that
+  goinfer widens to int8 on arm64. Every output is bit-identical to before (`TestQ4K_arm64BitIdentical`,
+  `TestDotI8Scaled32_arm64BitIdentical`, and through `matmulQ4K` and `matmulW8A8Grouped`), and goinfer's
+  `testdata/kernel_fingerprints.json` does not change. On an Apple M1 Pro, goinfer's CPU decode of a Phi-3-mini Q4_K_M file went
+  from 276 to 68 ms per token (median of 10 interleaved pairs against v1.82.0, 10 of 10 faster, 2026-12-01 and 02). A core
+  without DotProd runs the Go loops as before. `Q5_K` and `Q6_K` weights held natively are unchanged.
+- `tools/perfgate`: `BenchmarkKQuantDecodeDots` (Q4_K and per-32 W8A8 at M = 1) is a family on every architecture, and the
+  roofline census gains `MatmulW8A8Grouped_g32_M1`.
+- `encoder` (tests): 15 more goldens are generated with `refforward` from committed inputs files
+  (`go generate -run refforward ./encoder/`), and 11 Python oracle scripts are deleted. No product code changes.
+
+## [1.83.0] — 2026-12-01
+
+`perfgate` VERDICT: FAIL — 5 regression(s) vs v1.82.0 across 75 shapes, confirmed on a second measurement
+
+sensitivity: 51/75 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 6dc1183 vs v1.82.0, 2026-12-01 (21:29–21:46 PST), under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain). The reference box's CPU changed from a Ryzen 7 3700X on 2026-11-30, so this is the first comparison measured on the new CPU.
+
+> **PERFGATE EXCEPTION: shipped on the maintainer's decision of 2026-12-01.** The five regressions are code-layout shifts in
+> perfgate's benchmark binaries, not changes to the kernels.
+>
+> **The five regressions:**
+> - `AttendTileFused_expKind/np1024/contract` +5.92% (floor ±2.22%)
+> - `AttendTileFused_expKind/np2048/contract` +5.80% (floor ±2.12%)
+> - `MatmulBTW8A8Batch_prefill/qkv/M4` +13.84% (floor ±2.00%)
+> - `W4A8_CanonicalVsSplitHalf/cold-canonical/dotW4A8FoldAVX2` +2.75% (floor ±2.00%)
+> - `W8A8SpanShapes/K1536_N8960` +3.91% (floor ±2.53%)
+>
+> A sixth, `AttendTileFused_expKind/np576/contract` (+5.21%, floor ±4.97%), did not reproduce on the second measurement.
+>
+> **Why it ships:**
+> 1. **No amd64 code on these paths changed since v1.82.0.** The `linalg` changes in this release are arm64-only plus test
+>    files, and `attn` only adds `SoftmaxExpAcc64`.
+> 2. **The kernels moved, unchanged.** In the amd64 test binaries every regressed kernel has the same size in both builds and
+>    sits 32 bytes away modulo 64: `dotW4A8FoldAVX2` 0→32, `matmulBTW8A8Batch` 0→32, `w8a8Span` 0→32, `attn.attendTileFused`
+>    0→32.
+> 3. **A second possible cause.** The run started at a 1-minute load of 0.86, but a 5-minute load of 6.30, right after another
+>    timed run.
+> 4. **The consumer's own binary is faster.** goinfer's end-to-end A/B on its own binary, with aikit `e9274af`
+>    (`SoftmaxExpAcc64` on v1.82.0) linked, read decode at depth 3,900 faster on every model: Qwen2.5-Coder-0.5B 1.143×, 1.5B
+>    1.057×, Phi-3 mini 1.025×, 10/10 pairs each (goinfer `docs/measurements/cpu-softmax-exp-2026-12-01`).
+>
+> Pricing hot-loop alignment, so that layout cannot move a kernel's speed, is tracked as its own item.
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 6dc1183 +dirty (2026-12-02T05:46:58Z) The tree was dirty only in CHANGELOG.md (this section). AMD Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4), govulncheck v1.8.0.
+RETRIEVAL: yes — vs v1.82.0, 5 of 28 changed files are in the retrieval zone (encoder/bert.go, internal/cpufeat/dotprod_darwin.go, linalg/dot_w4a8_tile_arm64.s, linalg/matmul_w4a8_tile_arm64.go, and 1 more)
+
+### Added
+
+- `attn`: `SoftmaxExpAcc64(row []float32, shift float64) float64`, the f64 decode softmax's exponent pass. It stores
+  `float32(math.Exp(float64(row[s]) - shift))` in place and returns the sum of the f64 exps, added in ascending order. On amd64
+  with AVX2 (which implies FMA, so `math.Exp` takes its FMA path) it replays `math/exp_amd64.s`'s FMA path four lanes at a time
+  with the same IEEE operations in the same order. A block holding a value outside [-708, 709] after the shift goes through
+  `math.Exp` itself, and other arches run the scalar loop.
+  - **Bit-identical** to the scalar loop: `TestSoftmaxExpAcc64_matchesMathExp`, and `_exhaustiveFloat32Band` over every float32
+    in [-40, -0], on an AVX2 host and on Zen 3.
+  - **One core** (a Ryzen 9 5900XT, a 3,900-score row): 4.7× the scalar loop.
+  - **In goinfer's CPU decode at depth 3,900** (10 interleaved pairs each, 2026-12-01): Qwen2.5-Coder-0.5B 1.143×, 1.5B 1.057×,
+    Phi-3 mini 1.025×, peak memory flat.
+
+### Changed
+
+- `linalg` (arm64): the M>1 W4A8 tile over the row4 layout unpacks each weight quad once per column span instead of once
+  per four activation rows. `unpackW4A8Row4QuadI8` writes a quad's centred int8 weights to a pooled per-call scratch
+  (128 bytes a group: 35 KB at K = 8960, nothing resident), and `dotW4A8Row4Tile4x4I8` replaces `dotW4A8Row4Tile4x4`,
+  loading those bytes where it unpacked them. Every output is the bits `dotW4A8SplitHalf4Row` gives its activation row, as
+  before (`TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row`, `TestMatmulBTW4A8_MConsistent`). On an Apple M1 Pro,
+  `BenchmarkMatmulBTW4A8Row4TilePrefill` reads 1.14–1.23× (72 of 72 interleaved pairs faster), and goinfer's Qwen2.5-Coder
+  1.5B int4 CPU prefill at K = 512 spends 16% less in its int4 projections (time to first token 2,123 → 1,829 ms), measured
+  interleaved against v1.82.0 on 2026-12-01. goinfer's `testdata/kernel_fingerprints.json` does not change.
+- `cpufeat`: `DetectDotProd`'s darwin comment is in doc-comment form, which the pinned staticcheck asks for (ST1020). No
+  behavior change.
+- `encoder` (tests): the MiniLM golden is generated with `refforward`, and `pin_minilm.py` is deleted.
+
 ## [1.82.0] — 2026-11-27
 
 `perfgate` VERDICT: PASS — no regression vs v1.81.0 above each shape's floor — 17/75 shapes resolve the 5.0% class
@@ -6306,7 +6407,9 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.82.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.84.0...HEAD
+[1.84.0]: https://github.com/townsendmerino/aikit/compare/v1.83.0...v1.84.0
+[1.83.0]: https://github.com/townsendmerino/aikit/compare/v1.82.0...v1.83.0
 [1.82.0]: https://github.com/townsendmerino/aikit/compare/v1.81.0...v1.82.0
 [1.81.0]: https://github.com/townsendmerino/aikit/compare/v1.80.0...v1.81.0
 [1.80.0]: https://github.com/townsendmerino/aikit/compare/v1.79.0...v1.80.0

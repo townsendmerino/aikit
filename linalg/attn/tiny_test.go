@@ -251,6 +251,19 @@ func tmAttnAdapters() []kernreg.Adapter {
 				return tmResult(r, dst)
 			},
 		},
+		{
+			// SoftmaxExpAcc64 over rows of every tiny length, values a falling ramp from zero.
+			Symbol: "SoftmaxExpAcc64", Lengths: tinyDims,
+			Call: func(p *kernreg.Placer, n int) any {
+				row := kernreg.Put(p, "row", make([]float32, n))
+				for i := range row {
+					row[i] = -0.25 * float32(i)
+				}
+				var sum float64
+				r := kernreg.Refused(func() { sum = SoftmaxExpAcc64(row, 0.5) })
+				return tmResult(r, row, sum)
+			},
+		},
 		avAd("MatmulAVAcc64", false, false),
 		avAd("MatmulAVAcc64F16", true, false),
 		avAd("MatmulAVAcc64Group", false, true),

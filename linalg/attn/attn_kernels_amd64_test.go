@@ -69,6 +69,15 @@ func attnAdapters() []kernreg.Adapter {
 	return []kernreg.Adapter{
 		{Symbol: "qkAcc64AVX32Tiled", Needs: avx2, Lengths: shapeIndices(len(tiled)),
 			Call: func(p *kernreg.Placer, i int) any { return tiledCall(tiled[i], p) }},
+		{Symbol: "softmaxExpAVX2", Needs: avx2, Lengths: []int{1, 2, 3, 5, 8},
+			Call: func(p *kernreg.Placer, n4 int) any {
+				row := kernreg.Put(p, "row", seqF32(4*n4, 3))
+				for i := range row {
+					row[i] = -row[i]
+				}
+				done, sum, declined := softmaxExpAVX2(ptr(row), n4, 0, 0)
+				return []any{row, done, sum, declined}
+			}},
 		{Symbol: "avAcc64AVX32", Needs: avx2, Lengths: shapeIndices(len(av)),
 			Call: func(p *kernreg.Placer, i int) any { return avCall(av[i], p, false) }},
 		{Symbol: "avAcc64AVX32F16", Needs: f16, Lengths: shapeIndices(len(av)),

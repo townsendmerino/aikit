@@ -132,16 +132,28 @@ func w4a8Adapters() []kernreg.Adapter {
 			},
 		},
 		{
-			// Four activation rows against one row4 quad: 16 outputs.
-			Symbol: "dotW4A8Row4Tile4x4", Needs: dp, Lengths: w4a8Indices(len(tileShapes)),
+			// One row4 quad's weights, unpacked to centred int8: 128 bytes per group.
+			Symbol: "unpackW4A8Row4QuadI8", Lengths: w4a8Groups(1, 1),
+			Call: func(p *kernreg.Placer, g int) any {
+				packed4, _ := w4a8Quad(p, g)
+				dst := kernreg.Put(p, "dst", make([]int8, 128*g))
+				unpackW4A8Row4QuadI8(ptr(packed4), ptr(dst), g)
+				return dst
+			},
+		},
+		{
+			// Four activation rows against one unpacked row4 quad: 16 outputs.
+			Symbol: "dotW4A8Row4Tile4x4I8", Needs: dp, Lengths: w4a8Indices(len(tileShapes)),
 			Call: func(p *kernreg.Placer, i int) any {
 				s := tileShapes[i]
 				K := 32 * s.nGroups
 				stride := K + s.actPad
 				act := kernreg.Put(p, "act", seqI8(3*stride+K, 1))
 				packed4, scales4 := w4a8Quad(p, s.nGroups)
+				w8 := kernreg.Put(p, "w8", make([]int8, 128*s.nGroups))
+				unpackW4A8Row4QuadI8(ptr(packed4), ptr(w8), s.nGroups)
 				dst := kernreg.Put(p, "dst", make([]float32, 16))
-				dotW4A8Row4Tile4x4(ptr(act), stride, ptr(packed4), ptr(scales4), ptr(dst), s.nGroups)
+				dotW4A8Row4Tile4x4I8(ptr(act), stride, ptr(w8), ptr(scales4), ptr(dst), s.nGroups)
 				return dst
 			},
 		},
