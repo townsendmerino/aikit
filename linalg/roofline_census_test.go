@@ -301,6 +301,10 @@ func censusEntries() []censusEntry {
 		{class: "f32", label: "AttendTileFused", resident: censusFused(false), skip: fusedSkip},
 		{class: "f32", label: "AttendTileFusedContractExp", resident: censusFused(true), skip: fusedSkip},
 		e("stream", "SoftmaxRowContractInto", censusElem(4, f32In(elem.SoftmaxRowContractInto))),
+		e("stream", "SoftmaxExpAcc64", censusElem(4, func(r *rand.Rand, n int) func() {
+			row := censusF32(r, n) // exp in place: the values stay inside math.Exp's main path call after call
+			return func() { attn.SoftmaxExpAcc64(row, 0) }
+		})),
 		e("stream", "SiLUContractInto", censusElem(4, f32In(elem.SiLUContractInto))),
 		e("stream", "GELUContractInto", censusElem(4, f32In(elem.GELUContractInto))),
 		e("stream", "QuantizeRowInt8", censusElem(4, func(r *rand.Rand, n int) func() {
