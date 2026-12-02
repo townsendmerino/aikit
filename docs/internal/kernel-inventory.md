@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-88 entry points: 42 amd64, 46 arm64.
+90 entry points: 42 amd64, 48 arm64.
 
-## linalg (60)
+## linalg (62)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -68,7 +68,9 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `dotW4A8SplitHalfSDOT` | dot_w4a8_arm64.s | none: a measurement arm: the split-half layout alone, which dotW4A8's canonical-layout callers do not produce | `TestDotW4A8SplitHalfSDOT_matchesOracle` |
 | arm64 | `dotW4A8Tile4RowSDOT` | dot_w4a8_tile4row_arm64.s | `w4a8TileRows` | `TestW4A8Tile4RowSDOT_bitIdenticalToFoldSDOT` |
 | arm64 | `fmaPeakARM64` | fmapeak_arm64.s | none (a register-only FMA peak probe (takes an iteration count)) | none (not swept: a register-only FMA peak probe (takes an iteration count)) |
+| arm64 | `i8GroupDots32SDOT` | dot_i8_scaled_arm64.s | `dotI8Scaled32` | `TestDotI8Scaled32_arm64BitIdentical` |
 | arm64 | `maxAbsF32NEON` | quant_act_arm64.s | `maxAbsF32` | `TestQuantActNEONKernels_matchScalar` |
+| arm64 | `q4kIntDotsSDOT` | q4k_dot_arm64.s | `dotQ4K` | `TestQ4K_arm64BitIdentical` |
 | arm64 | `quantizeF32NEON` | quant_act_arm64.s | `quantizeRowScaled` | `TestQuantActNEONKernels_matchScalar` |
 | arm64 | `quantizeInt4F32NEON` | quant_int4_arm64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
 | arm64 | `sdotIssuePeak` | sdot_peak_arm64.s | none (a register-only SDOT issue-rate probe (takes an iteration count)) | none (not swept: a register-only SDOT issue-rate probe (takes an iteration count)) |

@@ -125,6 +125,21 @@ func censusInt8(M int, w8a8 bool) func(*rand.Rand, int) censusCase {
 	}
 }
 
+// censusInt8G32 is the W8A8 matmul under per-32 activation scales (matmulW8A8Grouped), the path a q4k load's widened Q5_K and
+// Q6_K tensors and an int8int8 load take.
+func censusInt8G32(M int) func(*rand.Rand, int) censusCase {
+	return func(r *rand.Rand, budget int) censusCase {
+		K, N := censusMatShape(budget, 1)
+		a, q, dst, ws := censusF32(r, M*K), censusI8(r, N*K), make([]float32, M*N), serialWS()
+		s := make([]float32, N)
+		for i := range s {
+			s[i] = 0.01
+		}
+		run := func() { matmulW8A8Grouped(ws, 32, a, q, s, dst, M, K, N) }
+		return censusCase{run, int64(N*K + 4*N + 4*M*K), int64(M * K * N), fmt.Sprintf("M%d_K%d_N%d_g32", M, K, N)}
+	}
+}
+
 // censusInt4 is the W4A8 matmul at group 32 with binary16 scales: canonical through the raw entry
 // point, or this arch's repacked layout through a WeightMat (the production path).
 func censusInt4(M int, repacked bool) func(*rand.Rand, int) censusCase {
@@ -286,6 +301,7 @@ func censusEntries() []censusEntry {
 		e("f32", "MatmulBTQ8Into_M1", censusInt8(1, false)),
 		e("int8", "MatmulBTW8A8Into_M1", censusInt8(1, true)),
 		e("int8", "MatmulBTW8A8Into_M32", censusInt8(32, true)),
+		e("int8", "MatmulW8A8Grouped_g32_M1", censusInt8G32(1)),
 		e("int8", "MatmulBTW4A8F16Into_M1", censusInt4(1, false)),
 		e("int8", "WeightMat.int4_M1", censusInt4(1, true)),
 		e("int8", "WeightMat.int4_M32", censusInt4(32, true)),
