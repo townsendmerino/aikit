@@ -9,6 +9,13 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Changed
+
+- **`linalg`: arm64 runs the Q4_K matmul and the W8A8 matmul under per-32 activation scales with SDOT kernels** instead of
+  portable Go loops. Output is bit-identical to before. On an Apple M1 Pro, goinfer's CPU decode of a Phi-3-mini Q4_K_M
+  file went from 276 to 68 ms per token (median of 10 interleaved pairs, 10 of 10 faster). A core without DotProd runs the
+  Go loops as before. `Q5_K` and `Q6_K` are unchanged.
+
 ## [1.83.0] — 2026-12-01
 
 `perfgate` VERDICT: FAIL — 5 regression(s) vs v1.82.0 across 75 shapes, confirmed on a second measurement

@@ -1,0 +1,92 @@
+//go:build arm64
+
+package linalg
+
+import (
+	"math"
+	"math/rand/v2"
+	"testing"
+
+	"github.com/townsendmerino/aikit/internal/cpufeat"
+)
+
+// q4kOracleInputs quantizes a random activation row for K and returns what dotQ4K and dotQ4KGo take.
+func q4kOracleInputs(r *rand.Rand, K int, sat bool) (aq []int8, aS []float32, sums []int32, asumf []float32) {
+	a := make([]float32, K)
+	for i := range a {
+		a[i] = float32(r.NormFloat64())
+		if sat {
+			a[i] = -1
+		}
+	}
+	a[K/2] = 300
+	nG := K / q4kGroup
+	aq, aS = make([]int8, K), make([]float32, nG)
+	QuantizeActivationsGroupedInto(aq, aS, a, 1, K, q4kGroup)
+	sums = make([]int32, nG)
+	q4kActSums(aq, sums, 1, K)
+	asumf = make([]float32, nG)
+	for i := range asumf {
+		asumf[i] = aS[i] * float32(sums[i])
+	}
+	return aq, aS, sums, asumf
+}
+
+// TestQ4K_arm64BitIdentical: on a DotProd core, dotQ4K (SDOT integer dots, the oracle's f32 combination) equals dotQ4KGo bit
+// for bit, on random and saturated rows of 1 to 70 super-blocks (past q4kDotChunk, so the chunk boundary is crossed).
+func TestQ4K_arm64BitIdentical(t *testing.T) {
+	if !cpufeat.HasDotProd {
+		t.Skip("no DotProd: dotQ4K is dotQ4KGo here")
+	}
+	r := rand.New(rand.NewPCG(71, 72))
+	checked := 0
+	for _, nSB := range []int{1, 2, 3, 7, 12, 31, 32, 33, 64, 70} {
+		for _, sat := range []bool{false, true} {
+			for range 8 {
+				K := nSB * qkK
+				raw := q4kTestRows(r, 1, K, sat)
+				aq, aS, sums, asumf := q4kOracleInputs(r, K, sat)
+				want := dotQ4KGo(raw, aq, aS, sums, K)
+				got := dotQ4K(raw, aq, aS, sums, asumf, K)
+				if math.Float32bits(got) != math.Float32bits(want) {
+					t.Fatalf("nSB=%d sat=%v: kernel %v (%#x), Go %v (%#x)", nSB, sat, got, math.Float32bits(got), want, math.Float32bits(want))
+				}
+				checked++
+			}
+		}
+	}
+	t.Logf("%d rows bit-identical", checked)
+}
+
+// TestQ4K_arm64MatmulBitIdentical checks the kernel through its caller: matmulQ4K at M = 1 and M = 5 against the oracle dot
+// called per output, bit for bit.
+func TestQ4K_arm64MatmulBitIdentical(t *testing.T) {
+	if !cpufeat.HasDotProd {
+		t.Skip("no DotProd: dotQ4K is dotQ4KGo here")
+	}
+	r := rand.New(rand.NewPCG(73, 74))
+	const N, K = 37, 12 * qkK
+	raw := q4kTestRows(r, N, K, false)
+	for _, M := range []int{1, 5} {
+		a := make([]float32, M*K)
+		for i := range a {
+			a[i] = float32(r.NormFloat64())
+		}
+		got := make([]float32, M*N)
+		matmulQ4K(nil, a, raw, got, M, K, N)
+		nG := K / q4kGroup
+		aq, aS := make([]int8, M*K), make([]float32, M*nG)
+		QuantizeActivationsGroupedInto(aq, aS, a, M, K, q4kGroup)
+		sums := make([]int32, M*nG)
+		q4kActSums(aq, sums, M, K)
+		rb := Q4KRowBytes(K)
+		for m := range M {
+			for n := range N {
+				want := dotQ4KGo(raw[n*rb:(n+1)*rb], aq[m*K:(m+1)*K], aS[m*nG:(m+1)*nG], sums[m*nG:(m+1)*nG], K)
+				if math.Float32bits(got[m*N+n]) != math.Float32bits(want) {
+					t.Fatalf("M=%d m=%d n=%d: matmul %v, oracle %v", M, m, n, got[m*N+n], want)
+				}
+			}
+		}
+	}
+}

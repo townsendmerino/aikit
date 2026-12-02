@@ -335,7 +335,7 @@ func dotI8Scaled32Go(a, b []int8, aS []float32) float32 {
 	return acc
 }
 
-// matmulW8A8Grouped is the per-group W8A8 matmul the W8A8 hooks call: dotI8Scaled32 (AVX2 on amd64)
+// matmulW8A8Grouped is the per-group W8A8 matmul the W8A8 hooks call: dotI8Scaled32 (AVX2 on amd64, SDOT on arm64)
 // for per-32 activations over a K that is a multiple of 32, the Go reference otherwise.
 func matmulW8A8Grouped(ws *Workspace, g int, a []float32, bQ []int8, bScales, dst []float32, M, K, N int) {
 	if g != 32 || K%32 != 0 {

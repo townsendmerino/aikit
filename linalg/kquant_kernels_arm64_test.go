@@ -8,6 +8,19 @@ import (
 func kquantAdapters() []kernreg.Adapter {
 	return []kernreg.Adapter{
 		{
+			Symbol: "q4kIntDotsSDOT", Needs: func() bool { return cpufeat.HasDotProd },
+			// n is nSB, the count of super-blocks; dotQ4K passes 1 to q4kDotChunk. The kernel reads no f16 field, so the
+			// block bytes are any pattern.
+			Lengths: upTo(1, 9, 16, 17, 32),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				row := kernreg.Put(p, "row", seqBytes(nSB*q4kBlockB, 1))
+				aq := kernreg.Put(p, "aq", seqI8(nSB*qkK, 2))
+				out := kernreg.Put(p, "out", make([]int32, 8*nSB))
+				q4kIntDotsSDOT(ptr(row), ptr(aq), nSB, ptr(out))
+				return out
+			},
+		},
+		{
 			Symbol: "dotPartials16SDOT", Needs: func() bool { return cpufeat.HasDotProd },
 			// n is nsub, the count of 16-element sub-blocks; one SDOT each, no unroll.
 			// The dispatcher passes nsub ≥ 1 (the kernel also returns at once on 0).
@@ -21,4 +34,13 @@ func kquantAdapters() []kernreg.Adapter {
 			},
 		},
 	}
+}
+
+// seqBytes is n bytes of a deterministic pattern seeded by seed.
+func seqBytes(n, seed int) []byte {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte(i*131 + seed*29 + 7)
+	}
+	return b
 }

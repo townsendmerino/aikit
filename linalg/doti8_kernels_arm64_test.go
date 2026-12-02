@@ -19,6 +19,17 @@ func doti8Adapters() []kernreg.Adapter {
 			},
 		},
 		{
+			Symbol: "i8GroupDots32SDOT", Needs: dotProd,
+			// n is nBlocks of 256 elements; dotI8Scaled32 passes 1 to i8GroupChunk/8.
+			Lengths: upTo(1, 9, 17, 32),
+			Call: func(p *kernreg.Placer, nb int) any {
+				a, b := kernreg.Put(p, "a", seqI8(256*nb, 1)), kernreg.Put(p, "b", seqI8(256*nb, 2))
+				out := kernreg.Put(p, "out", make([]int32, 8*nb))
+				i8GroupDots32SDOT(ptr(a), ptr(b), nb, ptr(out))
+				return out
+			},
+		},
+		{
 			Symbol: "dotI8SDOT", Needs: dotProd,
 			// n a multiple of 16: 64-byte blocks, then 16-byte steps.
 			Lengths: upTo(16, 272, 1008, 1024, 1040),
