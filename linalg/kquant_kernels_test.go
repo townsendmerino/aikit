@@ -7,4 +7,7 @@ var kquantRows = []kernreg.Row{
 	{Symbol: "dotQ5KAVX2", Arch: "amd64", Dispatch: "dotQ5K", Oracle: "TestQ56K_kernelMatchesGo"},
 	{Symbol: "dotQ6KAVX2", Arch: "amd64", Dispatch: "dotQ6K", Oracle: "TestQ56K_kernelMatchesGo"},
 	{Symbol: "dotPartials16SDOT", Arch: "arm64", Dispatch: "dotPartials16", Oracle: "TestKQuantDotPartials_matchesScalar"},
+	{Symbol: "q4kIntDotsSDOT", Arch: "arm64", Dispatch: "dotQ4K", Oracle: "TestQ4K_arm64BitIdentical"},
+	{Symbol: "q5kIntDotsSDOT", Arch: "arm64", Dispatch: "dotQ5K", Oracle: "TestQ56K_arm64BitIdentical"},
+	{Symbol: "q6kIntDotsSDOT", Arch: "arm64", Dispatch: "dotQ6K", Oracle: "TestQ56K_arm64BitIdentical"},
 }
