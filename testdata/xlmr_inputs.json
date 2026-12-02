@@ -1,0 +1,78 @@
+{
+ "meta": {
+  "model": "FacebookAI/xlm-roberta-base",
+  "hidden": 768,
+  "layers": 12,
+  "pad_token_id": 1,
+  "pos_offset": 2
+ },
+ "cases": [
+  {
+   "text": "how do i parse json",
+   "input_ids": [
+    0,
+    3642,
+    54,
+    17,
+    366,
+    184,
+    1647,
+    1681,
+    2
+   ]
+  },
+  {
+   "text": "hello world",
+   "input_ids": [
+    0,
+    33600,
+    31,
+    8999,
+    2
+   ]
+  },
+  {
+   "text": "x",
+   "input_ids": [
+    0,
+    1022,
+    2
+   ]
+  },
+  {
+   "text": "the quick brown fox",
+   "input_ids": [
+    0,
+    70,
+    63773,
+    119455,
+    6,
+    147797,
+    2
+   ]
+  },
+  {
+   "text": "Bonjour le monde",
+   "input_ids": [
+    0,
+    84602,
+    95,
+    11146,
+    2
+   ]
+  },
+  {
+   "text": "識別子を検索する",
+   "input_ids": [
+    0,
+    6,
+    200988,
+    1344,
+    251,
+    46413,
+    1786,
+    2
+   ]
+  }
+ ]
+}

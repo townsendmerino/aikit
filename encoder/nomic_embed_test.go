@@ -9,14 +9,14 @@ import (
 
 // TestNomicEmbed_parity certifies the MEAN-pooled nomic-bert (RoPE) embedder
 // against a real reference (nomic-ai/nomic-embed-text-v1.5, scripts/
-// pin_nomic_embed.py). It's the same architecture as CodeRankEmbed (RoPE, SwiGLU)
+// refforward, see refforward_goldens_test.go). It's the same architecture as CodeRankEmbed (RoPE, SwiGLU)
 // but pools MEAN instead of CLS — so it's the end-to-end gate for the Nomic
 // loader's declared-pooling change on the RoPE path, which the BERT-based
 // all-MiniLM/bge fixtures don't exercise.
 func TestNomicEmbed_parity(t *testing.T) {
 	const dir = "../testdata/nomic-embed"
 	if _, err := os.Stat(dir + "/model.safetensors"); err != nil {
-		t.Skipf("no nomic-embed model at %s — fetch + run scripts/oracle/pin_nomic_embed.py", dir)
+		t.Skipf("no nomic-embed model at %s — fetch it (scripts/README.md)", dir)
 	}
 	m, err := Load(dir)
 	if err != nil {
