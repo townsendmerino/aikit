@@ -1,0 +1,54 @@
+{
+ "meta": {
+  "model": "naver/splade-cocondenser-ensembledistil",
+  "vocab": 30522
+ },
+ "cases": [
+  {
+   "text": "how do i parse json",
+   "input_ids": [
+    101,
+    2129,
+    2079,
+    1045,
+    11968,
+    3366,
+    1046,
+    3385,
+    102
+   ]
+  },
+  {
+   "text": "machine learning for semantic search",
+   "input_ids": [
+    101,
+    3698,
+    4083,
+    2005,
+    21641,
+    3945,
+    102
+   ]
+  },
+  {
+   "text": "the quick brown fox jumps",
+   "input_ids": [
+    101,
+    1996,
+    4248,
+    2829,
+    4419,
+    14523,
+    102
+   ]
+  },
+  {
+   "text": "x",
+   "input_ids": [
+    101,
+    1060,
+    102
+   ]
+  }
+ ]
+}

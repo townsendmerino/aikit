@@ -1,0 +1,147 @@
+{
+ "meta": {
+  "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "hidden": 384,
+  "layers": 12,
+  "heads": 12,
+  "intermediate": 1536,
+  "max_pos": 512,
+  "type_vocab": 2,
+  "ln_eps": 1e-12,
+  "act": "gelu",
+  "pos": "absolute",
+  "pooling": "mean"
+ },
+ "cases": [
+  {
+   "text": "how do i parse json",
+   "input_ids": [
+    0,
+    3642,
+    54,
+    17,
+    366,
+    184,
+    1647,
+    1681,
+    2
+   ]
+  },
+  {
+   "text": "def add(a, b):\n    return a + b",
+   "input_ids": [
+    0,
+    8,
+    420,
+    15190,
+    132,
+    11,
+    4,
+    876,
+    2077,
+    30646,
+    10,
+    997,
+    876,
+    2
+   ]
+  },
+  {
+   "text": "",
+   "input_ids": [
+    0,
+    2
+   ]
+  },
+  {
+   "text": "hello world",
+   "input_ids": [
+    0,
+    33600,
+    31,
+    8999,
+    2
+   ]
+  },
+  {
+   "text": "x",
+   "input_ids": [
+    0,
+    1022,
+    2
+   ]
+  },
+  {
+   "text": "compute the sha256 hash of a file",
+   "input_ids": [
+    0,
+    9969,
+    6743,
+    70,
+    9638,
+    127892,
+    1556,
+    127,
+    111,
+    10,
+    11435,
+    2
+   ]
+  },
+  {
+   "text": "Represent this sentence for searching relevant passages",
+   "input_ids": [
+    0,
+    853,
+    55247,
+    903,
+    149357,
+    100,
+    157318,
+    29191,
+    46692,
+    7,
+    2
+   ]
+  },
+  {
+   "text": "Bonjour le monde, ça va?",
+   "input_ids": [
+    0,
+    84602,
+    95,
+    11146,
+    4,
+    3244,
+    307,
+    32,
+    2
+   ]
+  },
+  {
+   "text": "Здравствуй, мир",
+   "input_ids": [
+    0,
+    65559,
+    11312,
+    312,
+    4,
+    11373,
+    2
+   ]
+  },
+  {
+   "text": "識別子を検索する",
+   "input_ids": [
+    0,
+    6,
+    200988,
+    1344,
+    251,
+    46413,
+    1786,
+    2
+   ]
+  }
+ ]
+}
