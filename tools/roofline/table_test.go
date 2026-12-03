@@ -240,7 +240,7 @@ func TestCensus_coversTheNamedKernels(t *testing.T) {
 	}
 	for _, want := range []string{
 		"MatmulBT_M1", "MatmulBT_M32", "MatmulBTQ8Into_M1", "MatmulBTW8A8Into_M1", "MatmulBTW8A8Into_M32",
-		"MatmulBTW4A8F16Into_M1", "WeightMat.int4_M1", "WeightMat.int4_M32",
+		"MatmulBTW4A8F16Into_M1", "MatmulBTW4A8F16Into_M32", "WeightMat.int4_M1", "WeightMat.int4_M32",
 		"WeightMat.q4k_M1", "WeightMat.q5k_M1", "WeightMat.q6k_M1",
 		"MatmulQKAcc64", "MatmulAVAcc64", "MatmulQKAcc64F16", "MatmulAVAcc64F16", "MatmulQKAcc64Group_G4", "MatmulAVAcc64Group_G4",
 		"AttendTileFused", "AttendTileFusedContractExp",

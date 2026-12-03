@@ -303,6 +303,7 @@ func censusEntries() []censusEntry {
 		e("int8", "MatmulBTW8A8Into_M32", censusInt8(32, true)),
 		e("int8", "MatmulW8A8Grouped_g32_M1", censusInt8G32(1)),
 		e("int8", "MatmulBTW4A8F16Into_M1", censusInt4(1, false)),
+		e("int8", "MatmulBTW4A8F16Into_M32", censusInt4(32, false)),
 		e("int8", "WeightMat.int4_M1", censusInt4(1, true)),
 		e("int8", "WeightMat.int4_M32", censusInt4(32, true)),
 		e("int8", "WeightMat.q4k_M1", censusKQuant("q4k")),

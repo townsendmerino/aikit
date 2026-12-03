@@ -39,11 +39,13 @@ func w4a8TileRowsIndexHoisted(aq []int8, aScales []float32, w4 []byte, wScales, 
 	nFull := K / 32
 	done := nFull * 32
 	var out [4]float32
+	w16 := make([]int16, nFull*32)
 	for j := j0; j < j1; j++ {
 		prow := w4[j*bpr : j*bpr+bpr]
 		srow := wScales[j*nGroups : j*nGroups+nGroups]
+		unpackW4A8RowI16AVX2(&prow[0], &w16[0], nFull)
 		for i := 0; i < mFull; i += 4 {
-			dotW4A8Tile4RowAVX2(&aq[i*K], K, &prow[0], &srow[0], &out[0], nFull)
+			dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
 			idx := i*N + j
 			aIdx := i
 			for m := range 4 {
