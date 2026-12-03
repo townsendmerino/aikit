@@ -9,6 +9,15 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.86.0] — 2026-12-03
+
+`perfgate` VERDICT: PASS — no regression vs v1.85.0 above each shape's floor — 58/85 shapes resolve the 5.0% class
+
+sensitivity: 58/85 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 7fae852 vs v1.85.0, 2026-12-03 (09:32–09:45 PST), under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 7fae852 (2026-12-03T17:31:40Z) Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+RETRIEVAL: yes — vs v1.85.0, 3 of 22 changed files are in the retrieval zone (linalg/dot_w4a8_splithalf_tile_amd64.s, linalg/dot_w4a8_tile_amd64.s, linalg/quant_w4a8_tile_amd64.go)
+
 ### Changed
 
 - `linalg` (amd64): the canonical W4A8 `M >= 4` prefill tile (`w4a8TileRows`) now unpacks each `int4` weight row once per
@@ -6468,7 +6477,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.85.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.86.0...HEAD
+[1.86.0]: https://github.com/townsendmerino/aikit/compare/v1.85.0...v1.86.0
 [1.85.0]: https://github.com/townsendmerino/aikit/compare/v1.84.0...v1.85.0
 [1.84.0]: https://github.com/townsendmerino/aikit/compare/v1.83.0...v1.84.0
 [1.83.0]: https://github.com/townsendmerino/aikit/compare/v1.82.0...v1.83.0
