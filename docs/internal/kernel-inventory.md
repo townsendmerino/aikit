@@ -8,7 +8,7 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-92 entry points: 43 amd64, 49 arm64.
+93 entry points: 43 amd64, 50 arm64.
 
 ## linalg (62)
 
