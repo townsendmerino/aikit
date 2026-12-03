@@ -11,6 +11,15 @@ excluded from that promise and may change in any release until it graduates.
 
 ### Changed
 
+- `linalg` (amd64): the canonical W4A8 `M >= 4` prefill tile (`w4a8TileRows`) now unpacks each `int4` weight row once per
+  `128 KB` activation panel into pooled `int16` scratch (`unpackW4A8RowI16AVX2`), widens activation rows straight from memory
+  (`VPMOVSXBW m128`, `dotW4A8Tile4RowW16AVX2`), and sweeps activation rows in L2-resident `128 KB` panels instead of
+  re-streaming all `M` rows per output column (`dotW4A8SplitHalfTile4RowAVX2` gains the memory-operand widen as well).
+  Bit-identical to `dotW4A8FoldAVX2` (`TestDotW4A8Tile4RowW16_bitIdenticalToFold`, `TestMatmulBTW4A8_MConsistent`,
+  `TestW4A8TileRowsPanel_bitIdenticalAcrossPanels`). On an AMD Ryzen 9 5900XT (`1` and `12` workers),
+  `BenchmarkMatmulBTW4A8TilePrefill` is 1.62–2.00× faster across all 8 shapes (48/48 interleaved pairs), and `goinfer`'s
+  `int4` CPU prefill at 12 workers is 1.649× faster on Qwen2.5-Coder-1.5B (`3,767 → 2,293 ms` TTFT at `K = 512`, 10/10 pairs;
+  `1.391×` at `K = 3,900`) and 1.422× faster on Qwen2.5-Coder-0.5B (`1,303 → 917 ms`, 10/10 pairs, 2026-12-03), peak memory flat.
 - `linalg/attn` (arm64): `SoftmaxExpAcc64` runs blocks of four scores through a NEON kernel that replays `math/exp_arm64.s`'s main path
   with the same operations in the same order, and still adds the exps one at a time in ascending order. A block holding a
   shifted value that is neither 0 nor in magnitude within [2⁻²⁸, 708] goes through `math.Exp` itself. Bit-identical to the scalar loop: every float32 in [-40, -0], and each

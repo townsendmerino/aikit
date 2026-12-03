@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-93 entry points: 43 amd64, 50 arm64.
+94 entry points: 44 amd64, 50 arm64.
 
-## linalg (62)
+## linalg (63)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -37,11 +37,12 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `dotW4A8SplitHalfAVX2` | dot_w4a8_amd64.s | `w4a8SplitHalfSpan` | `TestDotW4A8SplitHalfAVX2_matchesOracle` |
 | amd64 | `dotW4A8SplitHalfScaledAVX2` | dot_w4a8_amd64.s | `matmulBTW4A8SplitHalfGroupedQ` | `TestActGroup_splitHalfScaledKernelOddGroups` |
 | amd64 | `dotW4A8SplitHalfTile4RowAVX2` | dot_w4a8_splithalf_tile_amd64.s | `w4a8SplitHalfTileRows` | `TestMatmulBTW4A8SplitHalfTile_bitIdenticalToCanonical` |
-| amd64 | `dotW4A8Tile4RowAVX2` | dot_w4a8_tile_amd64.s | `w4a8TileRows` | `TestW4A8TileRowsIndexHoisted_isBitIdentical` |
+| amd64 | `dotW4A8Tile4RowW16AVX2` | dot_w4a8_tile_amd64.s | `w4a8TileRowsPanel` | `TestW4A8TileRowsIndexHoisted_isBitIdentical` |
 | amd64 | `fmaPeakAMD64` | fmapeak_amd64.s | none (a register-only FMA peak probe (takes an iteration count)) | none (not swept: a register-only FMA peak probe (takes an iteration count)) |
 | amd64 | `maxAbsF32AVX2` | quant_act_amd64.s | `maxAbsF32` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `quantizeF32AVX2` | quant_act_amd64.s | `quantizeRowScaled` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `quantizeInt4F32AVX2` | quant_int4_amd64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
+| amd64 | `unpackW4A8RowI16AVX2` | dot_w4a8_tile_amd64.s | `w4a8TileRowsPanel` | `TestDotW4A8Tile4RowW16_bitIdenticalToFold` |
 | arm64 | `cvtBF16ToF32x8NEON` | widen_bf16_arm64.s | `widenBF16` | `TestWidenBF16_everyLengthAndNoOverrun` |
 | arm64 | `cvtF16ToF32x8NEON` | f16scale_arm64.s | `widenF16` | `TestWidenF16_exhaustive` |
 | arm64 | `dequantI8NEON` | dequant_i8_arm64.s | `dequantRowInt8` | `TestDequantizeRowsInt8_bitIdentical` |

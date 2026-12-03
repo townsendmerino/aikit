@@ -33,6 +33,7 @@ var defaultFamilies = []family{
 	{name: "BenchmarkGEMV_W8A8_baseline"},                               // W8A8 M=1 through the f32 entry
 	{name: "BenchmarkMatmulBTW8A8Batch_prefill"},                        // W8A8 M>1, the batched tile
 	{name: "BenchmarkW4A8_CanonicalVsSplitHalf", arches: amd64AndArm64}, // W4A8 M=1, the int4 decode kernel
+	{name: "BenchmarkMatmulBTW4A8TilePrefill", arches: amd64Only},       // W4A8 M>1 on amd64 canonical, the prefill tile
 	{name: "BenchmarkMatmulBTW4A8SplitHalfTile", arches: amd64Only},     // W4A8 M>1 on amd64 split-half-only
 	{name: "BenchmarkMatmulBTW4A8Row4TilePrefill", arches: arm64Only},   // W4A8 M>1 on arm64 row4, the prefill tile
 	{name: "BenchmarkMatmulQKAcc64"},                                    // the f64 attention kernels at depth
