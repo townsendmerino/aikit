@@ -35,7 +35,10 @@ const (
 // act32TileRows is how many of M activation rows the tiles take; the first that many are interleaved by act32Interleave and the
 // rest keep their own layout for the one-row dots.
 func act32TileRows(M, K int) int {
-	if !cpufeat.HasDotProd || K == 0 {
+	if !cpufeat.HasDotProd {
+		return 0
+	}
+	if K == 0 {
 		return 0
 	}
 	return M &^ 3
