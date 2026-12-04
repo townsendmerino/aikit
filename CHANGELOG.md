@@ -9,6 +9,16 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Fixed
+
+- `linalg` (amd64): the AVX2 activation quantizer's setup moved three constants with legacy-encoded `MOVQ`s after writing YMM registers, and each one
+  stalled on the dirty upper halves, about 250 ns a call. It now uses the VEX form; the arithmetic and the results are unchanged. The `Q4_K`, `Q5_K` and
+  `Q6_K` products call the quantizer once per 32 values, so they paid it on every group: `BenchmarkQuantizeRowInt8/dispatched/K32` is 271.7 → 24.0 ns on an
+  AMD Ryzen 9 5900XT (12 of 12 interleaved runs), and a whole row of 1,536 is 576 → 330 ns. In `goinfer` on that CPU (boost off, 2026-12-03), phi3-mini at
+  `Q4_K` reads a 512-token prompt 1.37× as fast (16.2 → 11.8 s, worst of 4 pairs 1.36×) and decodes 1.08× as fast (4 of 4 pairs); Qwen2.5-Coder-1.5B at `int4` is unchanged
+  (1.001×), peak memory flat. `linalg/attn`'s `SoftmaxExpAcc64` had one such load, once a row, changed the same way.
+  `TestAsm_noLegacySSEWriteWithDirtyUpperHalves` scans every amd64 assembly file for the fault.
+
 ## [1.86.0] — 2026-12-03
 
 `perfgate` VERDICT: PASS — no regression vs v1.85.0 above each shape's floor — 58/85 shapes resolve the 5.0% class

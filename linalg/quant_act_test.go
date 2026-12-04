@@ -228,9 +228,10 @@ func TestQuantizeRowInt8_publicEntriesDispatch(t *testing.T) {
 	}
 }
 
+// K32 is one activation group of the Q4_K, Q5_K and Q6_K products, which call the quantizer once per 32 values.
 func BenchmarkQuantizeRowInt8(b *testing.B) {
 	rng := rand.New(rand.NewSource(1))
-	for _, k := range []int{1536, 8960} {
+	for _, k := range []int{1536, 8960, 32} {
 		row := make([]float32, k)
 		for i := range row {
 			row[i] = float32(rng.NormFloat64())
