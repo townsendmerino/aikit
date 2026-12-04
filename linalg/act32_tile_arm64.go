@@ -41,8 +41,8 @@ func act32TileRows(M, K int) int {
 	return M &^ 3
 }
 
-// act32Panel is the rows per panel for rows of K bytes, a multiple of 4.
-func act32Panel(K int) int { return min(max(tilePanelBytes/K&^3, 4), tilePanelRows) }
+// act32Panel is the rows per panel, a multiple of 4, for rows of K bytes (K may be zero: a span asks before it finds no tile rows).
+func act32Panel(K int) int { return min(max(tilePanelBytes/max(K, 1)&^3, 4), tilePanelRows) }
 
 // act32Interleave rewrites the first act32TileRows(M, K) rows of aq (K a multiple of 32) and aS (nG a row) in place, four rows at a
 // time: aq by four bytes, aS by one value. It uses ws's dequant scratch.

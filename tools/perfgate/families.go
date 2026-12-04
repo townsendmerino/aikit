@@ -51,6 +51,7 @@ var defaultFamilies = []family{
 	{name: "BenchmarkQ56KvsInt8", arches: amd64Only},     // the Q5_K and Q6_K kinds, against int8
 	{name: "BenchmarkQ4KvsSplitHalf", arches: amd64Only}, // the Q4_K kind, against split-half int4
 	{name: "BenchmarkKQuantDecodeDots"},                  // Q4_K and per-32 W8A8 at M=1, every arch
+	{name: "BenchmarkKQuantPrefill"},                     // the same two kinds at M>1, the batched tiles on arm64
 }
 
 var (

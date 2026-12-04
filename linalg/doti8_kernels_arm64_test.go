@@ -30,6 +30,31 @@ func doti8Adapters() []kernreg.Adapter {
 			},
 		},
 		{
+			Symbol: "i8Tile4x2SDOT", Needs: dotProd,
+			// n is nG, the count of 32-element groups; w8a8GroupedSpan passes K/32.
+			Lengths: upTo(1, 9, 17, 96, 257),
+			Call: func(p *kernreg.Placer, nG int) any {
+				w0 := kernreg.Put(p, "w0", seqI8(32*nG, 1))
+				w1 := kernreg.Put(p, "w1", seqI8(32*nG, 2))
+				aq := kernreg.Put(p, "aq", seqI8(4*32*nG, 3))
+				aS := kernreg.Put(p, "aS", seqF32(4*nG, 4))
+				acc := kernreg.Put(p, "acc", make([]float32, 8))
+				i8Tile4x2SDOT(ptr(w0), ptr(w1), ptr(aq), ptr(aS), ptr(acc), nG)
+				return acc
+			},
+		},
+		{
+			Symbol: "interleave4RowsNEON",
+			// n is n16, the 16-byte steps per row; act32Interleave passes K/16 with the rows K apart.
+			Lengths: upTo(1, 9, 17, 192),
+			Call: func(p *kernreg.Placer, n16 int) any {
+				src := kernreg.Put(p, "src", seqI8(4*16*n16, 1))
+				dst := kernreg.Put(p, "dst", make([]int8, 4*16*n16))
+				interleave4RowsNEON(ptr(dst), ptr(src), 16*n16, n16)
+				return dst
+			},
+		},
+		{
 			Symbol: "dotI8SDOT", Needs: dotProd,
 			// n a multiple of 16: 64-byte blocks, then 16-byte steps.
 			Lengths: upTo(16, 272, 1008, 1024, 1040),

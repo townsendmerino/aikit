@@ -21,6 +21,34 @@ func kquantAdapters() []kernreg.Adapter {
 			},
 		},
 		{
+			Symbol: "q4kRowConstsNEON",
+			// n is nSB; q4kTileSpan passes 1 to q4kDotChunk.
+			Lengths: upTo(1, 9, 16, 17, 32),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				row := kernreg.Put(p, "row", q4kFiniteRow(nSB))
+				out := kernreg.Put(p, "out", make([]float32, 16*nSB))
+				q4kRowConstsNEON(ptr(row), ptr(out), nSB)
+				return out
+			},
+		},
+		{
+			Symbol: "q4kTile4x2SDOT", Needs: func() bool { return cpufeat.HasDotProd },
+			// n is nSB; q4kTileSpan passes 1 to q4kDotChunk.
+			Lengths: upTo(1, 9, 16, 17, 32),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				w0 := kernreg.Put(p, "w0", seqBytes(nSB*q4kBlockB, 1))
+				w1 := kernreg.Put(p, "w1", seqBytes(nSB*q4kBlockB, 2))
+				aq := kernreg.Put(p, "aq", seqI8(4*nSB*qkK, 3))
+				aS := kernreg.Put(p, "aS", seqF32(32*nSB, 4))
+				sumf := kernreg.Put(p, "sumf", seqF32(32*nSB, 5))
+				c0 := kernreg.Put(p, "c0", seqF32(16*nSB, 6))
+				c1 := kernreg.Put(p, "c1", seqF32(16*nSB, 7))
+				acc := kernreg.Put(p, "acc", make([]float32, 8))
+				q4kTile4x2SDOT(ptr(w0), ptr(w1), ptr(aq), ptr(aS), ptr(sumf), ptr(c0), ptr(c1), ptr(acc), nSB)
+				return acc
+			},
+		},
+		{
 			Symbol: "dotPartials16SDOT", Needs: func() bool { return cpufeat.HasDotProd },
 			// n is nsub, the count of 16-element sub-blocks; one SDOT each, no unroll.
 			// The dispatcher passes nsub ≥ 1 (the kernel also returns at once on 0).
@@ -43,4 +71,14 @@ func seqBytes(n, seed int) []byte {
 		b[i] = byte(i*131 + seed*29 + 7)
 	}
 	return b
+}
+
+// q4kFiniteRow is seqBytes' pattern as nSB Q4_K super-blocks whose d and dmin are finite half floats.
+func q4kFiniteRow(nSB int) []byte {
+	row := seqBytes(nSB*q4kBlockB, 1)
+	for b := range nSB {
+		row[b*q4kBlockB+1] &^= 0x40
+		row[b*q4kBlockB+3] &^= 0x40
+	}
+	return row
 }

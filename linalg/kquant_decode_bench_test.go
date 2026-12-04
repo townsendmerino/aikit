@@ -1,6 +1,7 @@
 package linalg
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
@@ -42,5 +43,36 @@ func BenchmarkKQuantDecodeDots(b *testing.B) {
 				matmulW8A8Grouped(ws, 32, a, bQ, bS, dst, 1, K, sh.N)
 			}
 		})
+	}
+}
+
+// BenchmarkKQuantPrefill is BenchmarkKQuantDecodeDots' two matmuls at M > 1 on one core, as a batched prompt runs them.
+func BenchmarkKQuantPrefill(b *testing.B) {
+	r := rand.New(rand.NewPCG(103, 104))
+	const K, N = 3072, 2048
+	raw := q4kTestRows(r, N, K, false)
+	bQ, bS := make([]int8, N*K), make([]float32, N)
+	for i := range bQ {
+		bQ[i] = int8(r.IntN(255) - 127)
+	}
+	for i := range bS {
+		bS[i] = 0.01
+	}
+	for _, M := range []int{32, 128} {
+		a, dst := make([]float32, M*K), make([]float32, M*N)
+		for i := range a {
+			a[i] = float32(r.NormFloat64())
+		}
+		ws := serialWS()
+		run := func(name string, f func()) {
+			b.Run(fmt.Sprintf("%s/M%d", name, M), func(b *testing.B) {
+				for b.Loop() {
+					f()
+				}
+				b.ReportMetric(float64(M*K*N)*float64(b.N)/float64(b.Elapsed().Nanoseconds()), "GMAC/s")
+			})
+		}
+		run("q4k", func() { matmulQ4K(ws, a, raw, dst, M, K, N) })
+		run("w8a8g32", func() { matmulW8A8Grouped(ws, 32, a, bQ, bS, dst, M, K, N) })
 	}
 }

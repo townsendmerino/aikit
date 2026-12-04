@@ -172,7 +172,8 @@ func censusInt4(M int, repacked bool) func(*rand.Rand, int) censusCase {
 	}
 }
 
-func censusKQuant(kind string) func(*rand.Rand, int) censusCase {
+// censusKQuant is the K-quant matmul of kind at M activation rows.
+func censusKQuant(kind string, M int) func(*rand.Rand, int) censusCase {
 	return func(r *rand.Rand, budget int) censusCase {
 		var rowBytes func(int) int
 		switch kind {
@@ -201,8 +202,8 @@ func censusKQuant(kind string) func(*rand.Rand, int) censusCase {
 		if err != nil {
 			panic(err)
 		}
-		a, dst, ws := censusF32(r, K), make([]float32, N), serialWS()
-		return censusCase{func() { wm.MatmulBTInto(ws, a, dst, 1) }, int64(len(raw) + 4*K), int64(K * N), fmt.Sprintf("M1_K%d_N%d", K, N)}
+		a, dst, ws := censusF32(r, M*K), make([]float32, M*N), serialWS()
+		return censusCase{func() { wm.MatmulBTInto(ws, a, dst, M) }, int64(len(raw) + 4*M*K), int64(M * K * N), fmt.Sprintf("M%d_K%d_N%d", M, K, N)}
 	}
 }
 
@@ -302,13 +303,15 @@ func censusEntries() []censusEntry {
 		e("int8", "MatmulBTW8A8Into_M1", censusInt8(1, true)),
 		e("int8", "MatmulBTW8A8Into_M32", censusInt8(32, true)),
 		e("int8", "MatmulW8A8Grouped_g32_M1", censusInt8G32(1)),
+		e("int8", "MatmulW8A8Grouped_g32_M32", censusInt8G32(32)),
 		e("int8", "MatmulBTW4A8F16Into_M1", censusInt4(1, false)),
 		e("int8", "MatmulBTW4A8F16Into_M32", censusInt4(32, false)),
 		e("int8", "WeightMat.int4_M1", censusInt4(1, true)),
 		e("int8", "WeightMat.int4_M32", censusInt4(32, true)),
-		e("int8", "WeightMat.q4k_M1", censusKQuant("q4k")),
-		e("int8", "WeightMat.q5k_M1", censusKQuant("q5k")),
-		e("int8", "WeightMat.q6k_M1", censusKQuant("q6k")),
+		e("int8", "WeightMat.q4k_M1", censusKQuant("q4k", 1)),
+		e("int8", "WeightMat.q4k_M32", censusKQuant("q4k", 32)),
+		e("int8", "WeightMat.q5k_M1", censusKQuant("q5k", 1)),
+		e("int8", "WeightMat.q6k_M1", censusKQuant("q6k", 1)),
 		e("f64", "MatmulQKAcc64", censusAttn(true, false, 1)),
 		e("f64", "MatmulAVAcc64", censusAttn(false, false, 1)),
 		e("f64", "MatmulQKAcc64F16", censusAttn(true, true, 1)),
