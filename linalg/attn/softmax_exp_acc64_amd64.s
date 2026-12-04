@@ -33,7 +33,7 @@ TEXT ·softmaxExpAVX2(SB), NOSPLIT, $0-49
 	MOVQ    row+0(FP), SI
 	MOVQ    n4+8(FP), CX
 	VBROADCASTSD shift+16(FP), Y15
-	MOVSD   sum+24(FP), X14
+	VMOVSD  sum+24(FP), X14
 	XORQ    DX, DX // values done
 	VBROADCASTSD sexp<>+104(SB), Y12 // -708
 	VBROADCASTSD sexp<>+112(SB), Y13 // 709

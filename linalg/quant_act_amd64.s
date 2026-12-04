@@ -121,16 +121,17 @@ TEXT ·quantizeF32AVX2(SB), NOSPLIT, $0-28
 	VPCMPEQD Y12, Y12, Y12
 	VPSLLD   $31, Y12, Y13   // Y13 = 0x80000000 in every lane (sign mask, in-register, no data load)
 
+	// The moves into X registers use the VEX form: the Y writes above leave the upper halves dirty, and a legacy MOVQ would stall on them.
 	MOVL    $0x3EFFFFFF, AX // h = nextafter32(0.5, 0) = 0.49999997f, not 0.5f (see the header)
-	MOVQ    AX, X12
+	VMOVD   AX, X12
 	VPBROADCASTD X12, Y12    // Y12 = h in every lane
 
 	MOVL    $0x42FE0000, AX // 127.0f
-	MOVQ    AX, X11
+	VMOVD   AX, X11
 	VPBROADCASTD X11, Y11    // Y11 = +127.0 in every lane
 
 	MOVL    $0xC2FE0000, AX // -127.0f
-	MOVQ    AX, X10
+	VMOVD   AX, X10
 	VPBROADCASTD X10, Y10    // Y10 = -127.0 in every lane
 
 quant8:
