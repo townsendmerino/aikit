@@ -9,6 +9,15 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.86.1] — 2026-12-04
+
+`perfgate` VERDICT: PASS — no regression vs v1.86.0 above each shape's floor — 72/93 shapes resolve the 5.0% class
+
+sensitivity: 72/93 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), b1b0c49 vs v1.86.0, 2026-12-04 (07:16–07:31 PST), CPU boost off, under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at b1b0c49 (2026-12-04T15:33:38Z) Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+RETRIEVAL: yes — vs v1.86.0, 1 of 5 changed files are in the retrieval zone (linalg/quant_act_amd64.s)
+
 ### Fixed
 
 - `linalg` (amd64): the AVX2 activation quantizer's setup moved three constants with legacy-encoded `MOVQ`s after writing YMM registers, and each one
@@ -6487,7 +6496,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.86.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.86.1...HEAD
+[1.86.1]: https://github.com/townsendmerino/aikit/compare/v1.86.0...v1.86.1
 [1.86.0]: https://github.com/townsendmerino/aikit/compare/v1.85.0...v1.86.0
 [1.85.0]: https://github.com/townsendmerino/aikit/compare/v1.84.0...v1.85.0
 [1.84.0]: https://github.com/townsendmerino/aikit/compare/v1.83.0...v1.84.0
