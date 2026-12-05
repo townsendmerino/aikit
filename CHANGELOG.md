@@ -11,6 +11,11 @@ excluded from that promise and may change in any release until it graduates.
 
 ### Changed
 
+- `linalg`: at M > 1, the per-32 activation quantizer behind the `Q4_K`, `Q5_K`, `Q6_K` and grouped `W8A8` products, and the `Q4_K`/`Q5_K` group
+  sums, split their rows over the workspace's workers (above `quantizeRowsInto`'s size threshold) instead of running on the calling goroutine
+  while the column fan-out waited. Every row is computed whole by one worker, so the results are the same bits; M = 1 is unchanged. In `goinfer`
+  on an AMD Ryzen 9 5900XT (boost off, 2026-12-05), phi3-mini at `Q4_K` reads a 512-token prompt 1.465× as fast (11.0 → 7.5 s, 10 of 10 pairs) and
+  a 3,900-token one 1.149× as fast (2 of 2); Qwen2.5-Coder-1.5B at `int4` is unchanged (1.003×); peak memory flat.
 - `linalg` (arm64, DotProd): the batched (M > 1) products for `Q4_K` weights and for int8 weights under per-32 activation scales run tiles of four
   activation rows by two weight rows (`q4kTile4x2SDOT`, `i8Tile4x2SDOT`). They used to call a one-row dot for every row and column, decoding the
   weight row again each time. The first `M &^ 3` rows of the quantized activation are interleaved by four bytes in place, so SDOT by element

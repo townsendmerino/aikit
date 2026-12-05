@@ -252,7 +252,7 @@ func matmulQ5K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 	}
 	aq, aS, nG := quantizeActGrouped(ws, q4kGroup, a, M, K)
 	sums := ws.int32Buf(M * nG)
-	q4kActSums(aq, sums, M, K)
+	actRows(ws, M, K, func(m0, m1 int) { q4kActSumsRows(aq, sums, K, m0, m1) })
 	asumf := ws.q4kSumBuf(M * nG)
 	for i := range asumf {
 		asumf[i] = aS[i] * float32(sums[i])
