@@ -107,7 +107,7 @@ func Run(dir string, extraEnv, args []string, out io.Writer) (Result, error) {
 		return res, err
 	}
 
-	rerr := res.read(stdout, w)
+	rerr := readEvents(&res, stdout, w)
 	if rerr != nil {
 		io.Copy(io.Discard, stdout) //nolint:errcheck // drain so the child can exit; rerr already records the failure
 	}
@@ -123,10 +123,10 @@ func Run(dir string, extraEnv, args []string, out io.Writer) (Result, error) {
 	return res, rerr
 }
 
-// read consumes a `go test -json` stream from r, re-emitting it to out and tallying it into
+// readEvents consumes a `go test -json` stream from r, re-emitting it to out and tallying it into
 // res. It reads whole lines of any length (a line cap would stop the loop early and leave the
 // child blocked on a full pipe) and returns any error other than io.EOF.
-func (res *Result) read(r io.Reader, out io.Writer) error {
+func readEvents(res *Result, r io.Reader, out io.Writer) error {
 	// buffered per-test output, so a skip can be attributed to the reason text that preceded
 	// it. Keyed by package+test; cleared on that test's terminal event to bound memory.
 	buf := map[string][]string{}
@@ -134,7 +134,7 @@ func (res *Result) read(r io.Reader, out io.Writer) error {
 	for {
 		line, err := rd.ReadBytes('\n')
 		if len(line) > 0 {
-			res.event(out, buf, bytes.TrimRight(line, "\r\n"))
+			event(res, out, buf, bytes.TrimRight(line, "\r\n"))
 		}
 		if err == io.EOF {
 			return nil
@@ -146,7 +146,7 @@ func (res *Result) read(r io.Reader, out io.Writer) error {
 }
 
 // event re-emits one line of `go test -json` output to out and tallies it.
-func (res *Result) event(out io.Writer, buf map[string][]string, line []byte) {
+func event(res *Result, out io.Writer, buf map[string][]string, line []byte) {
 	var ev testEvent
 	if json.Unmarshal(line, &ev) != nil {
 		fmt.Fprintln(out, string(line)) // not JSON — pass it through unchanged

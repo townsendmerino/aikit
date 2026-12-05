@@ -54,8 +54,8 @@ func TestParse_tallyAndReemit(t *testing.T) {
 	// drive Run's stream reader with a canned stream: Run itself execs `go`.
 	res := Result{ByReason: map[string]int{}, Examples: map[string]string{}}
 	var out bytes.Buffer
-	if err := res.read(strings.NewReader(jsonStream), &out); err != nil {
-		t.Fatalf("read: %v", err)
+	if err := readEvents(&res, strings.NewReader(jsonStream), &out); err != nil {
+		t.Fatalf("readEvents: %v", err)
 	}
 	if res.Passed != 1 || res.Skipped != 2 || res.Failed != 1 {
 		t.Fatalf("tally = %d passed, %d skipped, %d failed; want 1/2/1", res.Passed, res.Skipped, res.Failed)
@@ -75,15 +75,15 @@ func TestParse_tallyAndReemit(t *testing.T) {
 
 // One event line longer than any fixed line buffer: the reader must take it whole and keep
 // tallying the events after it, rather than stopping early.
-func TestRead_longLine(t *testing.T) {
+func TestReadEvents_longLine(t *testing.T) {
 	long := `{"Action":"output","Package":"p","Test":"TestLong","Output":"` + strings.Repeat("x", 9<<20) + `\n"}`
 	stream := long + "\n" + `{"Action":"pass","Package":"p","Test":"TestLong"}` + "\n" +
 		`{"Action":"output","Package":"p","Test":"TestAfter","Output":"--- FAIL: TestAfter (0.00s)\n"}` + "\n" +
 		`{"Action":"fail","Package":"p","Test":"TestAfter"}` + "\n"
 	res := Result{ByReason: map[string]int{}, Examples: map[string]string{}}
 	var out bytes.Buffer
-	if err := res.read(strings.NewReader(stream), &out); err != nil {
-		t.Fatalf("read: %v", err)
+	if err := readEvents(&res, strings.NewReader(stream), &out); err != nil {
+		t.Fatalf("readEvents: %v", err)
 	}
 	if res.Passed != 1 || res.Failed != 1 {
 		t.Errorf("tally = %d passed, %d failed; want 1/1", res.Passed, res.Failed)
