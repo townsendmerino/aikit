@@ -202,12 +202,8 @@ func (ce *CrossEncoder) pairIDsFrom(qTok []int32, doc string) (ids, segs []int32
 	// spare token goes to the longer side. A query ≥ avail can no longer starve
 	// the document to zero tokens.
 	if len(q)+len(d) > avail {
-		short, long := min(len(q), len(d)), max(len(q), len(d))
-		if short > avail/2 {
-			short, long = avail/2, avail-avail/2
-		} else {
-			long = avail - short
-		}
+		short := min(len(q), len(d), avail/2)
+		long := avail - short
 		if len(q) > len(d) {
 			q, d = q[:long], d[:short]
 		} else {
