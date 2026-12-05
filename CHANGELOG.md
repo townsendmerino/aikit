@@ -30,6 +30,14 @@ excluded from that promise and may change in any release until it graduates.
   which `embed`'s GGUF reader and `linalg` now share. Each is pinned to ggml's own source: the codebooks by the SHA-256 of the C tables in
   `ggml-common.h`, the scale decoders over all 256 inputs against ggml's C functions (`scripts/oracle/fp4_scales_pin.c`).
   `scripts/oracle/gen_iq_grids.py` writes the package and its pin test and now requires `--ggml-common`. `embed`'s dequantization is unchanged.
+- `linalg` (amd64, AVX2): the batched (M ≥ 4) `Q6_K` product runs v1.88.0's four-row prompt tile too (`q6kTile4AVX2`), with the
+  same layout, L2 panels and transpose as `q4kTile4AVX2`. A group's codes are `u − 32`. `VPSIGNB` moves the sign onto the activation and `VPMADDUBSW`
+  multiplies by |q| ≤ 32, so four `VPMADDUBSW` still add as int16 (≤ 32,512) with no per-row correction and no added scratch. The two 16-value halves
+  take their int8 sub-scales by one `VPMULLD`. Each row then runs `dotQ6KAVX2`'s f32 sequence and epilogue, so every output is that kernel's bits
+  (`TestMatmulKQ_amd64TileBitIdentical` q6k and q6k-max, saturated at both ends). On an AMD Ryzen 9 5900XT, one core at M = 512, `Q6_K` is 20.5 →
+  28.3 GMAC/s (1.38×). In `goinfer` on that machine (boost off, 2026-12-05), phi3-mini at `Q4_K` (Q6_K in half its `ffn_down`) reads a 512-token
+  prompt 1.045× as fast as with v1.88.0's code (4.34 → 4.16 s, 10 of 10 pairs), peak memory level. `BenchmarkKQuantPrefill` gains a `q6k` arm and
+  there is a `BenchmarkQ6KTile`.
 
 ## [1.88.0] — 2026-12-05
 
