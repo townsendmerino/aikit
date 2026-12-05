@@ -71,7 +71,7 @@ var rules = map[string]rule{
 
 	// Kernels and loaders.
 	"linalg":        {aikit: []string{"internal/cpufeat", "internal/half", "linalg/internal/shape", "mmap"}},
-	"linalg/bitvec": {aikitOn: []ext{{path: "internal/cpufeat", goarch: "amd64"}}},
+	"linalg/bitvec": {aikit: []string{"linalg/internal/shape"}, aikitOn: []ext{{path: "internal/cpufeat", goarch: "amd64"}}},
 	"linalg/attn":   {aikit: []string{"internal/half", "linalg/elem", "linalg/internal/shape"}, aikitOn: []ext{{path: "internal/cpufeat", goarch: "amd64"}}},
 	"linalg/elem":   {aikitOn: []ext{{path: "internal/cpufeat", goarch: "amd64"}}},
 	"embed": {
