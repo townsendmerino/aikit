@@ -68,7 +68,7 @@ kernel void gemv_w8a8(
     uint W   [[threads_per_simdgroup]]) {
     uint j    = gid / W;                 // output row this SIMD-group owns
     uint lane = gid % W;                 // == thread_index_in_simdgroup (tg is a multiple of W)
-    device const char* row = codes + (uint)j * K;
+    device const char* row = codes + (ulong)j * K;
     int acc = 0;
     if ((K & 3u) == 0u) {
         // Coalesced char4 path (K%4==0 ⇒ row and qi8 are 4-byte aligned): no __dp4a on Metal,
@@ -130,7 +130,7 @@ kernel void gemm_w8a8_qtile(
     uint mBase = (group / N) * QTILE;  // this pass's query block
     if (j >= N || mBase >= M) return;
 
-    device const char* row = codes + (uint)j * K;
+    device const char* row = codes + (ulong)j * K;
     int acc[QTILE];
     for (uint t = 0; t < QTILE; t++) acc[t] = 0;
 
@@ -143,7 +143,7 @@ kernel void gemm_w8a8_qtile(
                 // last row's product and its store is skipped below, which keeps
                 // the loop bound a compile-time QTILE so acc[] stays in registers.
                 uint m = mBase + t; if (m >= M) m = M - 1;
-                char4 a = ((device const char4*)(qi8 + (uint)m * K))[c];
+                char4 a = ((device const char4*)(qi8 + (ulong)m * K))[c];
                 acc[t] += int(a.x)*int(b.x) + int(a.y)*int(b.y) + int(a.z)*int(b.z) + int(a.w)*int(b.w);
             }
         }
@@ -152,14 +152,14 @@ kernel void gemm_w8a8_qtile(
             int b = int(row[k]);
             for (uint t = 0; t < QTILE; t++) {
                 uint m = mBase + t; if (m >= M) m = M - 1;
-                acc[t] += int(qi8[(uint)m * K + k]) * b;
+                acc[t] += int(qi8[(ulong)m * K + k]) * b;
             }
         }
     }
     for (uint t = 0; t < QTILE; t++) {
         int total = simd_sum(acc[t]);
         uint m = mBase + t;
-        if (lane == 0 && m < M) out[(uint)m * N + j] = float(total) * qscale[m] * scales[j];
+        if (lane == 0 && m < M) out[(ulong)m * N + j] = float(total) * qscale[m] * scales[j];
     }
 }
 kernel void gemm_w8a8_tiled(
@@ -181,13 +181,13 @@ kernel void gemm_w8a8_tiled(
     int acc = 0;
     for (uint k0 = 0; k0 < K; k0 += TILE) {
         uint k = k0 + (uint)tx;
-        As[ty][tx] = (m < (int)M && k < K) ? qi8[(uint)m * K + k] : (char)0;
-        Bs[ty][tx] = (bRow < (int)N && k < K) ? codes[(uint)bRow * K + k] : (char)0;
+        As[ty][tx] = (m < (int)M && k < K) ? qi8[(ulong)m * K + k] : (char)0;
+        Bs[ty][tx] = (bRow < (int)N && k < K) ? codes[(ulong)bRow * K + k] : (char)0;
         threadgroup_barrier(mem_flags::mem_threadgroup);
         for (int kk = 0; kk < TILE; kk++) acc += int(As[ty][kk]) * int(Bs[tx][kk]);
         threadgroup_barrier(mem_flags::mem_threadgroup);
     }
-    if (m < (int)M && n < (int)N) out[(uint)m * (uint)N + (uint)n] = float(acc) * qscale[m] * scales[n];
+    if (m < (int)M && n < (int)N) out[(ulong)m * N + (ulong)n] = float(acc) * qscale[m] * scales[n];
 }
 // topk_rows selects each query's top-k directly on the device, so QueryBatch never copies
 // (or allocates on the host) the full M*N score matrix — only M*k hits cross back. One
@@ -217,7 +217,7 @@ kernel void topk_rows(
     uint tgsz [[threads_per_threadgroup]]) {
     threadgroup float mScore[TOPK_TG * TOPK_MAXK];
     threadgroup int   mIdx  [TOPK_TG * TOPK_MAXK];
-    device const float* row = scores + (uint)m * N;
+    device const float* row = scores + (ulong)m * N;
     // 1. strip-scan: this thread's local top-k over its stride of the row (unsorted, worst-tracked).
     float ls[TOPK_MAXK];
     int   li[TOPK_MAXK];
@@ -389,11 +389,35 @@ func (b *metalBackend) runLocked(p gpu.Pipeline, n, tg int, bufs ...gpu.Buffer) 
 // bits (int32 accumulator, same epilogue), so this is a dispatch swap.
 const qtileQ = 8 // must match QTILE in the MSL source
 
-func (b *metalBackend) runGEMM(M, N int, bufs ...gpu.Buffer) {
-	blocks := (M + qtileQ - 1) / qtileQ
+// THE GRID IS 32 BITS WIDE. The kernel reads its position as a uint and Metal keeps the low
+// 32 bits of a wider dispatch without reporting anything, so a launch past maxGridThreads would
+// leave most of the score matrix unwritten under a Completed command buffer. A batch too big
+// for one launch therefore runs as several, each over a whole number of query blocks: the
+// query, query-scale and score buffers are bound at the chunk's first query and mbuf carries
+// the chunk's own M, so the kernel sees an ordinary smaller batch. qi8, qscale and scores must
+// be bound at offset 0 on entry. newI8Index refuses an index whose single block does not fit
+// (gridFits), so every chunk holds at least one block.
+func (b *metalBackend) runGEMM(M, N, K int, codes, qi8, scales, kbuf, nbuf, qscale, scores, mbuf gpu.Buffer) {
 	W := b.gemmqW
 	tg := W * 8 // whole SIMD-groups per threadgroup
-	b.runLocked(b.gemmq, blocks*N*W, tg, bufs...)
+	step := maxGridThreads / (N * W) * qtileQ
+	for m0 := 0; m0 < M; m0 += step {
+		mc := min(M-m0, step)
+		mbuf.SetU32(uint32(mc))
+		blocks := (mc + qtileQ - 1) / qtileQ
+		b.runLocked(b.gemmq, blocks*N*W, tg, codes, qi8.At(m0*K), scales, kbuf, nbuf, qscale.At(m0*4), scores.At(m0*N*4), mbuf)
+	}
+}
+
+// maxGridThreads is the most threads one 1-D dispatch may launch: the kernels index the grid
+// with a 32-bit thread_position_in_grid. A variable so a test can lower it and exercise the
+// chunked launch without a multi-gigabyte score matrix.
+var maxGridThreads = math.MaxUint32
+
+// gridFits reports whether n rows can be scored at all: the single-query GEMV launches
+// n × gemvW threads and one query block of the batched GEMM n × gemmqW, each in one dispatch.
+func (b *metalBackend) gridFits(n int) bool {
+	return n <= maxGridThreads/max(b.gemvW, b.gemmqW)
 }
 
 // runLocked2D is runLocked for a 2-D dispatchThreadgroups grid — the tiled GEMM's shape
@@ -446,6 +470,9 @@ func (b *metalBackend) newI8Index(m *mappedCodes, bq []int8, scales []float32, n
 	}
 	if len(bq) != n*dim || len(scales) != n {
 		return nil, fmt.Errorf("gpu: int8 index shape mismatch (bq %d, scales %d, n=%d dim=%d)", len(bq), len(scales), n, dim)
+	}
+	if !b.gridFits(n) {
+		return nil, fmt.Errorf("gpu: int8 index of %d rows exceeds the device's 32-bit dispatch grid", n)
 	}
 	// A corpus upload is the one allocation here big enough to exhaust device
 	// memory, and the device layer reports OOM as a loud panic (MustBuf) rather
@@ -658,8 +685,7 @@ func (x *metalI8Index) ScoreBatch(queries [][]float32, dst []float32) (err error
 	if err := x.quantizeBatch(queries, s); err != nil {
 		return err
 	}
-	x.mbuf.SetU32(uint32(M))
-	x.b.runGEMM(M, N, x.codes, s.qi8, x.scales, x.kbuf, x.nbuf, s.qscale, s.scores, x.mbuf)
+	x.b.runGEMM(M, N, x.dim, x.codes, s.qi8, x.scales, x.kbuf, x.nbuf, s.qscale, s.scores, x.mbuf)
 	copy(dst, s.scores.Floats()[:M*N])
 	return nil
 }
@@ -692,9 +718,8 @@ func (x *metalI8Index) TopKBatch(queries [][]float32, k int) (hits [][]ann.Hit, 
 	if err := x.quantizeBatch(queries, s); err != nil {
 		return nil, err
 	}
-	x.mbuf.SetU32(uint32(M))
 	x.kkbuf.SetU32(uint32(k))
-	x.b.runGEMM(M, N, x.codes, s.qi8, x.scales, x.kbuf, x.nbuf, s.qscale, s.scores, x.mbuf)
+	x.b.runGEMM(M, N, x.dim, x.codes, s.qi8, x.scales, x.kbuf, x.nbuf, s.qscale, s.scores, x.mbuf)
 	// one threadgroup per query (M groups of topkTG threads), reducing the score matrix → M*k.
 	x.b.runLocked(x.b.topk, M*topkTG, topkTG, s.scores, x.nbuf, x.kkbuf, s.idxOut, s.topOut)
 

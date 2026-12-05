@@ -36,6 +36,46 @@ excluded from that promise and may change in any release until it graduates.
   is INCONCLUSIVE now.
 - `tools/perfgate`, `tools/releasegate`, `tools/roofline`: test binaries and apidiff baselines went to fixed names in the temp directory, so two runs at
   once overwrote each other's files; each run uses a directory of its own.
+- `linalg` (arm64): `MatmulBTQ8Fused` and `MatmulBTQ8FusedInto` at K = 1024 tiled K at 768 where the reference `DequantizeRowsInt8Into` +
+  `MatmulBTInto` packs at 1024, so the documented bit-identity failed there. Both now decide on one shared predicate; results move at K = 1024 on arm64
+  only, to the reference's bits. amd64 is unchanged.
+- `linalg` (amd64): under per-32 activation scales, `MatmulBTBatchInto` over W8A8 weights could give an op different bits from its own `MatmulBTInto`
+  call, and different bits at a different worker count, after an op with an odd N. The grouped span now pairs columns from column 0 whatever shard it
+  runs; the serial per-op result does not move.
+- `linalg`: `WeightMat.MatmulBTW4A8Into` (amd64) documented that the split-half layout never changes a numeric result. Under per-group activation scales it
+  does, in the last bits; the doc now states what is bit-stable (per-row activations across layouts; each layout across worker counts) and what is not.
+  No result changes.
+- `linalg/elem` (arm64): `SoftmaxRowContractInto` and `SoftmaxRowScaledContractInto` returned NaN for a row of nothing but −Inf, where the contract
+  promises the uniform row amd64 already gave. The row is now decided in Go before any kernel; every other row is unchanged on both architectures.
+- `linalg/bitvec`: `HammingRows` validated no slice lengths, so on the assembly paths a short `codes` or `dst` was read or written past its end. It now
+  panics up front; the portable loop also reads only `q[:words]` when `q` is longer.
+- `linalg`, `linalg/attn`: the strided bounds checks of `MatmulQKAcc64`, `MatmulAVAcc64`, their `Group` forms and `MatmulBTAcc64Strided` computed the last
+  index in plain int arithmetic, so a stride whose product overflows passed the check with a cache far too short. The span is now overflow-checked and
+  refused by the entry's own panic.
+- `linalg`: K = 0 is the empty product on every int4 path. `int4Row4Usable` accepted a zero-column weight, which reached the arm64 row4 kernels and
+  panicked inside a worker; it now declines it. `QuantizeActQ` refused K = 0, so `MatmulBTBatchInto` over int4 weights with an activation group panicked
+  where the single-op entries return zeros; it now accepts it.
+- `gpu/annmetal`: an index whose codes span 4 GiB or more (`n × dim ≥ 2³²`) was scored from the wrong rows. The kernels computed a row's byte offset in
+  32 bits, so row `j` read the codes of row `j − 2³²/dim`, and `EnableGPU` accepted the index. The offsets are 64-bit now
+  (`TestMetalBig_rowOffsetPast4GiB`, opt-in with `AIKIT_GPU_BIG=1`).
+- `gpu/annmetal`: `QueryBatch` and `ScoreBatch` on a batch needing more than 2³² device threads (`M × N ≥ 2³⁰` at the usual SIMD width — a 4 GiB
+  score matrix) returned results built from a mostly unwritten score matrix, with no error: Metal keeps the low 32 bits of a wider dispatch and
+  still reports success. Such a batch now runs as several launches (`TestMetalGEMM_splitLaunchMatchesOneLaunch`, `TestMetalBig_batchPast32BitGrid`),
+  and an index with too many rows for one query block to fit is declined by `EnableGPU`, which leaves it on the CPU.
+- `gpu/encmetal`, `gpu/enccuda`: the resident int8-weight cache was keyed on the weight's address and length alone, so after a model was released
+  another model's weight of the same shape at the same address was multiplied with the old model's weights. An entry now also holds the weight's
+  scales and a sample of its codes, is served only when they match, and is replaced (its device buffer released) when they do not
+  (`TestEncMetal_q8AddressReusedByAnotherWeight`). The CUDA half is the same change and has not been run on a device.
+- `gpu/encmetal`, `gpu/enccuda`: when the device refused a larger scratch buffer, the backend fell back to the CPU for that call but kept the
+  released buffer and its old capacity, and the next call that fit used it after free. A refused allocation now leaves no buffer
+  (`TestEncMetal_growSurvivesARefusedAllocation`). The CUDA half, including the two pinned host staging buffers, has not been run on a device.
+- `gpu`: `CopyDeviceBatch` merged adjacent pairs that copy within one buffer even when a later pair read what an earlier one wrote, so the batch
+  differed from the same copies issued in order (and on CUDA became one overlapping device copy). Pairs within one buffer merge only while the merged
+  source and destination stay disjoint (`TestCoalesce_sameBufferChainMatchesInOrder`).
+- `gpu` (Metal): `NewBufferLen(0)`, `NewBufferBytes(0)`, `NewBufferLenOf(d, 0)` and `NewBufferOf` with an empty slice panicked with "out of memory";
+  they return an empty buffer. `Buffer.Floats`, `U32s` and `U16s` on a buffer counted in bytes or built from a narrower element type returned a slice
+  two or four times longer than the allocation; the views are cut to what the buffer holds (`TestEmptyBufferConstructors`,
+  `TestTypedViewsStayInsideTheAllocation`).
 - `embed` (byte-level BPE): the GPT-2 pre-tokenizer now splits as HF `tokenizers` does. A whitespace run before a quote gives its last space to the
   quote, so an indented `    'title': …` line splits as `" '"`, `"title"` instead of `" 't"`, `"itle"`. `\s` is now Unicode White_Space, so NBSP and
   the other Unicode spaces are whitespace and not punctuation. `add_prefix_space = true` on a `ByteLevel` pre-tokenizer is honoured (it was read as false),

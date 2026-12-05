@@ -90,7 +90,7 @@ func blockedFill(a, b, dst []float32, M, K, N, nStart, nEnd, mBlock, nBlock, kBl
 	// chunk is handled — this stays a single named K==1024 exception, not a general
 	// "round up to the nearest power of two" or "split the remainder" rule.
 	// See linalg/matmul_blocked_pack_bench_test.go and matmul_blocked_leftover_bench_test.go.
-	if has2x8Kernel && (K >= packKThreshold || K == 1024) && nEnd-nStart >= 8 {
+	if packedKTiling(K, nEnd-nStart) {
 		packedFill(a, b, dst, M, K, N, nStart, nEnd, packKBlockFor(K))
 		return
 	}
@@ -222,6 +222,15 @@ func accumRowRange(a, b, dst []float32, i, K, N, k0, k4, kSpan, nStart, nEnd int
 // B-panel packing for large K (see the dispatch in blockedFill). packKThreshold is the K
 // above which packing's copy cost is repaid by avoiding L1 associativity conflicts.
 const packKThreshold = 2048
+
+// packedKTiling reports whether blockedFill takes the packed path (packedFill at packKBlockFor(K)) for K over a
+// column span of cols, rather than the unpacked one at kBlockDefault. It is the single predicate both blockedFill and
+// the fused int8 path (kBlockFusedQ8) decide on, so the two cannot pick different k-tilings: the fused path's
+// bit-identity to DequantizeRowsInt8Into + MatmulBTInto rests on it. The conditions and why each exists are in
+// blockedFill's comment.
+func packedKTiling(K, cols int) bool {
+	return has2x8Kernel && (K >= packKThreshold || K == 1024) && cols >= 8
+}
 
 // packKBlockFor picks the packed k-tile. When K is a multiple of the unpacked default
 // (768 — the transformer dims), packing reuses 768 so the k-tiling, and thus the f32

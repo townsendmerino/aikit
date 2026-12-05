@@ -390,6 +390,21 @@ func (d *Device) MustBuf(id objc.ID, n int, what string) Buffer {
 	return Buffer{id: id, n: n}
 }
 
+// emptyBufferBytes is the allocation behind a zero-length Buffer. Metal has no zero-length
+// MTLBuffer (newBufferWithLength:0 answers nil, the same answer as out of memory), so an empty
+// Buffer is a real, bindable one of this many bytes whose Len is 0.
+const emptyBufferBytes = 16
+
+// newZeroed allocates a zero-filled shared MTLBuffer of nBytes and records n as its Len. A
+// request for zero bytes gets emptyBufferBytes, so that an empty buffer is a Buffer and not an
+// allocation failure.
+func (d *Device) newZeroed(nBytes, n int, what string) Buffer {
+	if nBytes == 0 {
+		nBytes = emptyBufferBytes
+	}
+	return d.MustBuf(d.id.Send(selNewBufferLen, uintptr(nBytes), uintptr(0)), n, what)
+}
+
 // ReleaseAll releases every MTLBuffer this Device handed out and empties the ledger. Callers MUST
 // ensure no GPU work is still in flight against them (Resident.Close stops the executor and waits
 // first) — releasing a buffer a live command buffer references is a use-after-free.
@@ -438,7 +453,7 @@ func (d *Device) ReleaseBuf(b Buffer) {
 //
 // Code shared across backends must NOT rely on this: zero-fill is a Metal property only (CUDA's NewBufferLen returns uninitialized memory), so a buffer that must start at zero is zeroed explicitly on every backend, not assumed.
 func (d *Device) NewBufferLen(nFloats int) Buffer {
-	return d.MustBuf(d.id.Send(selNewBufferLen, uintptr(nFloats*4), uintptr(0)), nFloats, "len")
+	return d.newZeroed(nFloats*4, nFloats, "len")
 }
 
 // mtlResourceHazardTrackingModeUntracked is MTLResourceHazardTrackingModeUntracked (1<<8) —
@@ -463,7 +478,7 @@ func (d *Device) newBufferLenUntracked(nFloats int) Buffer {
 // bytes rather than float32s — the device-layer primitive goinfer's kernels reach
 // for when re-pointed onto this substrate.
 func (d *Device) NewBufferBytes(n int) Buffer {
-	return d.MustBuf(d.id.Send(selNewBufferLen, uintptr(n), uintptr(0)), n, "bytes")
+	return d.newZeroed(n, n, "bytes")
 }
 
 // NewBufferNoCopy wraps caller-owned memory in a shared MTLBuffer WITHOUT copying
@@ -519,7 +534,7 @@ func asBytes[T any](s []T) []byte {
 // allocation failure (see MustBuf).
 func NewBufferOf[T Scalar](d *Device, data []T) Buffer {
 	if len(data) == 0 {
-		return d.MustBuf(d.id.Send(selNewBufferLen, uintptr(0), uintptr(0)), 0, "typed-empty")
+		return d.newZeroed(0, 0, "typed-empty")
 	}
 	b := asBytes(data)
 	id := d.id.Send(selNewBufferBytes, unsafe.Pointer(&b[0]), uintptr(len(b)), uintptr(0))
@@ -532,7 +547,7 @@ func NewBufferOf[T Scalar](d *Device, data []T) Buffer {
 func NewBufferLenOf[T Scalar](d *Device, n int) Buffer {
 	var z T
 	nBytes := n * int(unsafe.Sizeof(z))
-	return d.MustBuf(d.id.Send(selNewBufferLen, uintptr(nBytes), uintptr(0)), n, "typed-len")
+	return d.newZeroed(nBytes, n, "typed-len")
 }
 
 // capacityBytes queries the MTLBuffer's actual allocated byte length — the
@@ -584,22 +599,30 @@ func Download[T Scalar](b Buffer, dst []T) error {
 
 // Floats / Int8s view the buffer's shared contents as a Go slice (zero-copy on UMA).
 func (b Buffer) Floats() []float32 {
-	return unsafe.Slice(objc.Send[*float32](b.id, selContents), b.n)
+	return unsafe.Slice(objc.Send[*float32](b.id, selContents), b.viewLen(4))
 }
 
 func (b Buffer) Int8s() []int8 {
-	return unsafe.Slice(objc.Send[*int8](b.id, selContents), b.n)
+	return unsafe.Slice(objc.Send[*int8](b.id, selContents), b.viewLen(1))
+}
+
+// viewLen is the element count a typed view of elemSize-byte elements may span: Len, or as
+// many whole elements as the allocation holds when that is fewer. Len is in the constructor's
+// unit, so a byte-counted buffer (NewBufferBytes, NewBufferNoCopy) or one built from a narrower
+// element type holds fewer float32s than its Len says.
+func (b Buffer) viewLen(elemSize uintptr) int {
+	return min(b.n, int(b.capacityBytes()/elemSize))
 }
 
 // U16s views the buffer's shared contents as []uint16 (f16 bits) — zero-copy on UMA.
 func (b Buffer) U16s() []uint16 {
-	return unsafe.Slice(objc.Send[*uint16](b.id, selContents), b.n)
+	return unsafe.Slice(objc.Send[*uint16](b.id, selContents), b.viewLen(2))
 }
 
 // U32s views the buffer's shared contents as a []uint32 (zero-copy on UMA) — e.g. the MoE
 // router's idx[k] output.
 func (b Buffer) U32s() []uint32 {
-	return unsafe.Slice(objc.Send[*uint32](b.id, selContents), b.n)
+	return unsafe.Slice(objc.Send[*uint32](b.id, selContents), b.viewLen(4))
 }
 
 // SetU32 overwrites a 1-word uniform buffer's contents in place (per-token: rope pos,
