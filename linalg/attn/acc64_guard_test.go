@@ -15,6 +15,12 @@ func TestAcc64Entries_guardedExactMinimum(t *testing.T) {
 		t.Skip("no guard pages here")
 	}
 	r := rand.New(rand.NewPCG(71, 72))
+	run := func(a *guardmem.Arena, name string, fn func()) {
+		t.Helper()
+		if f := a.Run(name, fn); f != nil {
+			t.FailNow() // Run has reported the fault; one is enough
+		}
+	}
 	for _, atEnd := range []bool{true, false} {
 		f32 := func(a *guardmem.Arena, name string, n int) []float32 {
 			s := make([]float32, n)
@@ -48,17 +54,17 @@ func TestAcc64Entries_guardedExactMinimum(t *testing.T) {
 						keysH := u16(a, "keys16", need)
 						dst := f32(a, "dst", G*N)
 						nm := fmt.Sprintf("G=%d K=%d N=%d stride=%d off=%d", G, K, N, stride, off)
-						_ = a.Run("MatmulQKAcc64 "+nm, func() { MatmulQKAcc64(q, keys, dst, G, K, N, off, stride) })
-						_ = a.Run("MatmulQKAcc64F16 "+nm, func() { MatmulQKAcc64F16(q, keysH, dst, G, K, N, off, stride) })
-						_ = a.Run("MatmulQKAcc64Group "+nm, func() { MatmulQKAcc64Group(q, keys, dst, G, K, N, off, stride) })
+						run(a, "MatmulQKAcc64 "+nm, func() { MatmulQKAcc64(q, keys, dst, G, K, N, off, stride) })
+						run(a, "MatmulQKAcc64F16 "+nm, func() { MatmulQKAcc64F16(q, keysH, dst, G, K, N, off, stride) })
+						run(a, "MatmulQKAcc64Group "+nm, func() { MatmulQKAcc64Group(q, keys, dst, G, K, N, off, stride) })
 
 						// the same shape read as scores[G, nKeys=N] . V[nKeys, hd=K]
 						scores := f32(a, "scores", G*N)
 						out := f32(a, "out", G*K)
 						acc := make([]float64, G*K)
-						_ = a.Run("MatmulAVAcc64 "+nm, func() { MatmulAVAcc64(scores, keys, out, acc, G, N, K, off, stride) })
-						_ = a.Run("MatmulAVAcc64F16 "+nm, func() { MatmulAVAcc64F16(scores, keysH, out, acc, G, N, K, off, stride) })
-						_ = a.Run("MatmulAVAcc64Group "+nm, func() { MatmulAVAcc64Group(scores, keys, out, acc, G, N, K, off, stride) })
+						run(a, "MatmulAVAcc64 "+nm, func() { MatmulAVAcc64(scores, keys, out, acc, G, N, K, off, stride) })
+						run(a, "MatmulAVAcc64F16 "+nm, func() { MatmulAVAcc64F16(scores, keysH, out, acc, G, N, K, off, stride) })
+						run(a, "MatmulAVAcc64Group "+nm, func() { MatmulAVAcc64Group(scores, keys, out, acc, G, N, K, off, stride) })
 					}
 				}
 			}
@@ -66,7 +72,7 @@ func TestAcc64Entries_guardedExactMinimum(t *testing.T) {
 		for n := 0; n <= 41; n++ {
 			a := guardmem.New(t)
 			row := f32(a, "row", n)
-			_ = a.Run(fmt.Sprintf("SoftmaxExpAcc64 n=%d", n), func() { _ = SoftmaxExpAcc64(row, 0.5) })
+			run(a, fmt.Sprintf("SoftmaxExpAcc64 n=%d", n), func() { _ = SoftmaxExpAcc64(row, 0.5) })
 		}
 	}
 }
