@@ -55,7 +55,6 @@ excluded from that promise and may change in any release until it graduates.
 - `linalg`: K = 0 is the empty product on every int4 path. `int4Row4Usable` accepted a zero-column weight, which reached the arm64 row4 kernels and
   panicked inside a worker; it now declines it. `QuantizeActQ` refused K = 0, so `MatmulBTBatchInto` over int4 weights with an activation group panicked
   where the single-op entries return zeros; it now accepts it.
-
 - `gpu/annmetal`: an index whose codes span 4 GiB or more (`n × dim ≥ 2³²`) was scored from the wrong rows. The kernels computed a row's byte offset in
   32 bits, so row `j` read the codes of row `j − 2³²/dim`, and `EnableGPU` accepted the index. The offsets are 64-bit now
   (`TestMetalBig_rowOffsetPast4GiB`, opt-in with `AIKIT_GPU_BIG=1`).
