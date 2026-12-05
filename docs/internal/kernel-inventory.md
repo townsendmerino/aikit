@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-94 entry points: 44 amd64, 50 arm64.
+98 entry points: 44 amd64, 54 arm64.
 
-## linalg (63)
+## linalg (67)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -70,8 +70,12 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `dotW4A8Tile4RowSDOT` | dot_w4a8_tile4row_arm64.s | `w4a8TileRows` | `TestW4A8Tile4RowSDOT_bitIdenticalToFoldSDOT` |
 | arm64 | `fmaPeakARM64` | fmapeak_arm64.s | none (a register-only FMA peak probe (takes an iteration count)) | none (not swept: a register-only FMA peak probe (takes an iteration count)) |
 | arm64 | `i8GroupDots32SDOT` | dot_i8_scaled_arm64.s | `dotI8Scaled32` | `TestDotI8Scaled32_arm64BitIdentical` |
+| arm64 | `i8Tile4x2SDOT` | act32_tile_arm64.s | `w8a8GroupedSpan` | `TestI8Tile_matmulBitIdentical` |
+| arm64 | `interleave4RowsNEON` | act32_tile_arm64.s | `act32Interleave` | `TestI8Tile_matmulBitIdentical` |
 | arm64 | `maxAbsF32NEON` | quant_act_arm64.s | `maxAbsF32` | `TestQuantActNEONKernels_matchScalar` |
 | arm64 | `q4kIntDotsSDOT` | q4k_dot_arm64.s | `dotQ4K` | `TestQ4K_arm64BitIdentical` |
+| arm64 | `q4kRowConstsNEON` | act32_tile_arm64.s | `q4kTileSpan` | `TestQ4KRowConsts_matchesGo` |
+| arm64 | `q4kTile4x2SDOT` | act32_tile_arm64.s | `q4kTileSpan` | `TestQ4KTile_matmulBitIdentical` |
 | arm64 | `quantizeF32NEON` | quant_act_arm64.s | `quantizeRowScaled` | `TestQuantActNEONKernels_matchScalar` |
 | arm64 | `quantizeInt4F32NEON` | quant_int4_arm64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
 | arm64 | `sdotIssuePeak` | sdot_peak_arm64.s | none (a register-only SDOT issue-rate probe (takes an iteration count)) | none (not swept: a register-only SDOT issue-rate probe (takes an iteration count)) |

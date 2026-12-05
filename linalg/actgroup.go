@@ -342,7 +342,13 @@ func matmulW8A8Grouped(ws *Workspace, g int, a []float32, bQ []int8, bScales, ds
 		matmulW8A8GroupedRef(ws, g, a, bQ, bScales, dst, M, K, N)
 		return
 	}
+	if ws == nil {
+		ws = new(Workspace)
+	}
 	aq, aS, nG := quantizeActGrouped(ws, 32, a, M, K)
+	if act32TileRows(M, K) > 0 {
+		act32Interleave(ws, aq, aS, M, K, nG)
+	}
 	span := func(n0, n1 int) {
 		w8a8GroupedSpan(aq, aS, bQ, bScales, dst, M, K, N, nG, n0, n1)
 	}
@@ -359,7 +365,13 @@ func matmulW8A8GroupedBatch(ws *Workspace, g int, a []float32, ops []w8a8Op, M, 
 		}
 		return
 	}
+	if ws == nil {
+		ws = new(Workspace)
+	}
 	aq, aS, nG := quantizeActGrouped(ws, 32, a, M, K)
+	if act32TileRows(M, K) > 0 {
+		act32Interleave(ws, aq, aS, M, K, nG)
+	}
 	span := func(g0, g1 int) {
 		base := 0
 		for _, op := range ops {

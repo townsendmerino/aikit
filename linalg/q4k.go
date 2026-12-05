@@ -129,14 +129,22 @@ func matmulQ4K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 	sums := ws.int32Buf(M * nG)
 	q4kActSums(aq, sums, M, K)
 	asumf := ws.q4kSumBuf(M * nG)
-	for i := range asumf {
+	mt := act32TileRows(M, K) // the arch tile's rows: interleaved in place, with Σ aq itself in asumf
+	for i := mt * nG; i < len(asumf); i++ {
 		asumf[i] = aS[i] * float32(sums[i])
+	}
+	if mt > 0 {
+		act32Interleave(ws, aq, aS, M, K, nG)
+		q4kTileSums(sums, asumf, M, K, nG)
 	}
 	rb := Q4KRowBytes(K)
 	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
-		for n := n0; n < n1; n++ {
+		if mt > 0 {
+			q4kTileSpan(raw, aq, aS, asumf, dst, M, K, N, nG, n0, n1)
+		}
+		for n := n0; n < n1 && mt < M; n++ {
 			row := raw[n*rb : (n+1)*rb]
-			for m := range M {
+			for m := mt; m < M; m++ {
 				g := m * nG
 				dst[m*N+n] = dotQ4K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
 			}
