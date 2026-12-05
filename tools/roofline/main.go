@@ -99,7 +99,13 @@ func run(args []string, w io.Writer) int {
 	start := time.Now()
 	fmt.Fprintf(w, "roofline census — %s%s — %s/%s — %d passes at %s\n", prov.Commit, prov.Dirty, prov.OSName, prov.Arch, cfg.passes, cfg.benchtime)
 
-	bin := filepath.Join(os.TempDir(), "roofline-linalg.test")
+	binDir, err := os.MkdirTemp("", "roofline-")
+	if err != nil {
+		fmt.Fprintln(w, gate.Verdict(gate.Inconclusive, "mktemp: "+err.Error()))
+		return 2
+	}
+	defer os.RemoveAll(binDir) //nolint:errcheck // a temp test binary: nothing to report
+	bin := filepath.Join(binDir, "linalg.test")
 	build := exec.Command("go", "test", "-c", "-o", bin, "./linalg")
 	build.Dir = root
 	build.Env = append(os.Environ(), "GOWORK=off")
@@ -107,7 +113,6 @@ func run(args []string, w io.Writer) int {
 		fmt.Fprintln(w, gate.Verdict(gate.Inconclusive, "could not build linalg's test binary: "+firstLine(string(out))))
 		return 2
 	}
-	defer os.Remove(bin) //nolint:errcheck // a temp test binary: nothing to report
 
 	fmt.Fprintln(w, "measuring the roofs…")
 	roofOut, err := runBench(bin, "^BenchmarkRooflineRoofs$", "1x", nil)
