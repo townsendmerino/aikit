@@ -56,7 +56,10 @@ func TestChunk_indentedHashIsNotAHeading(t *testing.T) {
 	}
 	// the same with a plain 4-space indented code block
 	src2 := "# Setup\n\nRun:\n\n    # install deps\n    pip install foo\n\nDone.\n"
-	chunks2, _ := New().Chunk([]byte(src2), "markdown", 1500)
+	chunks2, err := New().Chunk([]byte(src2), "markdown", 1500)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(chunks2) != 1 {
 		t.Errorf("indented code block: %d chunks, want 1 (the 4-space-indented '# install deps' is code, not a heading); second chunk starts at line %d", len(chunks2), chunks2[len(chunks2)-1].StartLine)
 	}

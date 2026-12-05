@@ -37,7 +37,7 @@ func TestAccum_generationWrapClearsBeyondLen(t *testing.T) {
 	a.Add(7, 5.0) // stamp[7] = 2, Scores[7] = 5
 	Put(a)
 
-	a = get(3, a)         // a smaller index borrows the same accumulator
+	a = get(3, a)          // a smaller index borrows the same accumulator
 	a.gen = math.MaxUint32 // ... 2^32 queries later
 	Put(a)
 
