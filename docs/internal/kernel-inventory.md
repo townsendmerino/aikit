@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-100 entry points: 46 amd64, 54 arm64.
+101 entry points: 47 amd64, 54 arm64.
 
-## linalg (69)
+## linalg (70)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -42,6 +42,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `maxAbsF32AVX2` | quant_act_amd64.s | `maxAbsF32` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `q4kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
 | amd64 | `q5kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
+| amd64 | `q6kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
 | amd64 | `quantizeF32AVX2` | quant_act_amd64.s | `quantizeRowScaled` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `quantizeInt4F32AVX2` | quant_int4_amd64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
 | amd64 | `unpackW4A8RowI16AVX2` | dot_w4a8_tile_amd64.s | `w4a8TileRowsPanel` | `TestDotW4A8Tile4RowW16_bitIdenticalToFold` |
