@@ -108,11 +108,11 @@ func (f *FlatBinary) query(q []float32, k int, keep func(int) bool) []Hit {
 	if f.pf.n == 0 || len(q) != f.pf.dim {
 		return nil
 	}
-	cand := k * f.pf.over
+	cand, ok := f.pf.candidates(k)
 	// Two ways the prefilter has nothing to do: the caller wants everything, or
 	// the candidate set is the whole corpus. Both defer to the exact scan, which
 	// is faster than prefiltering and then reranking all of it.
-	if k <= 0 || k >= f.pf.n || cand >= f.pf.n || cand < 0 /* overflow */ {
+	if !ok {
 		return f.exact.query(q, k, keep)
 	}
 

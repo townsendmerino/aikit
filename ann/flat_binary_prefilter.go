@@ -122,6 +122,18 @@ func (pf *binaryPrefilter) prefilter(qc []uint64, sc *binPrefilterScratch, cand 
 	return pf.prefilterHeap(qc, sc, cand, keep)
 }
 
+// candidates returns how many prefilter candidates a top-k query reranks,
+// k·over, and whether prefiltering is worth it at all: not when k asks for
+// nothing or everything, nor when k·over reaches the whole corpus. The bound is
+// tested by division so a huge overquery cannot wrap k·over to a small or
+// negative count.
+func (pf *binaryPrefilter) candidates(k int) (int, bool) {
+	if k <= 0 || k >= pf.n || pf.over > (pf.n-1)/k {
+		return 0, false
+	}
+	return k * pf.over, true
+}
+
 // prefilterHist selects the cand nearest by COUNTING SORT over the distance
 // histogram, which is available here and almost nowhere else: a Hamming
 // distance is an integer in [0, dim], so dim+1 counters describe the whole
