@@ -21,6 +21,32 @@ excluded from that promise and may change in any release until it graduates.
   open and being checked: macOS's peak footprint was 2.7% higher at 512 tokens while maximum resident size was level, and decode right after the
   3,900-token prompt read slower in both runs. `BenchmarkKQuantPrefill` is a new perfgate family.
 
+### Fixed
+
+- `embed` (byte-level BPE): the GPT-2 pre-tokenizer now splits as HF `tokenizers` does. A whitespace run before a quote gives its last space to the
+  quote, so an indented `    'title': …` line splits as `" '"`, `"title"` instead of `" 't"`, `"itle"`. `\s` is now Unicode White_Space, so NBSP and
+  the other Unicode spaces are whitespace and not punctuation. `add_prefix_space = true` on a `ByteLevel` pre-tokenizer is honoured (it was read as false),
+  and `use_regex = false` fails the load. On the granite-embedding tokenizer, 11 of 2,427 inputs (mostly indented code) used to differ from HF; none do now.
+- `embed` (WordPiece): `clean_text` drops private-use characters (Unicode Co, such as Nerd Font glyphs and U+F8FF), as HF does, instead of turning the
+  word they touch into `[UNK]`.
+- `embed` (Unigram): the XLM-R / e5 pre-tokenizer (`WhitespaceSplit` + `Metaspace`) no longer prepends a second `▁` to a word that already starts with one.
+- `embed` (BPE, Unigram): an added token's `lstrip` / `rstrip` flags are honoured, so the whitespace before RoBERTa's, granite's and XLM-R's `<mask>` is
+  dropped as it is in HF.
+- `embed`: `DequantMXFP4Blocks`, `GGUFFile.RowDequantizer`'s range check and `Tensor.SubF32` return their range errors for a count or start near
+  `math.MaxInt` instead of panicking. `Tensor.SubF32Transposed` returns at once when `cols` is 0 (it used to loop over `rows`). `GGUFFile.TensorBytes`
+  and `ReleaseTensors` reject a tensor whose dim product overflows, as `Tensor` does. A safetensors shape with a zero dim loads wherever the zero is
+  (`[8, 0]` was rejected while `[0, 8]` loaded). A sharded safetensors checkpoint takes each tensor from the shard its `weight_map` names, even when
+  another shard also holds that name.
+- `encoder` (RoBERTa family): position ids follow `create_position_ids_from_input_ids`, so a pad id inside the input (the literal text `<pad>`) takes
+  position `padding_idx` and does not shift the tokens after it. `camembert` and `data2vec-text` checkpoints get the RoBERTa position offset (they
+  loaded with none). BERT-family outputs are unchanged.
+- `encoder`: `CrossEncoder` pair truncation matches HF's `longest_first` on an odd budget: the longer side keeps the spare token (every 512-position
+  cross-encoder has a budget of 509).
+- `encoder`: `LoadCrossEncoder` returns an error, and `SPLADE.Expand` returns one, when the checkpoint's `tokenizer.json` is absent or unsupported (both
+  panicked). `Load` and `LoadWeights` close the checkpoint's mapping when they fail after mapping it. A negative dim in `config.json` is a load error.
+  `BERT.Embed` and `GTE.Embed` return the zero vector for empty ids under CLS pooling, as they do under mean pooling (CLS panicked). A
+  `1_Pooling/config.json` that selects `weightedmean` or `lasttoken` pooling is an unsupported-mode error instead of silently using the default.
+
 ## [1.86.1] — 2026-12-04
 
 `perfgate` VERDICT: PASS — no regression vs v1.86.0 above each shape's floor — 72/93 shapes resolve the 5.0% class
