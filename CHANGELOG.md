@@ -9,6 +9,26 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Added
+
+- `linalg`: seven native GGUF weight kinds, `KindQ2_0`, `KindMXFP4`, `KindNVFP4`, `KindIQ1S`, `KindIQ2XXS`, `KindIQ2XS` and `KindIQ2S`
+  (Experimental), built by `WrapGGML` over a file's blocks without a copy and read back through `GGML()`. They keep a low-bit expert tensor at
+  its file size instead of re-quantizing it to int4, which rounds it a second time. The arithmetic is a fixed reference: ggml's dequantization of
+  the row, then an f32 dot that sums element k into lane k mod 8 and reduces the lanes in a fixed tree, times an optional output scale (how
+  llama.cpp applies a GGUF `.scale` tensor). The kernels are scalar for now, one dequantized row reused across the activation rows; a later SIMD
+  kernel is held to the same reference bit for bit. Every value equals gguf-py's dequantization on the golden blocks, the products equal the
+  reference written out independently, and a broken table in each family (Q2_0's levels, the e2m1 table, each IQ grid, the sign table) turns the
+  golden red.
+- `testdata/iq_dequant_golden.json`: an `MXFP4` case (subnormal and normal e8m0 scales against every e2m1 code, then random blocks); the other
+  cases are unchanged.
+
+### Changed
+
+- `internal/ggmltab` holds ggml's dequantization tables (the IQ codebooks, the sign table, the e2m1 values and the e8m0 and ue4m3 scale decoders),
+  which `embed`'s GGUF reader and `linalg` now share. Each is pinned to ggml's own source: the codebooks by the SHA-256 of the C tables in
+  `ggml-common.h`, the scale decoders over all 256 inputs against ggml's C functions (`scripts/oracle/fp4_scales_pin.c`).
+  `scripts/oracle/gen_iq_grids.py` writes the package and its pin test and now requires `--ggml-common`. `embed`'s dequantization is unchanged.
+
 ## [1.87.0] — 2026-12-05
 
 `perfgate` VERDICT: FAIL — 1 regression(s) vs v1.86.1 across 95 shapes, confirmed on a second measurement
