@@ -23,6 +23,19 @@ excluded from that promise and may change in any release until it graduates.
 
 ### Fixed
 
+- `tools/skips` (preflight's `go test` row, CI's `skipcensus`): the child's stderr and the re-emitted log were written to one writer from two goroutines,
+  so preflight's buffer could lose the whole log, `--- FAIL` lines included; writes are serialized now. Compiler errors (`build-output` events) are
+  re-emitted, where a package that did not build used to show only `[build failed]`. The event stream is read without a line-length cap.
+- `tools/preflight`, `tools/gpugate`: a `gofmt` that could not start reported the tree as formatted; it is INCONCLUSIVE now, and a non-zero `gofmt` exit
+  is a FAIL. `tools/releasegate`: a `git tag` that failed read as "no previous tag", which skips `apidiff` and the API-additions check as a pass; it is
+  INCONCLUSIVE now.
+- `tools/preflight`: "no cgo deps in core graph" listed dependencies with cgo off while CI lists them with cgo on, so a quarantined module imported only
+  from a file that imports `"C"` passed preflight and failed CI. It lists with `CGO_ENABLED=1` now.
+- `tools/perfgate`: sub-benchmarks sharing a family and K/N but differing in M, group or kernel form overwrote one another, and only the last was judged;
+  colliding rows are keyed by their full names now (the default families' keys are unchanged). A value flag given last with no value panicked; it
+  is INCONCLUSIVE now.
+- `tools/perfgate`, `tools/releasegate`, `tools/roofline`: test binaries and apidiff baselines went to fixed names in the temp directory, so two runs at
+  once overwrote each other's files; each run uses a directory of its own.
 - `ann`: HNSW left exact duplicate vectors unreachable. Every similarity tie in edge selection went to the lower id, so each copy linked to the same
   lowest-id copies, those pruned the newcomer back out, and every copy after the first 2·M+1 had no layer-0 in-edge: 500 identical vectors answered
   `Query(v, 100)` with 34 hits. An exact tie at layer 0 now goes to the candidate with fewer incoming edges, then the lower id. Graphs whose similarities
