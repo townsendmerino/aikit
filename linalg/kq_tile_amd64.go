@@ -11,6 +11,9 @@ import (
 //go:noescape
 func q4kTile4AVX2(w *byte, aq *int8, aS *float32, asumf *float32, rowStride int, nSB int, dst *float32, dstStride int)
 
+//go:noescape
+func q5kTile4AVX2(w *byte, aq *int8, aS *float32, asumf *float32, rowStride int, nSB int, dst *float32, dstStride int)
+
 // kqTileOff turns the amd64 K-quant prompt tile off, for tests and benchmarks that compare it with the one-row dots.
 var kqTileOff bool
 
@@ -18,7 +21,7 @@ var kqTileOff bool
 var kqPanelBytes = 128 << 10
 
 // kqTileRows is how many leading rows of an M×K product the amd64 K-quant tile takes: a multiple of 4, or 0.
-// It answers for matmulQ4K only; act32TileRows (arm64's int8 tile) stays 0 here.
+// It answers for matmulQ4K and matmulQ5K only; act32TileRows (arm64's int8 tile) stays 0 here.
 func kqTileRows(M, K int) int {
 	if kqTileOff || !cpufeat.HasQ4KAVX2 || K < qkK || K%qkK != 0 {
 		return 0
@@ -56,15 +59,29 @@ func kqInterleave4(ws *Workspace, aq []int8, K, mt int) {
 // matmulQ4KTiled is matmulQ4K's prompt path on amd64: the first mt rows (interleaved here) through q4kTile4AVX2 in
 // L2 panels, the rest through dotQ4K. Every output is dotQ4K's bits.
 func matmulQ4KTiled(ws *Workspace, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
+	kqTiled(ws, q4kTile4AVX2, dotQ4K, Q4KRowBytes(K), aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt)
+}
+
+// matmulQ5KTiled is matmulQ4KTiled for Q5_K: q5kTile4AVX2 and dotQ5K.
+func matmulQ5KTiled(ws *Workspace, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
+	kqTiled(ws, q5kTile4AVX2, dotQ5K, Q5KRowBytes(K), aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt)
+}
+
+type (
+	kqTileFn func(w *byte, aq *int8, aS *float32, asumf *float32, rowStride int, nSB int, dst *float32, dstStride int)
+	kqDotFn  func(row []byte, aq []int8, aS []float32, sums []int32, asumf []float32, K int) float32
+)
+
+func kqTiled(ws *Workspace, tile kqTileFn, dot kqDotFn, rb int, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
 	kqInterleave4(ws, aq, K, mt)
-	rb, nSB, panel := Q4KRowBytes(K), K/qkK, kqPanelRows(K)
+	nSB, panel := K/qkK, kqPanelRows(K)
 	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
 		for m0 := 0; m0 < mt; m0 += panel {
 			m1 := min(m0+panel, mt)
 			for n := n0; n < n1; n++ {
 				w := &raw[n*rb]
 				for m := m0; m < m1; m += 4 {
-					q4kTile4AVX2(w, &aq[m*K], &aS[m*nG], &asumf[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
+					tile(w, &aq[m*K], &aS[m*nG], &asumf[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
 				}
 			}
 		}
@@ -72,7 +89,7 @@ func matmulQ4KTiled(ws *Workspace, aq []int8, aS []float32, sums []int32, asumf 
 			row := raw[n*rb : (n+1)*rb]
 			for m := mt; m < M; m++ {
 				g := m * nG
-				dst[m*N+n] = dotQ4K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
+				dst[m*N+n] = dot(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
 			}
 		}
 	})

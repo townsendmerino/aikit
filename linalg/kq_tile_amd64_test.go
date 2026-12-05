@@ -11,9 +11,22 @@ import (
 	"github.com/townsendmerino/aikit/internal/cpufeat"
 )
 
-// matmulQ4K through the amd64 tile gives dotQ4K's bits at every output, for row counts the tile takes whole, in part
-// (a remainder of 1 to 3 rows) and across panels, and for several worker counts.
-func TestMatmulQ4K_amd64TileBitIdentical(t *testing.T) {
+// kqKinds are the K-quant products the amd64 tile serves, with their test-row builders.
+var kqKinds = []struct {
+	name   string
+	rows   func(r *rand.Rand, rows, cols int, sat bool) []byte
+	matmul func(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N int)
+}{{"q4k", q4kTestRows, matmulQ4K}, {"q5k", q5kTestRows, matmulQ5K}}
+
+// matmulQ4K and matmulQ5K through the amd64 tile give the one-row dot's bits at every output, for row counts the tile
+// takes whole, in part (a remainder of 1 to 3 rows) and across panels, and for several worker counts.
+func TestMatmulKQ_amd64TileBitIdentical(t *testing.T) {
+	for _, kind := range kqKinds {
+		t.Run(kind.name, func(t *testing.T) { testKQTileBitIdentical(t, kind.rows, kind.matmul) })
+	}
+}
+
+func testKQTileBitIdentical(t *testing.T, rows func(*rand.Rand, int, int, bool) []byte, matmul func(*Workspace, []float32, []byte, []float32, int, int, int)) {
 	if !cpufeat.HasQ4KAVX2 {
 		t.Skip("CPU lacks AVX2+F16C; the tile is not taken")
 	}
@@ -21,7 +34,7 @@ func TestMatmulQ4K_amd64TileBitIdentical(t *testing.T) {
 	defer func(p int) { kqPanelBytes = p }(kqPanelBytes)
 	for _, K := range []int{256, 3072} {
 		for _, N := range []int{1, 3, 17} {
-			raw := q4kTestRows(r, N, K, false)
+			raw := rows(r, N, K, false)
 			for _, M := range []int{4, 5, 7, 8, 33, 67} {
 				a := make([]float32, M*K)
 				for i := range a {
@@ -29,7 +42,7 @@ func TestMatmulQ4K_amd64TileBitIdentical(t *testing.T) {
 				}
 				want := make([]float32, M*N)
 				kqTileOff = true
-				matmulQ4K(nil, a, raw, want, M, K, N)
+				matmul(nil, a, raw, want, M, K, N)
 				kqTileOff = false
 				for _, pb := range []int{1, 128 << 10} {
 					kqPanelBytes = pb
@@ -38,7 +51,7 @@ func TestMatmulQ4K_amd64TileBitIdentical(t *testing.T) {
 						ws.SetWorkers(width)
 						ws.SetThreshold(1)
 						got := make([]float32, M*N)
-						matmulQ4K(ws, a, raw, got, M, K, N)
+						matmul(ws, a, raw, got, M, K, N)
 						for i := range got {
 							if math.Float32bits(got[i]) != math.Float32bits(want[i]) {
 								t.Fatalf("K %d N %d M %d panel %d width %d: out[%d] = %v, one-row dot %v", K, N, M, pb, width, i, got[i], want[i])
@@ -51,25 +64,28 @@ func TestMatmulQ4K_amd64TileBitIdentical(t *testing.T) {
 	}
 }
 
-// The int16 sums cannot saturate: codes all 15 against activations all ±127, the largest each lane can reach.
-func TestMatmulQ4K_amd64TileExtremes(t *testing.T) {
+// The int16 sums cannot saturate: saturated codes (15 for Q4_K, 31 for Q5_K) against activations all ±127, the
+// largest each lane can reach.
+func TestMatmulKQ_amd64TileExtremes(t *testing.T) {
 	if !cpufeat.HasQ4KAVX2 {
 		t.Skip("CPU lacks AVX2+F16C; the tile is not taken")
 	}
 	const M, K, N = 8, 512, 2
-	raw := q4kTestRows(rand.New(rand.NewPCG(1, 1)), N, K, true)
-	for _, sign := range []float32{1, -1} {
-		a := make([]float32, M*K)
-		for i := range a {
-			a[i] = sign
-		}
-		want, got := make([]float32, M*N), make([]float32, M*N)
-		kqTileOff = true
-		matmulQ4K(nil, a, raw, want, M, K, N)
-		kqTileOff = false
-		matmulQ4K(nil, a, raw, got, M, K, N)
-		if fmt.Sprint(got) != fmt.Sprint(want) {
-			t.Fatalf("sign %v: tile %v, one-row dot %v", sign, got, want)
+	for _, kind := range kqKinds {
+		raw := kind.rows(rand.New(rand.NewPCG(1, 1)), N, K, true)
+		for _, sign := range []float32{1, -1} {
+			a := make([]float32, M*K)
+			for i := range a {
+				a[i] = sign
+			}
+			want, got := make([]float32, M*N), make([]float32, M*N)
+			kqTileOff = true
+			kind.matmul(nil, a, raw, want, M, K, N)
+			kqTileOff = false
+			kind.matmul(nil, a, raw, got, M, K, N)
+			if fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Fatalf("%s sign %v: tile %v, one-row dot %v", kind.name, sign, got, want)
+			}
 		}
 	}
 }
