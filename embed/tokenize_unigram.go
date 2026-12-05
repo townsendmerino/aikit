@@ -292,11 +292,14 @@ const metaspace = '▁' // ▁ — SentencePiece's space marker
 
 // metaspaceSplit reproduces the XLM-R / e5 pre_tokenizer Sequence[WhitespaceSplit,
 // Metaspace(add_prefix_space=true)]: split the normalized text on Unicode
-// whitespace (dropping it), then prepend ▁ to each resulting piece.
+// whitespace (dropping it), then run each field through Metaspace, which
+// prepends ▁ unless the field already begins with one and splits it so each
+// piece begins with ▁. A field holds no ASCII space, so metaspaceBare is exactly
+// that per-field Metaspace.
 func metaspaceSplit(text string) []string {
 	var out []string
 	for _, field := range strings.FieldsFunc(text, unicode.IsSpace) {
-		out = append(out, string(metaspace)+field)
+		out = append(out, metaspaceBare(field)...)
 	}
 	return out
 }
@@ -354,7 +357,8 @@ type unigramBackend struct {
 	whitespaceSplit bool          // pre_tokenizer splits on whitespace before Metaspace (XLM-R/e5) vs bare Metaspace (bge-m3)
 	model           *unigram
 	addedTokens     map[string]int32
-	addedKeys       []string // longest-first carve-out scan order
+	addedKeys       []string              // longest-first carve-out scan order
+	addedStrip      map[string]addedStrip // lstrip/rstrip added tokens; nil when none
 	unkID           int32
 	vocabSize       int
 	prefixIDs       []int32 // TemplateProcessing single: specials before the sequence (<s>)
@@ -392,37 +396,7 @@ func (u *unigramBackend) encode(text string) []int32 {
 	if len(u.addedKeys) == 0 {
 		return u.encodeSegment(text)
 	}
-	var out []int32
-	var seg strings.Builder
-	flush := func() {
-		if seg.Len() > 0 {
-			out = append(out, u.encodeSegment(seg.String())...)
-			seg.Reset()
-		}
-	}
-	for i := 0; i < len(text); {
-		matched := ""
-		for _, k := range u.addedKeys {
-			if strings.HasPrefix(text[i:], k) {
-				matched = k
-				break
-			}
-		}
-		if matched != "" {
-			flush()
-			out = append(out, u.addedTokens[matched])
-			i += len(matched)
-			continue
-		}
-		_, size := utf8.DecodeRuneInString(text[i:])
-		if size == 0 {
-			size = 1
-		}
-		seg.WriteString(text[i : i+size])
-		i += size
-	}
-	flush()
-	return out
+	return encodeAddedCarve(text, u.addedKeys, u.addedTokens, u.addedStrip, u.encodeSegment)
 }
 
 func (u *unigramBackend) encodeSegment(text string) []int32 {
@@ -461,13 +435,9 @@ func (u *unigramBackend) encodeWithSpecials(text string, maxLen int) []int32 {
 // (the fields the Precompiled + Metaspace + Unigram + TemplateProcessing pipeline
 // needs). Vocab is a list of [piece, score] pairs; entry index is the token id.
 type unigramJSON struct {
-	AddedTokens []struct {
-		ID      int32  `json:"id"`
-		Content string `json:"content"`
-		Special bool   `json:"special"`
-	} `json:"added_tokens"`
-	Normalizer   json.RawMessage `json:"normalizer"`
-	PreTokenizer json.RawMessage `json:"pre_tokenizer"`
+	AddedTokens  []addedTokenJSON `json:"added_tokens"`
+	Normalizer   json.RawMessage  `json:"normalizer"`
+	PreTokenizer json.RawMessage  `json:"pre_tokenizer"`
 	Model        struct {
 		Type  string            `json:"type"`
 		UnkID *int32            `json:"unk_id"`
@@ -545,10 +515,7 @@ func parseUnigramTokenizer(data []byte) (*unigramBackend, error) {
 		}
 	}
 
-	added := make(map[string]int32, len(raw.AddedTokens))
-	for _, at := range raw.AddedTokens {
-		added[at.Content] = at.ID
-	}
+	added, addedStrip := addedTokenMaps(raw.AddedTokens)
 	addedKeys := sortedAddedKeys(added)
 
 	prefixIDs, suffixIDs := templateSpecials(raw.PostProcessor.Single, raw.PostProcessor.SpecialTokens)
@@ -567,6 +534,7 @@ func parseUnigramTokenizer(data []byte) (*unigramBackend, error) {
 		},
 		addedTokens: added,
 		addedKeys:   addedKeys,
+		addedStrip:  addedStrip,
 		unkID:       *raw.Model.UnkID,
 		vocabSize:   n,
 		prefixIDs:   prefixIDs,

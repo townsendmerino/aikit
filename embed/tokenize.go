@@ -125,6 +125,80 @@ func sortedAddedKeys(added map[string]int32) []string {
 	return keys
 }
 
+// addedStrip is an added token's lstrip/rstrip flags: the whitespace before
+// (lstrip) or after (rstrip) a match is dropped along with the token.
+type addedStrip struct{ lstrip, rstrip bool }
+
+// addedTokenJSON is one tokenizer.json added_tokens entry.
+type addedTokenJSON struct {
+	ID      int32  `json:"id"`
+	Content string `json:"content"`
+	Special bool   `json:"special"`
+	LStrip  bool   `json:"lstrip"`
+	RStrip  bool   `json:"rstrip"`
+}
+
+// addedTokenMaps builds the content → id map and the content → strip-flags map
+// (nil when no token strips) from an added_tokens list.
+func addedTokenMaps(list []addedTokenJSON) (map[string]int32, map[string]addedStrip) {
+	added := make(map[string]int32, len(list))
+	var strip map[string]addedStrip
+	for _, at := range list {
+		added[at.Content] = at.ID
+		if at.LStrip || at.RStrip {
+			if strip == nil {
+				strip = make(map[string]addedStrip)
+			}
+			strip[at.Content] = addedStrip{lstrip: at.LStrip, rstrip: at.RStrip}
+		} else {
+			delete(strip, at.Content)
+		}
+	}
+	return added, strip
+}
+
+// encodeAddedCarve is the added-token carve-out of the BPE and Unigram
+// backends: it finds each added-token literal (keys in scan order), encodes the
+// text between matches with seg, and emits the token's id at each match. A
+// token with lstrip drops the Unicode whitespace just before it, one with
+// rstrip the whitespace just after, as HF's AddedVocabulary does.
+func encodeAddedCarve(text string, keys []string, ids map[string]int32, strip map[string]addedStrip, seg func(string) []int32) []int32 {
+	var out []int32
+	start := 0
+	for i := 0; i < len(text); {
+		matched := ""
+		for _, k := range keys {
+			if strings.HasPrefix(text[i:], k) {
+				matched = k
+				break
+			}
+		}
+		if matched == "" {
+			_, size := utf8.DecodeRuneInString(text[i:])
+			i += size
+			continue
+		}
+		st := strip[matched]
+		end := i
+		if st.lstrip {
+			end = start + len(strings.TrimRightFunc(text[start:i], unicode.IsSpace))
+		}
+		if end > start {
+			out = append(out, seg(text[start:end])...)
+		}
+		out = append(out, ids[matched])
+		i += len(matched)
+		if st.rstrip {
+			i = len(text) - len(strings.TrimLeftFunc(text[i:], unicode.IsSpace))
+		}
+		start = i
+	}
+	if start < len(text) {
+		out = append(out, seg(text[start:])...)
+	}
+	return out
+}
+
 // parseTokenizer is the shared tokenizer.json parser used by LoadTokenizer
 // and LoadTokenizerFromFS.
 func parseTokenizer(data []byte) (*Tokenizer, error) {
@@ -552,13 +626,15 @@ func isWhitespace(r rune) bool {
 	return unicode.Is(unicode.White_Space, r)
 }
 
-// isControl per HF BERT: a control char that is NOT a whitespace
-// (whitespace was already handled above).
+// isControl per HF BERT: a char in Unicode's "Other" categories that clean_text
+// drops — Cc, Cf and Co (private use), as the unicode_categories crate's
+// is_other defines it — except \t, \n and \r, which clean_text turns into
+// spaces instead.
 func isControl(r rune) bool {
 	if r == '\t' || r == '\n' || r == '\r' {
 		return false
 	}
-	return unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r)
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co)
 }
 
 // isCJK: HF BERT's "Chinese character" predicate. Covers the major CJK
