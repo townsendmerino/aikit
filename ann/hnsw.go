@@ -183,7 +183,13 @@ func (h *HNSW) thaw() {
 		}
 		nodes[d] = hnswNode{layer: layer, nbrs: nbrs}
 	}
-	h.nodes, h.csr = nodes, nil
+	indeg0 := make([]int32, n)
+	for d := range nodes {
+		for _, x := range nodes[d].nbrs[0] {
+			indeg0[x]++
+		}
+	}
+	h.nodes, h.csr, h.indeg0 = nodes, nil, indeg0
 }
 
 // HNSW is an approximate cosine index. Build with NewHNSW + Add (or
@@ -191,12 +197,16 @@ func (h *HNSW) thaw() {
 type HNSW struct {
 	// Vectors are stored as float32 (vecs) OR, when int8 is set, as row-major int8
 	// codes (bq, [count*dim]) + per-vector scales. Exactly one is populated.
-	vecs           [][]float32
-	int8           bool
-	bq             []int8
-	scales         []float32
-	nodes          []hnswNode // the graph while it is built (nil when csr holds it)
-	csr            *hnswCSR   // the graph of a loaded index (nil while nodes holds it)
+	vecs   [][]float32
+	int8   bool
+	bq     []int8
+	scales []float32
+	nodes  []hnswNode // the graph while it is built (nil when csr holds it)
+	csr    *hnswCSR   // the graph of a loaded index (nil while nodes holds it)
+	// indeg0[d] counts the layer-0 lists that hold d, kept while nodes holds the
+	// graph; linkCmp breaks exact similarity ties with it.
+	indeg0         []int32
+	linkCmp0       func(a, b cand) int // linkCmp's layer-0 order, built once
 	dim            int
 	m, m0          int
 	efConstruction int
@@ -294,6 +304,7 @@ func BuildHNSW(vecs [][]float32, cfg Config) *HNSW {
 	// is invisible to the build.
 	n := len(vecs)
 	h.nodes = make([]hnswNode, 0, n)
+	h.indeg0 = make([]int32, 0, n)
 	if h.int8 {
 		if n > 0 {
 			h.bq = make([]int8, 0, n*len(vecs[0]))
@@ -523,6 +534,7 @@ func (h *HNSW) Add(vec []float32) int {
 
 	l := h.randomLevel()
 	h.nodes = append(h.nodes, hnswNode{layer: l, nbrs: make([][]int32, l+1)})
+	h.indeg0 = append(h.indeg0, 0)
 
 	if id == 0 {
 		h.entry = 0
@@ -541,7 +553,7 @@ func (h *HNSW) Add(vec []float32) int {
 	start := min(h.maxLayer, l)
 	for layer := start; layer >= 0; layer-- {
 		w := h.searchLayer(qv, []int{ep}, h.efConstruction, layer, &h.buildScratch, nil)
-		neighbors := h.selectNeighbors(w, h.mmax(layer))
+		neighbors := h.selectNeighbors(w, h.mmax(layer), layer)
 		// Link id → neighbors. Capacity mmax+1: a back-link appends one id and
 		// prune (in place) cuts the list back to mmax, so the list never regrows.
 		ids := make([]int32, len(neighbors), h.mmax(layer)+1)
@@ -549,6 +561,11 @@ func (h *HNSW) Add(vec []float32) int {
 			ids[i] = int32(c.id)
 		}
 		h.nodes[id].nbrs[layer] = ids
+		if layer == 0 {
+			for _, nid := range ids {
+				h.indeg0[nid]++
+			}
+		}
 		// Link neighbors → id, pruning any that overflow mmax.
 		//
 		// Iterating `ids` rather than `neighbors` is load-bearing: prune re-enters
@@ -560,6 +577,9 @@ func (h *HNSW) Add(vec []float32) int {
 		for _, nid := range ids {
 			c := int(nid)
 			h.nodes[c].nbrs[layer] = append(h.nodes[c].nbrs[layer], int32(id))
+			if layer == 0 {
+				h.indeg0[id]++
+			}
 			if len(h.nodes[c].nbrs[layer]) > h.mmax(layer) {
 				h.prune(c, layer)
 			}
