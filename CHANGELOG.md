@@ -9,10 +9,29 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.89.0] — 2026-12-05
+
+`perfgate` VERDICT: FAIL — 6 regression(s) vs v1.88.0 across 101 shapes, confirmed on a second measurement
+
+sensitivity: 83/101 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 65bdef9 vs v1.88.0, 2026-12-05 (13:51–14:11 PST), CPU boost off, under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+> **PERFGATE EXCEPTION: 6 shapes on code this release does not change.** `AttendTileFused_expKind` contract np196 +5.1%, np576 +6.2%, np1024
+> +6.4%, np2048 +8.8%; `MatmulQKAcc64` depth2048 +2.7%, depth8192 +2.4%. The release adds the native GGUF kinds in new files, plus one
+> branch each in `kquantKind`, `matmulKQuant` and `kquantRow` that none of these paths calls. In v1.88.0's and this release's `linalg/attn` test
+> binaries, all 55 functions behind these benchmarks (the attention package's functions, plus `linalg.MatmulBT`, `parallelCols` and
+> `parallelSpawnCols`) have the same size and the same instruction sequence. Their bytes differ only in call and jump displacements. What moved is
+> placement: every one changed between a 64-byte and a 32-byte start. The f64-math variant of the same fused attention and both F16 kernels
+> moved the same way and stayed flat. Released on this exception by the owner's decision of 2026-12-05.
+
+RETRIEVAL: yes — vs v1.88.0, 6 of 24 changed files are in the retrieval zone (embed/iq_grids.go, internal/ggmltab/fp4.go, internal/ggmltab/iq_grids.go, linalg/ggml_native.go, and 2 more)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 65bdef9 +dirty (2026-12-05T21:45:18Z) Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+
 ### Added
 
 - `linalg`: seven native GGUF weight kinds, `KindQ2_0`, `KindMXFP4`, `KindNVFP4`, `KindIQ1S`, `KindIQ2XXS`, `KindIQ2XS` and `KindIQ2S`
-  (Experimental), built by `WrapGGML` over a file's blocks without a copy and read back through `GGML()`. They keep a low-bit expert tensor at
+  (Experimental), built by `WrapGGML` over a file's blocks without a copy and read back through `GGML()`; `IsGGMLKind` says
+  whether a kind is one of them, and `GGMLRowBytes` gives one row's storage size. They keep a low-bit expert tensor at
   its file size instead of re-quantizing it to int4, which rounds it a second time. The arithmetic is a fixed reference: ggml's dequantization of
   the row, then an f32 dot that sums element k into lane k mod 8 and reduces the lanes in a fixed tree, times an optional output scale (how
   llama.cpp applies a GGUF `.scale` tensor). The kernels are scalar for now, one dequantized row reused across the activation rows; a later SIMD
@@ -6701,7 +6720,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.88.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.89.0...HEAD
+[1.89.0]: https://github.com/townsendmerino/aikit/compare/v1.88.0...v1.89.0
 [1.88.0]: https://github.com/townsendmerino/aikit/compare/v1.87.0...v1.88.0
 [1.87.0]: https://github.com/townsendmerino/aikit/compare/v1.86.1...v1.87.0
 [1.86.1]: https://github.com/townsendmerino/aikit/compare/v1.86.0...v1.86.1
