@@ -3,8 +3,8 @@ package embed
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 	"unsafe"
 )
@@ -20,18 +20,11 @@ import (
 // in the vocab, so this model never emits <unk>. Wrapped <s>…</s> by a
 // RobertaProcessing post-processor. This reproduces HF `tokenizers` id-for-id.
 //
-// The one subtlety is the pre-tokenizer. GPT-2's regex ends with
-// `…|\s+(?!\S)|\s+`; Go's RE2 has no lookahead, so we drop the `(?!\S)` clause and
-// reproduce its effect with a give-back post-pass (see preTokenize): a maximal
-// whitespace run that is followed by a non-space gives back its last character —
-// a space becomes the leading space of the next token, a tab/newline becomes its
-// own piece. A terminal run stays whole.
-
-// gpt2Pattern is the GPT-2 pre-tokenizer regex with the `\s+(?!\S)` lookahead
-// clause folded into the trailing `\s+` (the give-back post-pass in preTokenize
-// restores the lookahead's behavior). \s is ASCII here, which covers the
-// space/tab/newline whitespace these models see.
-var gpt2Pattern = regexp.MustCompile(`'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+`)
+// The one subtlety is the pre-tokenizer. GPT-2's regex is
+// `'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+`
+// with \s the Unicode White_Space set; Go's RE2 has neither the lookahead nor that
+// \s, so preTokenize is a hand-written scanner that reproduces the regex's
+// leftmost-first matching (see gpt2Piece).
 
 // bytesToUnicode builds GPT-2's byte→rune table. The 188 "printable" bytes map to
 // themselves; the other 68 map, in ascending byte order, to U+0100, U+0101, …
@@ -76,55 +69,107 @@ type bpeBackend struct {
 	vocab       map[string]int32  // byte-mapped symbol → id
 	rank        map[[2]string]int // adjacent-symbol pair → merge priority (lower = earlier)
 	addedTokens map[string]int32
-	addedKeys   []string // longest-first carve-out scan order
+	addedKeys   []string              // longest-first carve-out scan order
+	addedStrip  map[string]addedStrip // lstrip/rstrip added tokens; nil when none
+	addPrefix   bool                  // ByteLevel add_prefix_space: each segment not starting with ' ' gets one
 	unkID       int32
 	vocabSize   int
 	prefixIDs   []int32 // RobertaProcessing: <s> before the sequence
 	suffixIDs   []int32 // ... and </s> after
 }
 
-// isAllSpaceASCII reports whether s is a non-empty run of ASCII whitespace.
-func isAllSpaceASCII(s string) bool {
-	if s == "" {
-		return false
+// isGPT2Space reports whether r is in the reference regex's \s: the Unicode
+// White_Space property (U+0009..000D, U+0020, U+0085, U+00A0, U+1680,
+// U+2000..200A, U+2028, U+2029, U+202F, U+205F, U+3000), which is exactly
+// unicode.IsSpace.
+func isGPT2Space(r rune) bool { return unicode.IsSpace(r) }
+
+// gpt2Class is the regex class a rune falls in: letter (\p{L}), number (\p{N}),
+// whitespace (\s), or other ([^\s\p{L}\p{N}]). An invalid UTF-8 byte decodes to
+// U+FFFD and is "other", as it is for the regex.
+type gpt2Class uint8
+
+const (
+	gpt2Other gpt2Class = iota
+	gpt2Letter
+	gpt2Number
+	gpt2Space
+)
+
+func classOf(r rune) gpt2Class {
+	switch {
+	case unicode.IsLetter(r):
+		return gpt2Letter
+	case unicode.IsNumber(r):
+		return gpt2Number
+	case isGPT2Space(r):
+		return gpt2Space
 	}
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case ' ', '\t', '\n', '\r', '\f', '\v':
-		default:
-			return false
-		}
-	}
-	return true
+	return gpt2Other
 }
 
-// preTokenize splits text into GPT-2 pieces, applying the whitespace give-back
-// that replaces the dropped `\s+(?!\S)` lookahead: a whitespace-only match that is
-// not the final match gives back its last character to the following token (a
-// space) or emits it as its own piece (a non-space whitespace char).
-func (b *bpeBackend) preTokenize(text string) []string {
-	matches := gpt2Pattern.FindAllString(text, -1)
-	out := make([]string, 0, len(matches))
-	for i := range matches {
-		m := matches[i]
-		if i < len(matches)-1 && isAllSpaceASCII(m) {
-			last := m[len(m)-1]
-			head := m[:len(m)-1]
-			if last == ' ' {
-				if head != "" {
-					out = append(out, head)
-				}
-				matches[i+1] = " " + matches[i+1] // becomes the next token's leading space
-				continue
-			}
-			// tab/newline/etc.: leading run is one piece, the last char its own.
-			if head != "" {
-				out = append(out, head)
-			}
-			out = append(out, string(last))
-			continue
+// gpt2Contractions are the regex's leading alternatives, tried in order.
+var gpt2Contractions = [...]string{"'s", "'t", "'re", "'ve", "'m", "'ll", "'d"}
+
+// runEnd returns the end of the maximal run of runes of class c starting at i.
+func runEnd(text string, i int, c gpt2Class) int {
+	for i < len(text) {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		if classOf(r) != c {
+			break
 		}
-		out = append(out, m)
+		i += size
+	}
+	return i
+}
+
+// gpt2Piece returns the end of the regex match that starts at i (i < len(text)),
+// trying the alternatives in the regex's order:
+//
+//   - a contraction ('s 't 're 've 'm 'll 'd);
+//   - an optional ASCII space then a run of letters, of numbers, or of other
+//     characters (the space is taken only when the run follows it);
+//   - \s+(?!\S): a whitespace run that is at the end of the text, or, when a
+//     non-space follows, the run minus its last character, so that character
+//     starts the next match (a space there becomes the next piece's leading
+//     space). A one-character run followed by a non-space falls to \s+ and is
+//     its own piece.
+func gpt2Piece(text string, i int) int {
+	for _, c := range gpt2Contractions {
+		if strings.HasPrefix(text[i:], c) {
+			return i + len(c)
+		}
+	}
+	j := i
+	if text[i] == ' ' {
+		j = i + 1
+	}
+	if j < len(text) {
+		r, _ := utf8.DecodeRuneInString(text[j:])
+		if c := classOf(r); c != gpt2Space {
+			return runEnd(text, j, c)
+		}
+	}
+	// text[i] is whitespace: an ASCII space not followed by a non-space run, or
+	// any other \s rune.
+	end := runEnd(text, i, gpt2Space)
+	if end == len(text) {
+		return end
+	}
+	_, lastSize := utf8.DecodeLastRuneInString(text[i:end])
+	if end-lastSize > i {
+		return end - lastSize
+	}
+	return end
+}
+
+// preTokenize splits text into GPT-2 pieces (see gpt2Piece).
+func (b *bpeBackend) preTokenize(text string) []string {
+	var out []string
+	for i := 0; i < len(text); {
+		end := gpt2Piece(text, i)
+		out = append(out, text[i:end])
+		i = end
 	}
 	return out
 }
@@ -204,40 +249,16 @@ func (b *bpeBackend) encode(text string) []int32 {
 	if len(b.addedKeys) == 0 {
 		return b.encodeSegment(text)
 	}
-	var out []int32
-	var seg strings.Builder
-	flush := func() {
-		if seg.Len() > 0 {
-			out = append(out, b.encodeSegment(seg.String())...)
-			seg.Reset()
-		}
-	}
-	for i := 0; i < len(text); {
-		matched := ""
-		for _, k := range b.addedKeys {
-			if strings.HasPrefix(text[i:], k) {
-				matched = k
-				break
-			}
-		}
-		if matched != "" {
-			flush()
-			out = append(out, b.addedTokens[matched])
-			i += len(matched)
-			continue
-		}
-		_, size := utf8.DecodeRuneInString(text[i:])
-		if size == 0 {
-			size = 1
-		}
-		seg.WriteString(text[i : i+size])
-		i += size
-	}
-	flush()
-	return out
+	return encodeAddedCarve(text, b.addedKeys, b.addedTokens, b.addedStrip, b.encodeSegment)
 }
 
+// encodeSegment byte-level-BPE-encodes one carve-out segment. With add_prefix_space
+// a non-empty segment that does not start with an ASCII space gets one prepended,
+// as HF's ByteLevel pre-tokenizer does per segment.
 func (b *bpeBackend) encodeSegment(text string) []int32 {
+	if b.addPrefix && text != "" && text[0] != ' ' {
+		text = " " + text
+	}
 	var ids []int32
 	var sc bpeScratch // reused across this segment's pieces
 	for _, piece := range b.preTokenize(text) {
@@ -278,10 +299,12 @@ func (b *bpeBackend) encodeWithSpecials(text string, maxLen int) []int32 {
 // ──────────────────────────────────────────────────────────────────────────────
 
 type bpeJSON struct {
-	AddedTokens []struct {
-		ID      int32  `json:"id"`
-		Content string `json:"content"`
-	} `json:"added_tokens"`
+	AddedTokens  []addedTokenJSON `json:"added_tokens"`
+	PreTokenizer struct {
+		Type           string `json:"type"`
+		AddPrefixSpace bool   `json:"add_prefix_space"`
+		UseRegex       *bool  `json:"use_regex"`
+	} `json:"pre_tokenizer"`
 	Model struct {
 		Type   string           `json:"type"`
 		Vocab  map[string]int32 `json:"vocab"`
@@ -316,10 +339,15 @@ func parseBPETokenizer(data []byte) (*bpeBackend, error) {
 		rank[[2]string{parts[0], parts[1]}] = i
 	}
 
-	added := make(map[string]int32, len(raw.AddedTokens))
-	for _, at := range raw.AddedTokens {
-		added[at.Content] = at.ID
+	// preTokenize always applies the GPT-2 split, so a ByteLevel pre-tokenizer
+	// that turns it off cannot be reproduced and fails the load.
+	pt := raw.PreTokenizer
+	if pt.Type == "ByteLevel" && pt.UseRegex != nil && !*pt.UseRegex {
+		return nil, fmt.Errorf("bpe: ByteLevel pre_tokenizer with use_regex=false is not supported")
 	}
+	addPrefix := pt.Type == "ByteLevel" && pt.AddPrefixSpace
+
+	added, addedStrip := addedTokenMaps(raw.AddedTokens)
 	addedKeys := sortedAddedKeys(added)
 
 	// RobertaProcessing wraps <s> (cls) ++ body ++ </s> (sep).
@@ -339,6 +367,8 @@ func parseBPETokenizer(data []byte) (*bpeBackend, error) {
 		rank:        rank,
 		addedTokens: added,
 		addedKeys:   addedKeys,
+		addedStrip:  addedStrip,
+		addPrefix:   addPrefix,
 		unkID:       unkID,
 		vocabSize:   len(raw.Model.Vocab),
 		prefixIDs:   prefixIDs,

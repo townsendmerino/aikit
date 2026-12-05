@@ -67,6 +67,7 @@ func Load(dir string) (*Model, error) {
 	}
 	tok, err := embed.LoadTokenizer(filepath.Join(dir, "tokenizer.json"))
 	if err != nil {
+		w.closeFile()
 		return nil, fmt.Errorf("encoder: load tokenizer: %w", err)
 	}
 	return &Model{weights: w, tok: tok, maxSeqLength: DefaultMaxSeqLength}, nil

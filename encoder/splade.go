@@ -78,6 +78,9 @@ func (s *SPLADE) Close() error {
 // sparsity). Feed it to sparse.New (documents) or sparse.Index.Query (queries).
 
 func (s *SPLADE) Expand(text string) (sparse.SparseVec, error) {
+	if s.bert.tok == nil {
+		return sparse.SparseVec{}, fmt.Errorf("encoder: SPLADE has no usable tokenizer (tokenizer.json absent or unsupported)")
+	}
 	ids, err := s.bert.tok.EncodeWithSpecials(text, s.bert.maxSeq)
 	if err != nil {
 		return sparse.SparseVec{}, err
