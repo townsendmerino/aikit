@@ -40,6 +40,7 @@ package encmetal
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"sync"
 	"unsafe"
 
@@ -134,13 +135,18 @@ func New() (*Backend, error) {
 func (b *Backend) Name() string { return "metal" }
 
 // grow ensures buf holds at least n float32s, reallocating when it does not.
+//
+// The old buffer is forgotten BEFORE the new one is requested. NewBufferLen panics when the
+// device refuses the allocation and the callers recover that into a CPU fallback, so buf and
+// cap must already describe "no buffer" at that point; otherwise the next call that fits the
+// old capacity would skip grow and use a buffer that was released.
 func (b *Backend) grow(buf *gpu.Buffer, cap *int, n int) {
 	if n <= *cap {
 		return
 	}
-	if *cap > 0 {
-		b.dev.ReleaseBuf(*buf)
-	}
+	old := *buf
+	*buf, *cap = gpu.Buffer{}, 0
+	b.dev.ReleaseBuf(old) // ignores the zero Buffer
 	*buf, *cap = b.dev.NewBufferLen(n), n
 }
 
@@ -205,10 +211,42 @@ func (b *Backend) gpuMatmul(a, w, dst []float32, M, K, N int) (err error) {
 // is a model weight: loaded once, never written. The negative control (the ACTIVATION must
 // never be cached) is still tested.
 
-// q8w is one dequantized weight resident on the device.
+// q8w is one dequantized weight resident on the device, with what identifies the weight it
+// was built from beyond its address.
+//
+// THE ADDRESS ALONE DOES NOT IDENTIFY A WEIGHT. The backend holds no reference to wq and
+// outlives the models that use it, so once a model is released another model's weight of the
+// same shape can land at the same address — a file mapping replaced by one of the same size,
+// or the Go heap reusing a freed span. An entry therefore also records the weight's scales
+// and a strided sample of its codes, and residentQ8 serves it only when both still match.
+// That is a fingerprint, not a proof: it tells two different weights apart (their scales and
+// sampled codes differ), not a weight edited in place at positions the sample misses, which a
+// write-once model weight never is.
 type q8w struct {
-	buf gpu.Buffer
-	n   int // element count, so a recycled address at a different length cannot hit
+	buf    gpu.Buffer
+	n      int       // element count, so a recycled address at a different length cannot hit
+	scales []float32 // copy of wscales[:N]
+	sample []int8    // wq at every q8Stride(n)-th position
+}
+
+// q8SampleMax bounds how many codes an entry samples, and so the cost of checking a hit.
+const q8SampleMax = 512
+
+// q8Stride is the spacing of the sampled codes in a weight of n codes.
+func q8Stride(n int) int { return max(1, n/q8SampleMax) }
+
+// same reports whether wq and wscales are still the weight this entry was built from.
+func (c q8w) same(wq []int8, wscales []float32, N int) bool {
+	if c.n != len(wq) || !slices.Equal(c.scales, wscales[:N]) {
+		return false
+	}
+	stride := q8Stride(len(wq))
+	for i, v := range c.sample {
+		if wq[i*stride] != v {
+			return false
+		}
+	}
+	return true
 }
 
 // residentQ8 returns the UMA buffer holding dequant(wq), dequantizing+uploading on first use.
@@ -216,8 +254,13 @@ type q8w struct {
 // would buy nothing and cost a launch.
 func (b *Backend) residentQ8(wq []int8, wscales []float32, K, N int) gpu.Buffer {
 	k := q8key(wq)
-	if c, ok := b.q8[k]; ok && c.n == len(wq) {
-		return c.buf
+	if c, ok := b.q8[k]; ok {
+		if c.same(wq, wscales, N) {
+			return c.buf
+		}
+		// A different weight now lives at this address: the entry's weight is gone.
+		delete(b.q8, k)
+		b.dev.ReleaseBuf(c.buf)
 	}
 	// Dequantize STRAIGHT into the UMA buffer's backing (lens §4.4). NewBufferOf
 	// would first stage a make([]float32, N*K) on the Go heap only to memcpy it into
@@ -236,7 +279,12 @@ func (b *Backend) residentQ8(wq []int8, wscales []float32, K, N int) gpu.Buffer 
 	if b.q8 == nil {
 		b.q8 = map[uintptr]q8w{}
 	}
-	b.q8[k] = q8w{buf: buf, n: len(wq)}
+	stride := q8Stride(len(wq))
+	sample := make([]int8, 0, (len(wq)+stride-1)/stride)
+	for i := 0; i < len(wq); i += stride {
+		sample = append(sample, wq[i])
+	}
+	b.q8[k] = q8w{buf: buf, n: len(wq), scales: slices.Clone(wscales[:N]), sample: sample}
 	return buf
 }
 

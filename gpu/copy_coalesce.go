@@ -26,9 +26,16 @@ package gpu
 // one ended. That makes the merged copy byte-for-byte the two originals, in the
 // same order. Anything else — a gap, a different buffer, a reordering — is left
 // alone, so a batch that coalesces to nothing behaves exactly as before at the
-// cost of one pass. Overlap between src and dst is not this function's concern:
-// it is neither created nor removed by merging, since the merged extents are the
-// unions of ranges that were already going to be copied.
+// cost of one pass.
+//
+// ONE BUFFER ON BOTH SIDES IS THE EXCEPTION, and the platform's adjacent refuses
+// it through mergeOverlaps. A chain that ripples a block forward through a single
+// allocation ([0,4)→[4,8), then [4,8)→[8,12)) has no overlap inside either pair,
+// but the second pair READS what the first one wrote. The union ([0,8)→[4,12))
+// overlaps itself, and one copy of it reads the original bytes for the second
+// half instead — a different result on Metal, and an overlapping device copy,
+// which CUDA leaves undefined, on linux. So pairs whose source and destination are
+// the same buffer merge only while the merged source and destination stay disjoint.
 func coalesce(copies []DeviceCopy) []DeviceCopy {
 	if len(copies) < 2 {
 		return copies
@@ -45,4 +52,15 @@ func coalesce(copies []DeviceCopy) []DeviceCopy {
 		out = append(out, c)
 	}
 	return out
+}
+
+// mergeOverlaps reports whether a copy of n bytes from srcOff to dstOff inside ONE
+// buffer reads and writes a common byte. adjacent calls it with the extent the
+// merge would produce, when a pair's source and destination are the same buffer.
+func mergeOverlaps(srcOff, dstOff uintptr, n int) bool {
+	lo, hi := srcOff, dstOff
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	return hi-lo < uintptr(n)
 }
