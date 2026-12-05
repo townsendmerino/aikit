@@ -181,7 +181,10 @@ func checkAPIDiff(root, ver string) gate.Cell {
 	if res := canary.CheckApidiff(apidiffCanaryOut(root)); !res.Fired {
 		return inconMsg("apidiff", "CANNOT-EVALUATE — "+res.Reason)
 	}
-	prev := prevTag(root, ver)
+	prev, err := prevTag(root, ver)
+	if err != nil {
+		return inconMsg("apidiff", err.Error())
+	}
 	if prev == "" {
 		fmt.Println("release-gate: no previous tag — skipping apidiff")
 		return okCell("apidiff")
@@ -272,16 +275,21 @@ func apidiffCanaryOut(root string) string {
 }
 
 // prevTag is the highest v* tag by version, excluding the one being released — so a retracted
-// old tag (v1.8.0) is never selected for a current-era release.
-func prevTag(root, ver string) string {
-	out, _ := gpumod.Exec(root, "", nil, "git", "tag", "--list", "v*", "--sort=-v:refname")
+// old tag (v1.8.0) is never selected for a current-era release. It returns "" with a nil error
+// when the repository has no such tag, and an error when git could not list the tags; a caller
+// that skips its check on "" must not skip it on the error.
+func prevTag(root, ver string) (string, error) {
+	out, rc := gpumod.Exec(root, "", nil, "git", "tag", "--list", "v*", "--sort=-v:refname")
+	if rc != 0 {
+		return "", fmt.Errorf("git tag --list failed (exit %d): %s", rc, strings.TrimSpace(out))
+	}
 	for ln := range strings.SplitSeq(out, "\n") {
 		t := strings.TrimSpace(ln)
 		if t != "" && t != "v"+ver {
-			return t
+			return t, nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // filterExperimental drops apidiff incompatible lines whose subject is documented

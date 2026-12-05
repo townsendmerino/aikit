@@ -126,11 +126,15 @@ func checkBuild(root string, mods []string) gate.Cell {
 	return cell("build", gate.OK, fmt.Sprintf("%d modules build with CGO_ENABLED=0", len(mods)))
 }
 
-// (2) fmt-vet — gofmt and vet on the gpu module itself.
+// (2) fmt-vet — gofmt and vet on the gpu module itself. gofmt's clean is empty output from a
+// run that exited 0; a gofmt that could not start is INCONCLUSIVE, not clean.
 func checkFmtVet(root string) gate.Cell {
-	unformatted, _ := gpumod.Exec(root, "gpu", nil, "gofmt", "-l", ".")
+	unformatted, frc := gpumod.Exec(root, "gpu", nil, "gofmt", "-l", ".")
+	if frc == -1 {
+		return cell("fmt-vet", gate.Inconclusive, "could not run gofmt: "+firstLine(unformatted))
+	}
 	vetout, vrc := gpumod.Go(root, "gpu", nil, "vet", "./...")
-	if strings.TrimSpace(unformatted) != "" || vrc != 0 || strings.TrimSpace(vetout) != "" {
+	if strings.TrimSpace(unformatted) != "" || frc != 0 || vrc != 0 || strings.TrimSpace(vetout) != "" {
 		return cell("fmt-vet", gate.Fail, fmt.Sprintf("gofmt:[%s] vet:[%s]", strings.TrimSpace(unformatted), firstLine(vetout)))
 	}
 	return cell("fmt-vet", gate.OK, "gofmt clean, go vet clean")

@@ -158,7 +158,10 @@ func checkAPIAdditions(root, ver string) gate.Cell {
 	if parseCanary := parseAPIDiff(apidiffCanaryOutAll(root)); len(parseCanary) == 0 {
 		return inconMsg(name, "CANNOT-EVALUATE — the apidiff output parser found nothing in the canary fixture's known change")
 	}
-	prev := prevTag(root, ver)
+	prev, err := prevTag(root, ver)
+	if err != nil {
+		return inconMsg(name, err.Error())
+	}
 	if prev == "" {
 		fmt.Println("release-gate: no previous tag — skipping the API additions check")
 		return okCell(name)
