@@ -21,6 +21,37 @@ excluded from that promise and may change in any release until it graduates.
   open and being checked: macOS's peak footprint was 2.7% higher at 512 tokens while maximum resident size was level, and decode right after the
   3,900-token prompt read slower in both runs. `BenchmarkKQuantPrefill` is a new perfgate family.
 
+### Fixed
+
+- `ann`: HNSW left exact duplicate vectors unreachable. Every similarity tie in edge selection went to the lower id, so each copy linked to the same
+  lowest-id copies, those pruned the newcomer back out, and every copy after the first 2·M+1 had no layer-0 in-edge: 500 identical vectors answered
+  `Query(v, 100)` with 34 hits. An exact tie at layer 0 now goes to the candidate with fewer incoming edges, then the lower id. Graphs whose similarities
+  never tie are built byte-for-byte as before (the pinned campaign and format hashes are unchanged); an index built over data with exact duplicates
+  gets a different graph in which every copy has incoming edges. Search results keep their ascending-id tie order.
+- `ann`: an int8 HNSW of one to three vectors could not be loaded from its own `MarshalBinary` or `WriteTo` output (the loader bounded `dim` at four
+  bytes a component). `Load` refused an index built with an `EfSearch` or `EfConstruction` above 1<<20, which `NewHNSW` accepts; it now takes any
+  non-negative int32, and `NewHNSW` clamps the two efs and `M` to what the format stores, which changes no result. `Load` accepted `m0 = 0`, after which
+  `Add` inserted unreachable nodes; `m0` is now at least `M`. The v5 graph reader's list counts could wrap on a 32-bit target.
+- `ann`: `MarshalBinary` on a closed `LoadFlatI8Mmap` or `LoadHNSWMmap` index, and `HNSW.WriteTo`, returned a truncated blob and a nil error; they now
+  return an error, as `FlatI8.WriteTo` did.
+- `ann`: `FlatBinary` and `FlatBinaryI8` with a huge overquery could wrap `k·overquery` to a small count and return too few hits (none at overquery
+  1<<62, k = 4). The candidate count is now bounded by division.
+- `topk`: `New` and `Reset` reserved a heap of `k` slots, so `bm25`'s `TopK`/`TopKFilter`, `sparse.Query` and `late`'s `Query` allocated O(k) for a
+  k far above the corpus (96 MiB at k = 4M on a three-document index) and panicked at `k = math.MaxInt`. The reservation is capped at 1,024 and the heap
+  grows as items arrive; results and allocations at ordinary k are unchanged.
+- `bm25`, `sparse`: the shared scoring accumulator cleared only the current query's stamps when its generation counter wrapped (once per 2^32
+  queries), so stamps left by a larger index could later make a document read as already scored and drop out of the results.
+- `bm25`: `Tokenize` stored lowered-token offsets as int32, so one call on about 1.1 GB of text needing case folding panicked or returned the wrong
+  bytes. The offsets are int.
+- `fuse`: `RSFWeighted` (and `RSF`) let a NaN score make its item's fused score NaN, which mis-ordered the other items, and a NaN first in a ranking
+  poisoned the whole ranking; a NaN score now takes no part in the min-max and contributes 0, as an absent item does. Finite scores whose spread
+  overflows to +Inf normalized to NaN; that case is now computed on halved values. Other inputs fuse exactly as before.
+- `chunk/regex`: definition lines that also match an attach pattern (Java `@interface A {}`, a TypeScript `*gen() {}`) made the attach walk
+  quadratic: 8,000 such lines took 14 s. The walk resumes from the previous definition; the chunks are unchanged.
+- `chunk`, `chunk/markdown`: `ChunkFile` sent `.mdx` and `.markdown` files to the line chunker (`chunk.Language` mapped only `.md` to `markdown`). A
+  line opening with three backticks followed by another backtick (an inline code span) was taken for a fence that never closed, swallowing every later
+  heading. A `#` line or setext underline at four or more columns of indent (an indented code line) was taken for a heading.
+
 ## [1.86.1] — 2026-12-04
 
 `perfgate` VERDICT: PASS — no regression vs v1.86.0 above each shape's floor — 72/93 shapes resolve the 5.0% class
