@@ -138,8 +138,8 @@ func checkMatmulAVAcc64(scoresLen, valsLen, dstLen, accLen, M, nKeys, hd, headOf
 	if accLen < hd {
 		panic("linalg: MatmulAVAcc64 acc scratch shorter than hd")
 	}
-	need := headOff + max(0, nKeys-1)*rowStride + hd
-	if valsLen < need {
+	need := shape.Add(shape.Add(headOff, shape.Mul(max(0, nKeys-1), rowStride)), hd)
+	if need < 0 || valsLen < need { // need < 0: the span overflows int
 		panic("linalg: MatmulAVAcc64 vals too short for the given shape/strides")
 	}
 }
