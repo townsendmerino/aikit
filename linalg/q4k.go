@@ -79,9 +79,12 @@ func dequantQ4KRow(row []byte, cols int, dst []float32) {
 }
 
 // q4kActSums fills sums[m*nG+g] = Σ aq over row m's group g (the per-group minimum's multiplier).
-func q4kActSums(aq []int8, sums []int32, M, K int) {
+func q4kActSums(aq []int8, sums []int32, M, K int) { q4kActSumsRows(aq, sums, K, 0, M) }
+
+// q4kActSumsRows is q4kActSums over rows [m0, m1) only.
+func q4kActSumsRows(aq []int8, sums []int32, K, m0, m1 int) {
 	nG := K / q4kGroup
-	for m := range M {
+	for m := m0; m < m1; m++ {
 		for g := range nG {
 			var s int32
 			for _, v := range aq[m*K+g*q4kGroup : m*K+(g+1)*q4kGroup] {
@@ -127,7 +130,7 @@ func matmulQ4K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 	}
 	aq, aS, nG := quantizeActGrouped(ws, q4kGroup, a, M, K)
 	sums := ws.int32Buf(M * nG)
-	q4kActSums(aq, sums, M, K)
+	actRows(ws, M, K, func(m0, m1 int) { q4kActSumsRows(aq, sums, K, m0, m1) })
 	asumf := ws.q4kSumBuf(M * nG)
 	mt := act32TileRows(M, K) // the arch tile's rows: interleaved in place, with Σ aq itself in asumf
 	for i := mt * nG; i < len(asumf); i++ {
