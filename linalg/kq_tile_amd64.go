@@ -14,6 +14,9 @@ func q4kTile4AVX2(w *byte, aq *int8, aS *float32, asumf *float32, rowStride int,
 //go:noescape
 func q5kTile4AVX2(w *byte, aq *int8, aS *float32, asumf *float32, rowStride int, nSB int, dst *float32, dstStride int)
 
+//go:noescape
+func q6kTile4AVX2(w *byte, aq *int8, aS *float32, rowStride int, nSB int, dst *float32, dstStride int)
+
 // kqTileOff turns the amd64 K-quant prompt tile off, for tests and benchmarks that compare it with the one-row dots.
 var kqTileOff bool
 
@@ -21,7 +24,7 @@ var kqTileOff bool
 var kqPanelBytes = 128 << 10
 
 // kqTileRows is how many leading rows of an M×K product the amd64 K-quant tile takes: a multiple of 4, or 0.
-// It answers for matmulQ4K and matmulQ5K only; act32TileRows (arm64's int8 tile) stays 0 here.
+// It answers for matmulQ4K, matmulQ5K and matmulQ6K only; act32TileRows (arm64's int8 tile) stays 0 here.
 func kqTileRows(M, K int) int {
 	if kqTileOff || !cpufeat.HasQ4KAVX2 || K < qkK || K%qkK != 0 {
 		return 0
@@ -59,22 +62,31 @@ func kqInterleave4(ws *Workspace, aq []int8, K, mt int) {
 // matmulQ4KTiled is matmulQ4K's prompt path on amd64: the first mt rows (interleaved here) through q4kTile4AVX2 in
 // L2 panels, the rest through dotQ4K. Every output is dotQ4K's bits.
 func matmulQ4KTiled(ws *Workspace, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
-	kqTiled(ws, false, aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt)
+	kqTiled(ws, kqQ4, aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt)
 }
 
 // matmulQ5KTiled is matmulQ4KTiled for Q5_K: q5kTile4AVX2 and dotQ5K.
 func matmulQ5KTiled(ws *Workspace, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
-	kqTiled(ws, true, aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt)
+	kqTiled(ws, kqQ5, aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt)
 }
 
-// kqTiled runs the Q4_K (q5 false) or Q5_K product's columns over the workspace: the first mt rows through the kind's tile
-// in panels of kqPanelRows, the rest through its one-row dot.
-func kqTiled(ws *Workspace, q5 bool, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
+// matmulQ6KTiled is matmulQ4KTiled for Q6_K: q6kTile4AVX2 and dotQ6K, with no group sums or minimums.
+func matmulQ6KTiled(ws *Workspace, aq []int8, aS []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
+	kqTiled(ws, kqQ6, aq, aS, nil, nil, raw, dst, M, K, N, nG, mt)
+}
+
+// The K-quant kinds kqTiled runs.
+const (
+	kqQ4 = iota
+	kqQ5
+	kqQ6
+)
+
+// kqTiled runs a Q4_K, Q5_K or Q6_K product's columns over the workspace: the first mt rows through the kind's tile in
+// panels of kqPanelRows, the rest through its one-row dot. sums and asumf are nil for Q6_K.
+func kqTiled(ws *Workspace, kind int, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
 	kqInterleave4(ws, aq, K, mt)
-	rb := Q4KRowBytes(K)
-	if q5 {
-		rb = Q5KRowBytes(K)
-	}
+	rb := [...]int{kqQ4: Q4KRowBytes(K), kqQ5: Q5KRowBytes(K), kqQ6: Q6KRowBytes(K)}[kind]
 	nSB, panel := K/qkK, kqPanelRows(K)
 	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
 		for m0 := 0; m0 < mt; m0 += panel {
@@ -82,10 +94,13 @@ func kqTiled(ws *Workspace, q5 bool, aq []int8, aS []float32, sums []int32, asum
 			for n := n0; n < n1; n++ {
 				w := &raw[n*rb]
 				for m := m0; m < m1; m += 4 {
-					if q5 {
-						q5kTile4AVX2(w, &aq[m*K], &aS[m*nG], &asumf[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
-					} else {
+					switch kind {
+					case kqQ4:
 						q4kTile4AVX2(w, &aq[m*K], &aS[m*nG], &asumf[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
+					case kqQ5:
+						q5kTile4AVX2(w, &aq[m*K], &aS[m*nG], &asumf[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
+					default:
+						q6kTile4AVX2(w, &aq[m*K], &aS[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
 					}
 				}
 			}
@@ -94,10 +109,13 @@ func kqTiled(ws *Workspace, q5 bool, aq []int8, aS []float32, sums []int32, asum
 			row := raw[n*rb : (n+1)*rb]
 			for m := mt; m < M; m++ {
 				g := m * nG
-				if q5 {
-					dst[m*N+n] = dotQ5K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
-				} else {
+				switch kind {
+				case kqQ4:
 					dst[m*N+n] = dotQ4K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
+				case kqQ5:
+					dst[m*N+n] = dotQ5K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
+				default:
+					dst[m*N+n] = dotQ6K(row, aq[m*K:m*K+K], aS[g:g+nG], K)
 				}
 			}
 		}

@@ -12,6 +12,42 @@ DATA kqMask01<>+16(SB)/8, $0x0101010101010101
 DATA kqMask01<>+24(SB)/8, $0x0101010101010101
 GLOBL kqMask01<>(SB), RODATA|NOPTR, $32
 
+DATA kqMask03<>+0(SB)/8, $0x0303030303030303
+DATA kqMask03<>+8(SB)/8, $0x0303030303030303
+DATA kqMask03<>+16(SB)/8, $0x0303030303030303
+DATA kqMask03<>+24(SB)/8, $0x0303030303030303
+GLOBL kqMask03<>(SB), RODATA|NOPTR, $32
+
+DATA kqBias32<>+0(SB)/8, $0x2020202020202020
+DATA kqBias32<>+8(SB)/8, $0x2020202020202020
+DATA kqBias32<>+16(SB)/8, $0x2020202020202020
+DATA kqBias32<>+24(SB)/8, $0x2020202020202020
+GLOBL kqBias32<>(SB), RODATA|NOPTR, $32
+
+DATA kqQ6Idx0<>+0(SB)/8, $0x0000000000000000
+DATA kqQ6Idx0<>+8(SB)/8, $0x0000000000000000
+DATA kqQ6Idx0<>+16(SB)/8, $0x0000000100000001
+DATA kqQ6Idx0<>+24(SB)/8, $0x0000000100000001
+GLOBL kqQ6Idx0<>(SB), RODATA|NOPTR, $32
+
+DATA kqQ6Idx1<>+0(SB)/8, $0x0000000200000002
+DATA kqQ6Idx1<>+8(SB)/8, $0x0000000200000002
+DATA kqQ6Idx1<>+16(SB)/8, $0x0000000300000003
+DATA kqQ6Idx1<>+24(SB)/8, $0x0000000300000003
+GLOBL kqQ6Idx1<>(SB), RODATA|NOPTR, $32
+
+DATA kqQ6Idx2<>+0(SB)/8, $0x0000000400000004
+DATA kqQ6Idx2<>+8(SB)/8, $0x0000000400000004
+DATA kqQ6Idx2<>+16(SB)/8, $0x0000000500000005
+DATA kqQ6Idx2<>+24(SB)/8, $0x0000000500000005
+GLOBL kqQ6Idx2<>(SB), RODATA|NOPTR, $32
+
+DATA kqQ6Idx3<>+0(SB)/8, $0x0000000600000006
+DATA kqQ6Idx3<>+8(SB)/8, $0x0000000600000006
+DATA kqQ6Idx3<>+16(SB)/8, $0x0000000700000007
+DATA kqQ6Idx3<>+24(SB)/8, $0x0000000700000007
+GLOBL kqQ6Idx3<>(SB), RODATA|NOPTR, $32
+
 DATA kqOnes16<>+0(SB)/8, $0x0001000100010001
 DATA kqOnes16<>+8(SB)/8, $0x0001000100010001
 DATA kqOnes16<>+16(SB)/8, $0x0001000100010001
@@ -592,6 +628,410 @@ q5kt_sb:
 q5kt_done:
 	MOVQ dst+48(FP), DI
 	MOVQ dstStride+56(FP), R13
+	VEXTRACTF128 $1, Y0, X8
+	VADDPS       X8, X0, X0
+	VHADDPS      X0, X0, X0
+	VHADDPS      X0, X0, X0
+	VMOVSS       X0, 0(DI)
+	ADDQ         R13, DI
+	VEXTRACTF128 $1, Y1, X8
+	VADDPS       X8, X1, X1
+	VHADDPS      X1, X1, X1
+	VHADDPS      X1, X1, X1
+	VMOVSS       X1, 0(DI)
+	ADDQ         R13, DI
+	VEXTRACTF128 $1, Y2, X8
+	VADDPS       X8, X2, X2
+	VHADDPS      X2, X2, X2
+	VHADDPS      X2, X2, X2
+	VMOVSS       X2, 0(DI)
+	ADDQ         R13, DI
+	VEXTRACTF128 $1, Y3, X8
+	VADDPS       X8, X3, X3
+	VHADDPS      X3, X3, X3
+	VHADDPS      X3, X3, X3
+	VMOVSS       X3, 0(DI)
+	VZEROUPPER
+	RET
+
+// func q6kTile4AVX2(w *byte, aq *int8, aS *float32, rowStride int, nSB int, dst *float32, dstStride int)
+//
+// q4kTile4AVX2's layout and transpose for one Q6_K weight row (nSB super-blocks of 210 bytes). Group g = 4h+c takes its 6-bit
+// codes u from ql's nibbles and two qh bits, and q = u − 32. The sign trick (VPSIGNB moves q's sign onto the activation,
+// VPMADDUBSW multiplies by |q|) keeps the four int16 sums at most 4·2·32·127 = 32,512. Dword i of a group's VPMADDWD result is row i
+// over its first 16 values (sub-block 2g) and dword 4+i over its last 16 (sub-block 2g+1), so one VPMULLD by the two int8
+// sub-scales and the pairing add give dotQ6KAVX2's exact integer group sums. Each row then runs dotQ6KAVX2's f32 sequence and
+// epilogue, so every output is that kernel's bits.
+TEXT ·q6kTile4AVX2(SB), NOSPLIT, $0-56
+	MOVQ w+0(FP), SI
+	MOVQ aq+8(FP), DI
+	MOVQ aS+16(FP), DX
+	MOVQ rowStride+24(FP), R13
+	MOVQ nSB+32(FP), CX
+	VXORPS Y0, Y0, Y0
+	VXORPS Y1, Y1, Y1
+	VXORPS Y2, Y2, Y2
+	VXORPS Y3, Y3, Y3
+	TESTQ  CX, CX
+	JLE    q6kt_done
+
+q6kt_sb:
+	// group 0: ql[0:32] low nibbles, qh[0:32] bits 0-1; q = u − 32
+	VMOVDQU    0(SI), Y12
+	VPAND      kqMask0F<>(SB), Y12, Y12
+	VMOVDQU    128(SI), Y13
+	VPAND      kqMask03<>(SB), Y13, Y13
+	VPSLLW     $4, Y13, Y13
+	VPOR       Y13, Y12, Y12
+	VPSUBB     kqBias32<>(SB), Y12, Y12
+	VPSHUFB    kqShuf0<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    0(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y8
+	VPSHUFB    kqShuf1<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    32(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPSHUFB    kqShuf2<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    64(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPSHUFB    kqShuf3<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    96(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPMADDWD   kqOnes16<>(SB), Y8, Y8
+	VMOVDQU    kqQ6Idx0<>(SB), Y10
+	VPMOVSXBD  192(SI), Y11
+	VPERMD     Y11, Y10, Y11
+	VPMULLD    Y11, Y8, Y8
+	// group 4: ql[64:96] low nibbles, qh[32:64] bits 0-1; q = u − 32
+	VMOVDQU    64(SI), Y12
+	VPAND      kqMask0F<>(SB), Y12, Y12
+	VMOVDQU    160(SI), Y13
+	VPAND      kqMask03<>(SB), Y13, Y13
+	VPSLLW     $4, Y13, Y13
+	VPOR       Y13, Y12, Y12
+	VPSUBB     kqBias32<>(SB), Y12, Y12
+	VPSHUFB    kqShuf0<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    512(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y9
+	VPSHUFB    kqShuf1<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    544(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPSHUFB    kqShuf2<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    576(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPSHUFB    kqShuf3<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    608(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPMADDWD   kqOnes16<>(SB), Y9, Y9
+	VMOVDQU    kqQ6Idx0<>(SB), Y10
+	VPMOVSXBD  200(SI), Y11
+	VPERMD     Y11, Y10, Y11
+	VPMULLD    Y11, Y9, Y9
+	VPERM2I128 $0x20, Y9, Y8, Y4
+	VPERM2I128 $0x31, Y9, Y8, Y15
+	VPADDD     Y15, Y4, Y4
+	// group 1: ql[32:64] low nibbles, qh[0:32] bits 2-3; q = u − 32
+	VMOVDQU    32(SI), Y12
+	VPAND      kqMask0F<>(SB), Y12, Y12
+	VMOVDQU    128(SI), Y13
+	VPSRLW     $2, Y13, Y13
+	VPAND      kqMask03<>(SB), Y13, Y13
+	VPSLLW     $4, Y13, Y13
+	VPOR       Y13, Y12, Y12
+	VPSUBB     kqBias32<>(SB), Y12, Y12
+	VPSHUFB    kqShuf0<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    128(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y8
+	VPSHUFB    kqShuf1<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    160(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPSHUFB    kqShuf2<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    192(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPSHUFB    kqShuf3<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    224(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPMADDWD   kqOnes16<>(SB), Y8, Y8
+	VMOVDQU    kqQ6Idx1<>(SB), Y10
+	VPMOVSXBD  192(SI), Y11
+	VPERMD     Y11, Y10, Y11
+	VPMULLD    Y11, Y8, Y8
+	// group 5: ql[96:128] low nibbles, qh[32:64] bits 2-3; q = u − 32
+	VMOVDQU    96(SI), Y12
+	VPAND      kqMask0F<>(SB), Y12, Y12
+	VMOVDQU    160(SI), Y13
+	VPSRLW     $2, Y13, Y13
+	VPAND      kqMask03<>(SB), Y13, Y13
+	VPSLLW     $4, Y13, Y13
+	VPOR       Y13, Y12, Y12
+	VPSUBB     kqBias32<>(SB), Y12, Y12
+	VPSHUFB    kqShuf0<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    640(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y9
+	VPSHUFB    kqShuf1<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    672(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPSHUFB    kqShuf2<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    704(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPSHUFB    kqShuf3<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    736(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPMADDWD   kqOnes16<>(SB), Y9, Y9
+	VMOVDQU    kqQ6Idx1<>(SB), Y10
+	VPMOVSXBD  200(SI), Y11
+	VPERMD     Y11, Y10, Y11
+	VPMULLD    Y11, Y9, Y9
+	VPERM2I128 $0x20, Y9, Y8, Y5
+	VPERM2I128 $0x31, Y9, Y8, Y15
+	VPADDD     Y15, Y5, Y5
+	// group 2: ql[0:32] high nibbles, qh[0:32] bits 4-5; q = u − 32
+	VMOVDQU    0(SI), Y12
+	VPSRLW     $4, Y12, Y12
+	VPAND      kqMask0F<>(SB), Y12, Y12
+	VMOVDQU    128(SI), Y13
+	VPSRLW     $4, Y13, Y13
+	VPAND      kqMask03<>(SB), Y13, Y13
+	VPSLLW     $4, Y13, Y13
+	VPOR       Y13, Y12, Y12
+	VPSUBB     kqBias32<>(SB), Y12, Y12
+	VPSHUFB    kqShuf0<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    256(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y8
+	VPSHUFB    kqShuf1<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    288(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPSHUFB    kqShuf2<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    320(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPSHUFB    kqShuf3<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    352(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPMADDWD   kqOnes16<>(SB), Y8, Y8
+	VMOVDQU    kqQ6Idx2<>(SB), Y10
+	VPMOVSXBD  192(SI), Y11
+	VPERMD     Y11, Y10, Y11
+	VPMULLD    Y11, Y8, Y8
+	// group 6: ql[64:96] high nibbles, qh[32:64] bits 4-5; q = u − 32
+	VMOVDQU    64(SI), Y12
+	VPSRLW     $4, Y12, Y12
+	VPAND      kqMask0F<>(SB), Y12, Y12
+	VMOVDQU    160(SI), Y13
+	VPSRLW     $4, Y13, Y13
+	VPAND      kqMask03<>(SB), Y13, Y13
+	VPSLLW     $4, Y13, Y13
+	VPOR       Y13, Y12, Y12
+	VPSUBB     kqBias32<>(SB), Y12, Y12
+	VPSHUFB    kqShuf0<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    768(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y9
+	VPSHUFB    kqShuf1<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    800(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPSHUFB    kqShuf2<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    832(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPSHUFB    kqShuf3<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    864(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPMADDWD   kqOnes16<>(SB), Y9, Y9
+	VMOVDQU    kqQ6Idx2<>(SB), Y10
+	VPMOVSXBD  200(SI), Y11
+	VPERMD     Y11, Y10, Y11
+	VPMULLD    Y11, Y9, Y9
+	VPERM2I128 $0x20, Y9, Y8, Y6
+	VPERM2I128 $0x31, Y9, Y8, Y15
+	VPADDD     Y15, Y6, Y6
+	// group 3: ql[32:64] high nibbles, qh[0:32] bits 6-7; q = u − 32
+	VMOVDQU    32(SI), Y12
+	VPSRLW     $4, Y12, Y12
+	VPAND      kqMask0F<>(SB), Y12, Y12
+	VMOVDQU    128(SI), Y13
+	VPSRLW     $6, Y13, Y13
+	VPAND      kqMask03<>(SB), Y13, Y13
+	VPSLLW     $4, Y13, Y13
+	VPOR       Y13, Y12, Y12
+	VPSUBB     kqBias32<>(SB), Y12, Y12
+	VPSHUFB    kqShuf0<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    384(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y8
+	VPSHUFB    kqShuf1<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    416(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPSHUFB    kqShuf2<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    448(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPSHUFB    kqShuf3<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    480(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y8, Y8
+	VPMADDWD   kqOnes16<>(SB), Y8, Y8
+	VMOVDQU    kqQ6Idx3<>(SB), Y10
+	VPMOVSXBD  192(SI), Y11
+	VPERMD     Y11, Y10, Y11
+	VPMULLD    Y11, Y8, Y8
+	// group 7: ql[96:128] high nibbles, qh[32:64] bits 6-7; q = u − 32
+	VMOVDQU    96(SI), Y12
+	VPSRLW     $4, Y12, Y12
+	VPAND      kqMask0F<>(SB), Y12, Y12
+	VMOVDQU    160(SI), Y13
+	VPSRLW     $6, Y13, Y13
+	VPAND      kqMask03<>(SB), Y13, Y13
+	VPSLLW     $4, Y13, Y13
+	VPOR       Y13, Y12, Y12
+	VPSUBB     kqBias32<>(SB), Y12, Y12
+	VPSHUFB    kqShuf0<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    896(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y9
+	VPSHUFB    kqShuf1<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    928(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPSHUFB    kqShuf2<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    960(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPSHUFB    kqShuf3<>(SB), Y12, Y10
+	VPABSB     Y10, Y11
+	VMOVDQU    992(DI), Y13
+	VPSIGNB    Y10, Y13, Y13
+	VPMADDUBSW Y13, Y11, Y14
+	VPADDW     Y14, Y9, Y9
+	VPMADDWD   kqOnes16<>(SB), Y9, Y9
+	VMOVDQU    kqQ6Idx3<>(SB), Y10
+	VPMOVSXBD  200(SI), Y11
+	VPERMD     Y11, Y10, Y11
+	VPMULLD    Y11, Y9, Y9
+	VPERM2I128 $0x20, Y9, Y8, Y7
+	VPERM2I128 $0x31, Y9, Y8, Y15
+	VPADDD     Y15, Y7, Y7
+
+	// 4×4 transpose: Y4..Y7 = U0..U3 = [group p, rows 0-3 | group p+4, rows 0-3] → Y4..Y7 = rows 0..3, lanes = groups 0..7
+	VPUNPCKLDQ  Y5, Y4, Y8
+	VPUNPCKHDQ  Y5, Y4, Y9
+	VPUNPCKLDQ  Y7, Y6, Y10
+	VPUNPCKHDQ  Y7, Y6, Y11
+	VPUNPCKLQDQ Y10, Y8, Y4
+	VPUNPCKHQDQ Y10, Y8, Y5
+	VPUNPCKLQDQ Y11, Y9, Y6
+	VPUNPCKHQDQ Y11, Y9, Y7
+	VCVTDQ2PS   Y4, Y4
+	VCVTDQ2PS   Y5, Y5
+	VCVTDQ2PS   Y6, Y6
+	VCVTDQ2PS   Y7, Y7
+
+	// d is the block's last two bytes: a 16-bit load, so the last block of a row is not over-read.
+	MOVWLZX      208(SI), AX
+	VMOVD        AX, X14
+	VCVTPH2PS    X14, X14
+	VBROADCASTSS X14, Y14
+	// row 0: acc += (d·aS) ⊙ isum
+	VMULPS      0(DX), Y14, Y8
+	VFMADD231PS Y4, Y8, Y0
+	LEAQ (DX)(R13*1), R8
+	// row 1: acc += (d·aS) ⊙ isum
+	VMULPS      0(R8), Y14, Y8
+	VFMADD231PS Y5, Y8, Y1
+	LEAQ (DX)(R13*2), R8
+	// row 2: acc += (d·aS) ⊙ isum
+	VMULPS      0(R8), Y14, Y8
+	VFMADD231PS Y6, Y8, Y2
+	LEAQ (R13)(R13*2), R9
+	LEAQ (DX)(R9*1), R8
+	// row 3: acc += (d·aS) ⊙ isum
+	VMULPS      0(R8), Y14, Y8
+	VFMADD231PS Y7, Y8, Y3
+
+	ADDQ $210, SI
+	ADDQ $1024, DI
+	ADDQ $32, DX
+	DECQ CX
+	JNZ  q6kt_sb
+
+q6kt_done:
+	MOVQ dst+40(FP), DI
+	MOVQ dstStride+48(FP), R13
 	VEXTRACTF128 $1, Y0, X8
 	VADDPS       X8, X0, X0
 	VHADDPS      X0, X0, X0

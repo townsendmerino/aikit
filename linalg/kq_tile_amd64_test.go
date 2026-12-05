@@ -16,9 +16,18 @@ var kqKinds = []struct {
 	name   string
 	rows   func(r *rand.Rand, rows, cols int, sat bool) []byte
 	matmul func(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N int)
-}{{"q4k", q4kTestRows, matmulQ4K}, {"q5k", q5kTestRows, matmulQ5K}}
+}{
+	{"q4k", q4kTestRows, matmulQ4K},
+	{"q5k", q5kTestRows, matmulQ5K},
+	{"q6k", func(r *rand.Rand, rows, cols int, sat bool) []byte {
+		return q6kTestRows(r, rows, cols, map[bool]int{true: 2}[sat])
+	}, matmulQ6K},
+	{"q6k-max", func(r *rand.Rand, rows, cols int, sat bool) []byte {
+		return q6kTestRows(r, rows, cols, map[bool]int{true: 1}[sat])
+	}, matmulQ6K},
+}
 
-// matmulQ4K and matmulQ5K through the amd64 tile give the one-row dot's bits at every output, for row counts the tile
+// matmulQ4K, matmulQ5K and matmulQ6K through the amd64 tile give the one-row dot's bits at every output, for row counts the tile
 // takes whole, in part (a remainder of 1 to 3 rows) and across panels, and for several worker counts.
 func TestMatmulKQ_amd64TileBitIdentical(t *testing.T) {
 	for _, kind := range kqKinds {
@@ -64,8 +73,8 @@ func testKQTileBitIdentical(t *testing.T, rows func(*rand.Rand, int, int, bool) 
 	}
 }
 
-// The int16 sums cannot saturate: saturated codes (15 for Q4_K, 31 for Q5_K) against activations all ±127, the
-// largest each lane can reach.
+// The int16 sums cannot saturate: saturated codes (15 for Q4_K, 31 for Q5_K; for Q6_K both ends, q = −32 with sub-scale −128
+// and q = 31 with 127) against activations all ±127, the largest each lane can reach.
 func TestMatmulKQ_amd64TileExtremes(t *testing.T) {
 	if !cpufeat.HasQ4KAVX2 {
 		t.Skip("CPU lacks AVX2+F16C; the tile is not taken")
@@ -94,8 +103,18 @@ func TestMatmulKQ_amd64TileExtremes(t *testing.T) {
 // L2 panels (tilenp); the W16 cases run the same on 16 workers, where the panels' point, the shared L3, applies.
 func BenchmarkQ4KTile(b *testing.B) {
 	r := rand.New(rand.NewPCG(103, 104))
+	benchKQTile(b, r, q4kTestRows(r, 2048, 3072, false), matmulQ4K)
+}
+
+// BenchmarkQ6KTile is BenchmarkQ4KTile for matmulQ6K.
+func BenchmarkQ6KTile(b *testing.B) {
+	r := rand.New(rand.NewPCG(105, 106))
+	benchKQTile(b, r, q6kTestRows(r, 2048, 3072, 0), matmulQ6K)
+}
+
+// benchKQTile runs matmul over raw (N = 2,048 rows at K = 3,072) with activations drawn from r.
+func benchKQTile(b *testing.B, r *rand.Rand, raw []byte, matmul func(*Workspace, []float32, []byte, []float32, int, int, int)) {
 	const K, N = 3072, 2048
-	raw := q4kTestRows(r, N, K, false)
 	for _, M := range []int{32, 512} {
 		a, dst := make([]float32, M*K), make([]float32, M*N)
 		for i := range a {
@@ -119,7 +138,7 @@ func BenchmarkQ4KTile(b *testing.B) {
 						ws.SetWorkers(w)
 					}
 					for b.Loop() {
-						matmulQ4K(ws, a, raw, dst, M, K, N)
+						matmul(ws, a, raw, dst, M, K, N)
 					}
 					b.ReportMetric(float64(M*K*N)*float64(b.N)/float64(b.Elapsed().Nanoseconds()), "GMAC/s")
 				})

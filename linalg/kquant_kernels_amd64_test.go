@@ -58,6 +58,18 @@ func kquantAdapters() []kernreg.Adapter {
 			Symbol: "q5kTile4AVX2", Needs: q4k, Lengths: lengths,
 			Call: func(p *kernreg.Placer, nSB int) any { return kqTileCall(p, nSB, q5kBlockB, q5kTile4AVX2) },
 		},
+		{
+			Symbol: "q6kTile4AVX2", Needs: q4k, Lengths: lengths,
+			Call: func(p *kernreg.Placer, nSB int) any {
+				nG := nSB * qkK / q4kGroup
+				w := kernreg.Put(p, "w", kquantBlocks(nSB, q6kBlockB, 208))
+				aq := kernreg.Put(p, "aq", seqI8(4*nSB*qkK, 1))
+				aS := kernreg.Put(p, "aS", seqF32(4*nG, 2))
+				dst := kernreg.Put(p, "dst", make([]float32, 4))
+				q6kTile4AVX2(ptr(w), ptr(aq), ptr(aS), 4*nG, nSB, ptr(dst), 4)
+				return dst
+			},
+		},
 	}
 }
 

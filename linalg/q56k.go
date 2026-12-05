@@ -280,6 +280,10 @@ func matmulQ6K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 		ws = new(Workspace)
 	}
 	aq, aS, nG := quantizeActGrouped(ws, q4kGroup, a, M, K)
+	if mt := kqTileRows(M, K); mt > 0 {
+		matmulQ6KTiled(ws, aq, aS, raw, dst, M, K, N, nG, mt)
+		return
+	}
 	rb := Q6KRowBytes(K)
 	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
 		for n := n0; n < n1; n++ {
