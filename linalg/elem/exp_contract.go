@@ -159,6 +159,9 @@ func softmaxRowContractWithMax(dst, src []float32, m float32) {
 	if len(src) == 0 {
 		return
 	}
+	if softmaxRowAllMinusInf(dst, src, m) {
+		return
+	}
 	var p [4]float64
 	for i, v := range src {
 		d := v - m
@@ -188,6 +191,28 @@ func softmaxRowContractWithMax(dst, src []float32, m float32) {
 	for ; d < len(dst); d++ {
 		dst[d] *= inv
 	}
+}
+
+// softmaxRowAllMinusInf handles a row whose max m is −Inf and whose every element is −Inf: it writes the uniform 1/n row
+// and reports true. Such a row has no finite exponent to subtract, so v − m is −Inf − (−Inf) = NaN, and the float→int
+// conversion inside expF32Contract and the NEON kernel is implementation-specific on NaN (amd64 gives INT32_MIN, which
+// flushes to 0 and lands on the uniform branch; arm64 gives 0, which propagates NaN). Deciding the row here, in Go,
+// before any kernel runs, is what keeps the documented uniform result and the cross-architecture bit-identity. Any other
+// row, finite or containing NaN, reports false and is untouched.
+func softmaxRowAllMinusInf(dst, src []float32, m float32) bool {
+	if !math.IsInf(float64(m), -1) {
+		return false
+	}
+	for _, v := range src {
+		if !math.IsInf(float64(v), -1) {
+			return false
+		}
+	}
+	u := float32(1) / float32(len(src))
+	for i := range dst {
+		dst[i] = u
+	}
+	return true
 }
 
 // expClampHiF32 is the ceiling the SiLU contract applies to −x before
