@@ -46,15 +46,12 @@ func FusedQ8Applies(K, N int) bool {
 }
 
 // kBlockFusedQ8 picks the k-tile so the fused reduction order matches the reference
-// (DequantizeRowsInt8Into + MatmulBTInto). Below packKThreshold the reference runs the
-// unpacked blockedFill at kBlockDefault; at/above it runs packedFill at packKBlockFor.
-// Mirroring both keeps the f32 accumulation order — and thus the bits — identical.
-func kBlockFusedQ8(K int) int {
-	// Mirror the REFERENCE's condition exactly, has2x8Kernel included:
-	// blockedFill only takes the packed path when has2x8Kernel is true (see its
-	// gate), so off arm64 the reference is always the unpacked kBlockDefault
-	// path and the fused form must match that to stay bit-identical.
-	if has2x8Kernel && K >= packKThreshold {
+// (DequantizeRowsInt8Into + MatmulBTInto over all N columns): packKBlockFor(K) where
+// that reference's blockedFill runs packedFill, kBlockDefault where it runs the
+// unpacked path. Both decide on packedKTiling, has2x8Kernel and the K == 1024
+// exception included, so the f32 accumulation order — and thus the bits — match.
+func kBlockFusedQ8(K, N int) int {
+	if packedKTiling(K, N) {
 		return packKBlockFor(K)
 	}
 	return kBlockDefault
@@ -79,7 +76,7 @@ func checkMatmulBTQ8(name string, la, lbq, lbs, ldst, M, K, N int) {
 func MatmulBTQ8FusedInto(dst, a []float32, bQ []int8, bScales []float32, M, K, N int) {
 	checkMatmulBTQ8("MatmulBTQ8FusedInto", len(a), len(bQ), len(bScales), len(dst), M, K, N)
 	zeroSpanF32(dst[:M*N])
-	fillQ8(a, bQ, bScales, dst, M, K, N, 0, N, kBlockFusedQ8(K))
+	fillQ8(a, bQ, bScales, dst, M, K, N, 0, N, kBlockFusedQ8(K, N))
 }
 
 // MatmulBTQ8Fused is the column-parallel sibling (mirrors MatmulBT), for a lone forward
@@ -90,7 +87,7 @@ func MatmulBTQ8FusedInto(dst, a []float32, bQ []int8, bScales []float32, M, K, N
 func MatmulBTQ8Fused(dst, a []float32, bQ []int8, bScales []float32, M, K, N int) {
 	checkMatmulBTQ8("MatmulBTQ8Fused", len(a), len(bQ), len(bScales), len(dst), M, K, N)
 	zeroSpanF32(dst[:M*N])
-	kb := kBlockFusedQ8(K)
+	kb := kBlockFusedQ8(K, N)
 	parallelCols(M*N*K, N, func(j0, j1 int) {
 		fillQ8(a, bQ, bScales, dst, M, K, N, j0, j1, kb)
 	})

@@ -36,6 +36,26 @@ excluded from that promise and may change in any release until it graduates.
   is INCONCLUSIVE now.
 - `tools/perfgate`, `tools/releasegate`, `tools/roofline`: test binaries and apidiff baselines went to fixed names in the temp directory, so two runs at
   once overwrote each other's files; each run uses a directory of its own.
+- `linalg` (arm64): `MatmulBTQ8Fused` and `MatmulBTQ8FusedInto` at K = 1024 tiled K at 768 where the reference `DequantizeRowsInt8Into` +
+  `MatmulBTInto` packs at 1024, so the documented bit-identity failed there. Both now decide on one shared predicate; results move at K = 1024 on arm64
+  only, to the reference's bits. amd64 is unchanged.
+- `linalg` (amd64): under per-32 activation scales, `MatmulBTBatchInto` over W8A8 weights could give an op different bits from its own `MatmulBTInto`
+  call, and different bits at a different worker count, after an op with an odd N. The grouped span now pairs columns from column 0 whatever shard it
+  runs; the serial per-op result does not move.
+- `linalg`: `WeightMat.MatmulBTW4A8Into` (amd64) documented that the split-half layout never changes a numeric result. Under per-group activation scales it
+  does, in the last bits; the doc now states what is bit-stable (per-row activations across layouts; each layout across worker counts) and what is not.
+  No result changes.
+- `linalg/elem` (arm64): `SoftmaxRowContractInto` and `SoftmaxRowScaledContractInto` returned NaN for a row of nothing but −Inf, where the contract
+  promises the uniform row amd64 already gave. The row is now decided in Go before any kernel; every other row is unchanged on both architectures.
+- `linalg/bitvec`: `HammingRows` validated no slice lengths, so on the assembly paths a short `codes` or `dst` was read or written past its end. It now
+  panics up front; the portable loop also reads only `q[:words]` when `q` is longer.
+- `linalg`, `linalg/attn`: the strided bounds checks of `MatmulQKAcc64`, `MatmulAVAcc64`, their `Group` forms and `MatmulBTAcc64Strided` computed the last
+  index in plain int arithmetic, so a stride whose product overflows passed the check with a cache far too short. The span is now overflow-checked and
+  refused by the entry's own panic.
+- `linalg`: K = 0 is the empty product on every int4 path. `int4Row4Usable` accepted a zero-column weight, which reached the arm64 row4 kernels and
+  panicked inside a worker; it now declines it. `QuantizeActQ` refused K = 0, so `MatmulBTBatchInto` over int4 weights with an activation group panicked
+  where the single-op entries return zeros; it now accepts it.
+
 - `gpu/annmetal`: an index whose codes span 4 GiB or more (`n × dim ≥ 2³²`) was scored from the wrong rows. The kernels computed a row's byte offset in
   32 bits, so row `j` read the codes of row `j − 2³²/dim`, and `EnableGPU` accepted the index. The offsets are 64-bit now
   (`TestMetalBig_rowOffsetPast4GiB`, opt-in with `AIKIT_GPU_BIG=1`).

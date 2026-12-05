@@ -23,6 +23,15 @@ func TestMul(t *testing.T) {
 	}
 }
 
+func TestAdd(t *testing.T) {
+	const maxInt = int(^uint(0) >> 1)
+	for _, c := range []struct{ a, b, want int }{{maxInt, 1, -1}, {-1, 4, -1}, {4, -1, -1}, {0, maxInt, maxInt}, {1000, 24, 1024}} {
+		if got := Add(c.a, c.b); got != c.want {
+			t.Errorf("Add(%d, %d) = %d, want %d", c.a, c.b, got, c.want)
+		}
+	}
+}
+
 func TestRequire(t *testing.T) {
 	for _, c := range []struct {
 		name string

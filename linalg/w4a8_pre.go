@@ -26,7 +26,7 @@ type ActQ struct {
 //
 // Output contract: overwrites q.Q[:M*K] and q.S[:M] (group 0) or q.S[:M*ceil(K/group)]; do not pre-zero.
 func QuantizeActQ(a []float32, M, K, group int, q *ActQ) {
-	if len(a) < M*K || M < 0 || K <= 0 || group < 0 {
+	if M < 0 || K < 0 || group < 0 || len(a) < M*K {
 		panic(fmt.Sprintf("linalg: QuantizeActQ: len(a)=%d M=%d K=%d group=%d", len(a), M, K, group))
 	}
 	nS := M

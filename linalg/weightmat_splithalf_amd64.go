@@ -69,9 +69,21 @@ func (w *WeightMat) RepackInt4SplitHalf() bool {
 // always takes the fallback branch. That makes the paged-MoE carve-out automatic rather than a
 // call-site special case.
 //
-// Chooses a KERNEL, never a numeric result: the two layouts hold the same logical weights and
-// the kernels do the same arithmetic in the same order
-// (TestWeightMatSplitHalf_matchesCanonical, TestWeightMatSplitHalf_repackedOnlyMatchesCanonical).
+// What the layout choice may change depends on the activation scales:
+//
+//   - Per-row activation scales (activation group 0): it chooses a KERNEL, never a numeric
+//     result. The two layouts hold the same logical weights and the kernels do the same
+//     arithmetic in the same order (TestWeightMatSplitHalf_matchesCanonical,
+//     TestWeightMatSplitHalf_repackedOnlyMatchesCanonical).
+//   - Per-group activation scales (Workspace.SetActQuantGroup(32), or the weight's own
+//     SetActQuantGroup): the split-half form runs dotW4A8SplitHalfScaledAVX2, which keeps two f32
+//     accumulators per column, and the canonical form runs dotW4A8 fed combined scales, which
+//     keeps one. The two forms of one weight are therefore NOT bit-identical: they agree to
+//     float-accumulation order (relative error within 1e-6). Each form on its own is
+//     deterministic and independent of the worker count. A caller that pins output bits under
+//     grouped activations must keep one form: repack before the bits are pinned, or never.
+//
+// TestWeightMatSplitHalf_groupedActivationsContract asserts both halves.
 //
 // Output contract: overwrites dst; do not pre-zero. Covers dst[:M*N].
 func (w *WeightMat) MatmulBTW4A8Into(ws *Workspace, a, dst []float32, M int) {
