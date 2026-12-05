@@ -239,3 +239,30 @@ func TestBuildArm_missingFamilyFailsTheGate(t *testing.T) {
 		cleanup()
 	}
 }
+
+// Two arms built under one label (two perfgate runs at once) get binaries of their own, and
+// each arm's cleanup removes only its own.
+func TestBuildArm_binariesAreUniquePerArm(t *testing.T) {
+	dir := t.TempDir()
+	writePlanted(t, dir, map[string][]string{"a": {"BenchmarkA"}})
+	one, cleanOne, err := buildArm(dir, []string{"./a"}, "cur", []string{"BenchmarkA"}, false)
+	defer cleanOne()
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, cleanTwo, err := buildArm(dir, []string{"./a"}, "cur", []string{"BenchmarkA"}, false)
+	defer cleanTwo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one.runs[0].bin == two.runs[0].bin {
+		t.Fatalf("both arms built to %s", one.runs[0].bin)
+	}
+	cleanOne()
+	if _, err := os.Stat(one.runs[0].bin); !os.IsNotExist(err) {
+		t.Errorf("cleanup left %s behind (stat: %v)", one.runs[0].bin, err)
+	}
+	if _, err := os.Stat(two.runs[0].bin); err != nil {
+		t.Errorf("one arm's cleanup removed the other arm's binary: %v", err)
+	}
+}

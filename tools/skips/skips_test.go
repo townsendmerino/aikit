@@ -2,7 +2,6 @@ package skips
 
 import (
 	"bytes"
-	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -52,39 +51,11 @@ const jsonStream = `{"Action":"run","Package":"p","Test":"TestPass"}
 `
 
 func TestParse_tallyAndReemit(t *testing.T) {
-	// drive the parser directly by reusing its inner loop through a fake stream: Run execs
-	// `go`, so here we exercise the classification+reason extraction the same way Run does.
+	// drive Run's stream reader with a canned stream: Run itself execs `go`.
 	res := Result{ByReason: map[string]int{}, Examples: map[string]string{}}
 	var out bytes.Buffer
-	buf := map[string][]string{}
-	for line := range strings.SplitSeq(strings.TrimRight(jsonStream, "\n"), "\n") {
-		var ev testEvent
-		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			t.Fatalf("unmarshal %q: %v", line, err)
-		}
-		key := ev.Package + "\x00" + ev.Test
-		switch ev.Action {
-		case "output":
-			out.WriteString(ev.Output)
-			if ev.Test != "" {
-				buf[key] = append(buf[key], ev.Output)
-			}
-		case "skip":
-			res.Skipped++
-			cat := category(reasonFrom(buf[key]))
-			res.ByReason[cat]++
-			if _, ok := res.Examples[cat]; !ok {
-				res.Examples[cat] = reasonFrom(buf[key])
-			}
-		case "pass":
-			if ev.Test != "" {
-				res.Passed++
-			}
-		case "fail":
-			if ev.Test != "" {
-				res.Failed++
-			}
-		}
+	if err := readEvents(&res, strings.NewReader(jsonStream), &out); err != nil {
+		t.Fatalf("readEvents: %v", err)
 	}
 	if res.Passed != 1 || res.Skipped != 2 || res.Failed != 1 {
 		t.Fatalf("tally = %d passed, %d skipped, %d failed; want 1/2/1", res.Passed, res.Skipped, res.Failed)
@@ -99,5 +70,25 @@ func TestParse_tallyAndReemit(t *testing.T) {
 	sum := res.Summary()
 	if !strings.Contains(sum, "1 passed, 2 skipped, 1 FAILED") {
 		t.Errorf("summary head = %q", sum)
+	}
+}
+
+// One event line longer than any fixed line buffer: the reader must take it whole and keep
+// tallying the events after it, rather than stopping early.
+func TestReadEvents_longLine(t *testing.T) {
+	long := `{"Action":"output","Package":"p","Test":"TestLong","Output":"` + strings.Repeat("x", 9<<20) + `\n"}`
+	stream := long + "\n" + `{"Action":"pass","Package":"p","Test":"TestLong"}` + "\n" +
+		`{"Action":"output","Package":"p","Test":"TestAfter","Output":"--- FAIL: TestAfter (0.00s)\n"}` + "\n" +
+		`{"Action":"fail","Package":"p","Test":"TestAfter"}` + "\n"
+	res := Result{ByReason: map[string]int{}, Examples: map[string]string{}}
+	var out bytes.Buffer
+	if err := readEvents(&res, strings.NewReader(stream), &out); err != nil {
+		t.Fatalf("readEvents: %v", err)
+	}
+	if res.Passed != 1 || res.Failed != 1 {
+		t.Errorf("tally = %d passed, %d failed; want 1/1", res.Passed, res.Failed)
+	}
+	if !strings.Contains(out.String(), "--- FAIL: TestAfter") {
+		t.Errorf("output after the long line is missing from the re-emitted log")
 	}
 }
