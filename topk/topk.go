@@ -73,9 +73,19 @@ func New[T any](k int) *Selector[T] {
 	}
 	return &Selector[T]{
 		k:    k,
-		heap: make([]scored[T], 0, k),
+		heap: make([]scored[T], 0, initialCap(k)),
 	}
 }
+
+// maxInitialCap bounds the heap capacity New and Reset reserve up front. k is
+// only an upper bound on what is retained — a caller asking for "everything"
+// passes a k far above its corpus, up to math.MaxInt — so a k-sized reservation
+// would cost O(k) memory (or panic in make) for a heap that never fills. Above
+// this bound the heap grows by append as items arrive, so memory follows what is
+// actually retained.
+const maxInitialCap = 1024
+
+func initialCap(k int) int { return min(k, maxInitialCap) }
 
 // Reset clears the selector for a new sequence of pushes with capacity k,
 // reusing the allocated backing array whenever possible.
@@ -85,8 +95,8 @@ func (s *Selector[T]) Reset(k int) {
 	}
 	s.k = k
 	s.seq = 0
-	if cap(s.heap) < k {
-		s.heap = make([]scored[T], 0, k)
+	if c := initialCap(k); cap(s.heap) < c {
+		s.heap = make([]scored[T], 0, c)
 	} else {
 		s.heap = s.heap[:0]
 	}
