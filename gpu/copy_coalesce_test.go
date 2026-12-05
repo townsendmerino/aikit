@@ -58,6 +58,18 @@ func TestCoalesce_dispatchCount(t *testing.T) {
 			{Dst: dst.At(512), Src: src.At(512), Bytes: 0},
 			{Dst: dst.At(512), Src: src.At(512), Bytes: 512},
 		}, 1, []int{1024}},
+		{"one buffer, later pair reads what the earlier wrote: not merged", []DeviceCopy{
+			{Dst: src.At(512), Src: src.At(0), Bytes: 512},
+			{Dst: src.At(1024), Src: src.At(512), Bytes: 512},
+		}, 2, []int{512, 512}},
+		{"one buffer, merged ranges would overlap going backward: not merged", []DeviceCopy{
+			{Dst: src.At(0), Src: src.At(512), Bytes: 512},
+			{Dst: src.At(512), Src: src.At(1024), Bytes: 512},
+		}, 2, []int{512, 512}},
+		{"one buffer, merged ranges stay disjoint: merged", []DeviceCopy{
+			{Dst: src.At(2048), Src: src.At(0), Bytes: 512},
+			{Dst: src.At(2560), Src: src.At(512), Bytes: 512},
+		}, 1, []int{1024}},
 		{"single pair is returned untouched", runs[:1], 1, []int{512}},
 		{"empty stays empty", nil, 0, nil},
 	}
@@ -116,6 +128,71 @@ func TestCoalesce_movesTheSameBytes(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("byte %d: got %d, want %d (first of possibly many)", i, got[i], want[i])
 		}
+	}
+}
+
+// TestCoalesce_sameBufferChainMatchesInOrder pins the batch against the same pairs
+// issued one at a time when both sides of every pair are ONE buffer. Each pair is
+// free of overlap on its own; a chain with a shift smaller than its total length
+// has later pairs reading what earlier ones wrote, which a merged copy of the
+// union would not reproduce.
+func TestCoalesce_sameBufferChainMatchesInOrder(t *testing.T) {
+	d, err := CreateSystemDefaultDevice()
+	if err != nil {
+		t.Skipf("no GPU device: %v", err)
+	}
+	defer d.ReleaseObjects()
+
+	const size = 96
+	init := make([]byte, size)
+	for i := range init {
+		init[i] = byte(i*11 + 5)
+	}
+	for _, c := range []struct{ start, width, shift, pairs int }{
+		{0, 4, 4, 2},   // [0,4)→[4,8), [4,8)→[8,12): the second reads the first's output
+		{3, 5, 5, 6},   // a longer ripple
+		{0, 4, 8, 5},   // shift of two widths: the third pair reads the first's output
+		{40, 4, 4, 2},  // the same shapes away from offset zero
+		{0, 8, 48, 6},  // disjoint throughout: merges, and must still match
+		{2, 6, 30, 4},  // merges for the first pairs only
+		{10, 7, 7, 10}, // odd width
+	} {
+		bind := func(buf Buffer) []DeviceCopy {
+			var out []DeviceCopy
+			for i := range c.pairs {
+				s := c.start + i*c.width
+				if s+c.shift+c.width > size {
+					t.Fatalf("case %+v leaves the buffer", c)
+				}
+				out = append(out, DeviceCopy{Dst: buf.At(s + c.shift), Src: buf.At(s), Bytes: c.width})
+			}
+			return out
+		}
+		inOrder, batched := NewBufferOf(d, init), NewBufferOf(d, init)
+		for _, p := range bind(inOrder) {
+			if err := CopyDevice(p.Dst, p.Src, p.Bytes); err != nil {
+				t.Fatalf("CopyDevice: %v", err)
+			}
+		}
+		if err := CopyDeviceBatch(bind(batched)); err != nil {
+			t.Fatalf("CopyDeviceBatch: %v", err)
+		}
+		want, got := make([]byte, size), make([]byte, size)
+		if err := Download(inOrder, want); err != nil {
+			t.Fatalf("download: %v", err)
+		}
+		if err := Download(batched, got); err != nil {
+			t.Fatalf("download: %v", err)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("start %d width %d shift %d pairs %d: byte %d is %d after the batch, %d after the same pairs in order",
+					c.start, c.width, c.shift, c.pairs, i, got[i], want[i])
+				break
+			}
+		}
+		d.ReleaseBuf(inOrder)
+		d.ReleaseBuf(batched)
 	}
 }
 

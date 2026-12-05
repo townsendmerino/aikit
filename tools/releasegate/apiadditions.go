@@ -158,7 +158,10 @@ func checkAPIAdditions(root, ver string) gate.Cell {
 	if parseCanary := parseAPIDiff(apidiffCanaryOutAll(root)); len(parseCanary) == 0 {
 		return inconMsg(name, "CANNOT-EVALUATE — the apidiff output parser found nothing in the canary fixture's known change")
 	}
-	prev := prevTag(root, ver)
+	prev, err := prevTag(root, ver)
+	if err != nil {
+		return inconMsg(name, err.Error())
+	}
 	if prev == "" {
 		fmt.Println("release-gate: no previous tag — skipping the API additions check")
 		return okCell(name)
@@ -190,6 +193,11 @@ func checkAPIAdditions(root, ver string) gate.Cell {
 		}
 		return false
 	}
+	apiDir, err := os.MkdirTemp("", "releasegate-api-")
+	if err != nil {
+		return inconMsg(name, "mktemp: "+err.Error())
+	}
+	defer os.RemoveAll(apiDir) //nolint:errcheck // temp API files: nothing to report
 	var missing []string
 	fmt.Printf("release-gate: API additions against %s (%d public packages)\n", prev, len(pkgs))
 	for _, p := range pkgs {
@@ -199,7 +207,7 @@ func checkAPIAdditions(root, ver string) gate.Cell {
 			}
 			continue
 		}
-		base := filepath.Join(os.TempDir(), "gate-add-"+strings.ReplaceAll(p, "/", "-")+".api")
+		base := filepath.Join(apiDir, strings.ReplaceAll(p, "/", "-")+".api")
 		if o, rc := gpumod.Exec(wt, "", nil, "go", "run", apidiffPkg, "-w", base, rootMod+"/"+p); rc != 0 {
 			return inconMsg(name, "apidiff could not record the "+prev+" baseline for "+p+": "+firstLine(o))
 		}
@@ -232,7 +240,12 @@ func sortedKeys(m map[string]bool) []string {
 // apidiffCanaryOutAll is apidiffCanaryOut without -incompatible: the full report for the fixture pair, in the shape the additions check reads.
 func apidiffCanaryOutAll(root string) string {
 	toolsDir := filepath.Join(root, "tools")
-	base := filepath.Join(os.TempDir(), "canary-apidiff-all-old.api")
+	dir, err := os.MkdirTemp("", "releasegate-canary-")
+	if err != nil {
+		return ""
+	}
+	defer os.RemoveAll(dir) //nolint:errcheck // a temp API file: nothing to report
+	base := filepath.Join(dir, "old.api")
 	if _, rc := gpumod.Exec(toolsDir, "", nil, "go", "run", apidiffPkg, "-w", base, canary.ApidiffFixtureOld); rc != 0 {
 		return ""
 	}

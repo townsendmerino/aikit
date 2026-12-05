@@ -21,16 +21,13 @@ import (
 //
 // Returns false, leaving w unchanged (canonical q4/q4s stay the only
 // representation), if: w isn't int4-resident, DotProd isn't available on
-// this core, rows isn't a multiple of 4, or cols isn't a multiple of the
+// this core, rows isn't a multiple of 4, cols is 0 or isn't a multiple of the
 // int4 group size (currently only group=32 is supported — the kernel's own
 // fixed contract). A false return is not an error; it means this tensor's
 // shape or this core doesn't qualify, and matmulBTW4A8Into below will keep
 // using the canonical path transparently.
 func (w *WeightMat) RepackInt4Row4() bool {
-	if w.q4 == nil || !cpufeat.HasDotProd {
-		return false
-	}
-	if w.group != 32 || w.rows%4 != 0 || w.cols%w.group != 0 {
+	if w.q4 == nil || !int4Row4Usable(w.rows, w.cols, w.group) {
 		return false
 	}
 	w.q4Row4 = RepackW4A8Row4(w.q4, w.rows, w.cols, w.group)

@@ -51,6 +51,7 @@ const (
 	ggmlTypeTQ2_0  uint32 = 35 // ternary, 2 bits per element
 	ggmlTypeMXFP4  uint32 = 39 // OCP Microscaling FP4: 32-elem block, e8m0 scale + 16 e2m1 nibble-pairs (gpt-oss)
 	ggmlTypeNVFP4  uint32 = 40 // NVIDIA FP4: 64-elem block, 4 ue4m3 sub-block scales + 32 e2m1 nibble-pairs
+	ggmlTypeQ2_0   uint32 = 42 // 64-elem block, f16 scale + 16 bytes of 2-bit codes for {-1, 0, +1, +2}
 )
 
 // qkK is the K-quant super-block size (elements per super-block).
@@ -431,6 +432,34 @@ func (g *GGUFFile) Tensor(name string) (dims []int, data []float32, err error) {
 	return dims, data, nil
 }
 
+// boundedDims converts a tensor's untrusted uint64 dims to ints and returns them
+// with their product n. ∏dims feeds make([]float32, n) and the byte-size
+// arithmetic, so a product that overflows int would wrap the byte check and OOM
+// the make. It is bounded by the densest supported type, IQ1_S at 50 bytes per
+// 256 elements (5.12 elements a byte): a tensor's element count can't exceed
+// 6×|data section|. A tighter bound rejects a legitimate tensor of a dense type
+// that fills the section (tensorBytes validates the size exactly);
+// TestIQDequant_goldenThroughGGUF reads such a tensor of every type. The bound is
+// checked before each multiply so the product itself can never overflow.
+func (g *GGUFFile) boundedDims(name string, info ggufTensorInfo) (dims []int, n int, err error) {
+	sec := g.section(info)
+	maxElems := 6*len(sec) + qkK
+	n = 1
+	dims = make([]int, len(info.dims))
+	for i, d := range info.dims {
+		if d > uint64(maxElems) {
+			return nil, 0, fmt.Errorf("gguf: tensor %q dim %d (%d) exceeds data section (%d bytes)", name, i, d, len(sec))
+		}
+		di := int(d)
+		if di != 0 && n > maxElems/di {
+			return nil, 0, fmt.Errorf("gguf: tensor %q element count exceeds data section (%d bytes)", name, len(sec))
+		}
+		dims[i] = di
+		n *= di
+	}
+	return dims, n, nil
+}
+
 // RowDequantizer resolves tensor `name` once and returns its dims plus a closure
 // that dequantizes the element range [start, start+len(dst)) into dst. For
 // quantized types start and len(dst) must be (super-)block-aligned — always true
@@ -447,33 +476,13 @@ func (g *GGUFFile) RowDequantizer(name string) (dims []int, into func(start int,
 	if !ok {
 		return nil, nil, fmt.Errorf("gguf: tensor %q not found", name)
 	}
-	// ∏dims feeds make([]float32, n) and the byte-size arithmetic, and every dim
-	// is an untrusted uint64. A hostile tensor can claim dims whose product
-	// overflows int (wrapping the byte check and OOM-ing the make). Bound it by
-	// the densest supported type, IQ1_S at 50 bytes per 256 elements (5.12
-	// elements a byte): a tensor's element count can't exceed 6×|data section|.
-	// A tighter bound rejects a legitimate tensor of a dense type that fills the
-	// section (tensorBytes validates the size exactly);
-	// TestIQDequant_goldenThroughGGUF reads such a tensor of every type. Check
-	// before each multiply so the product itself can never overflow.
-	sec := g.section(info)
-	maxElems := 6*len(sec) + qkK
-	n := 1
-	dims = make([]int, len(info.dims))
-	for i, d := range info.dims {
-		if d > uint64(maxElems) {
-			return nil, nil, fmt.Errorf("gguf: tensor %q dim %d (%d) exceeds data section (%d bytes)", name, i, d, len(sec))
-		}
-		di := int(d)
-		if di != 0 && n > maxElems/di {
-			return nil, nil, fmt.Errorf("gguf: tensor %q element count exceeds data section (%d bytes)", name, len(sec))
-		}
-		dims[i] = di
-		n *= di
+	dims, n, err := g.boundedDims(name, info)
+	if err != nil {
+		return nil, nil, err
 	}
 	blockElems, ok := ggmlBlockElems(info.typ)
 	if !ok {
-		return nil, nil, fmt.Errorf("gguf: tensor %q unsupported ggml type %d (have F32/F16/Q8_0/Q4_0/Q4_1/Q5_0/Q5_1/Q2_K/Q3_K/Q4_K/Q5_K/Q6_K/IQ4_NL/IQ4_XS/IQ1_S/IQ1_M/TQ1_0/TQ2_0/IQ2_XXS/IQ2_XS/IQ2_S/IQ3_XXS/IQ3_S/MXFP4/NVFP4)", name, info.typ)
+		return nil, nil, fmt.Errorf("gguf: tensor %q unsupported ggml type %d (have F32/F16/Q8_0/Q4_0/Q4_1/Q5_0/Q5_1/Q2_K/Q3_K/Q4_K/Q5_K/Q6_K/IQ4_NL/IQ4_XS/IQ1_S/IQ1_M/TQ1_0/TQ2_0/IQ2_XXS/IQ2_XS/IQ2_S/IQ3_XXS/IQ3_S/MXFP4/NVFP4/Q2_0)", name, info.typ)
 	}
 	raw, err := g.tensorBytes(info, n)
 	if err != nil {
@@ -486,8 +495,8 @@ func (g *GGUFFile) RowDequantizer(name string) (dims []int, into func(start int,
 		// reads raw, giving a SIGSEGV. Keep g alive across the read. This also
 		// covers Tensor(), which dequantizes through this same closure.
 		defer runtime.KeepAlive(g)
-		if start < 0 || start+len(dst) > n {
-			return fmt.Errorf("gguf: tensor %q range [%d:%d] out of [0:%d]", name, start, start+len(dst), n)
+		if start < 0 || start > n || len(dst) > n-start {
+			return fmt.Errorf("gguf: tensor %q range [%d:+%d] out of [0:%d]", name, start, len(dst), n)
 		}
 		if blockElems > 1 && (start%blockElems != 0 || len(dst)%blockElems != 0) {
 			return fmt.Errorf("gguf: tensor %q range [%d:%d] not aligned to block %d", name, start, start+len(dst), blockElems)
@@ -511,6 +520,8 @@ func ggmlBlockElems(typ uint32) (int, bool) {
 		return qkK, true
 	case ggmlTypeNVFP4:
 		return qkNVFP4, true
+	case ggmlTypeQ2_0:
+		return qkQ2_0, true
 	default:
 		return 0, false
 	}
@@ -549,6 +560,11 @@ func (g *GGUFFile) tensorBytes(info ggufTensorInfo, n int) ([]byte, error) {
 			return nil, fmt.Errorf("element count %d not a multiple of %d (block size)", n, qkNVFP4)
 		}
 		nbytes = n / qkNVFP4 * 36 // 4 ue4m3 sub-block scales + 32 packed e2m1 nibbles
+	case ggmlTypeQ2_0:
+		if n%qkQ2_0 != 0 {
+			return nil, fmt.Errorf("element count %d not a multiple of %d (block size)", n, qkQ2_0)
+		}
+		nbytes = n / qkQ2_0 * 18 // f16 scale + 16 bytes of 2-bit codes
 	case ggmlTypeQ2_K, ggmlTypeQ3_K, ggmlTypeQ4_K, ggmlTypeQ5_K, ggmlTypeQ6_K, ggmlTypeIQ4XS, ggmlTypeIQ2S, ggmlTypeIQ3S,
 		ggmlTypeIQ2XXS, ggmlTypeIQ2XS, ggmlTypeIQ3XXS, ggmlTypeIQ1S, ggmlTypeIQ1M, ggmlTypeTQ1_0, ggmlTypeTQ2_0:
 		if n%qkK != 0 {

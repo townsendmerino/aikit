@@ -1,6 +1,7 @@
 package ann
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/townsendmerino/aikit/linalg"
@@ -65,7 +66,24 @@ func (h *HNSW) prune(id, layer int) {
 		cands = append(cands, cand{id: n, sim: h.bSims[i]})
 	}
 	h.bCand = cands
-	kept := h.selectNeighbors(cands, h.mmax(layer))
+	kept := h.selectNeighbors(cands, h.mmax(layer), layer)
+	if layer == 0 {
+		// Every id in the old list that did not survive loses this in-edge.
+		// len(kept) is mmax and the list held at most mmax+1, so this is O(mmax)
+		// in the common case of one drop.
+		for _, n := range ids {
+			dropped := true
+			for _, c := range kept {
+				if c.id == n {
+					dropped = false
+					break
+				}
+			}
+			if dropped {
+				h.indeg0[n]--
+			}
+		}
+	}
 	// Rewrite the list in place (memory campaign item 4): nbrs has been read
 	// into ids above and is not read again, and len(kept) ≤ len(nbrs). A fresh
 	// exact-size slice here was an allocation per prune, and the next back-link
@@ -77,18 +95,55 @@ func (h *HNSW) prune(id, layer int) {
 	h.nodes[id].nbrs[layer] = out
 }
 
-// selectNearest returns the m highest-similarity candidates from w
-// (which searchLayer already returns sorted desc, but prune passes an
-// unsorted slice, so re-rank via a K-selector for O(N log m)).
-// selectNeighbors picks up to m edges from the candidate set w, dispatching to
-// the diversity heuristic (Algorithm 4) unless Config.SimpleNeighbors is set, else the
-// plain M-nearest (Algorithm 3). Both return the result descending by sim, so the
-// caller's ep = result[0] handoff is unaffected.
-func (h *HNSW) selectNeighbors(w []cand, m int) []cand {
+// selectNeighbors picks up to m edges at layer from the candidate set w,
+// dispatching to the diversity heuristic (Algorithm 4) unless
+// Config.SimpleNeighbors is set, else the plain M-nearest (Algorithm 3). Both
+// return the result descending by sim, so the caller's ep = result[0] handoff is
+// unaffected. Ties in sim are ordered by linkCmp.
+func (h *HNSW) selectNeighbors(w []cand, m, layer int) []cand {
+	cmp := h.linkCmp(layer)
 	if h.heuristic {
-		return h.selectHeuristic(w, m)
+		return h.selectHeuristic(w, m, cmp)
 	}
-	return selectNearest(w, m)
+	return selectNearest(w, m, cmp)
+}
+
+// linkCmp is the order edge selection walks candidates in: similarity
+// descending, and on an exact tie at layer 0 the candidate with fewer incoming
+// layer-0 edges first, then the lower id.
+//
+// The in-degree rule matters only for exact duplicates (or other exact ties);
+// a graph whose similarities never tie is built exactly as with candCmp. With a
+// fixed id order alone, a group of identical vectors resolved every tie the same
+// way: each copy linked out to the same lowest-id copies, each of those pruned
+// the newcomer back out (the highest id among equal candidates), and every copy
+// after the first 2·M+1 was left with no in-edge, unreachable by any query,
+// while the first 2·M+1 filled each other's lists and formed a closed clique.
+// Preferring the least-linked candidate keeps a newcomer that ties, evicts
+// instead a tied neighbour that other nodes also point to, and spreads a
+// duplicate group's out-edges across the group.
+//
+// Layers above 0 keep candCmp: layer 0 holds every node, and a query always
+// ends with a layer-0 search, so reachability is decided there.
+func (h *HNSW) linkCmp(layer int) func(a, b cand) int {
+	if layer != 0 {
+		return candCmp
+	}
+	if h.linkCmp0 == nil {
+		h.linkCmp0 = func(a, b cand) int {
+			switch {
+			case a.sim > b.sim:
+				return -1
+			case a.sim < b.sim:
+				return 1
+			}
+			if da, db := h.indeg0[a.id], h.indeg0[b.id]; da != db {
+				return cmp.Compare(da, db)
+			}
+			return cmp.Compare(a.id, b.id)
+		}
+	}
+	return h.linkCmp0
 }
 
 // simIDs is the cosine similarity (dot product on unit vectors) between two
@@ -124,8 +179,8 @@ func (h *HNSW) simIDs(a, b int) float64 {
 // here. Getting this wrong does not crash — it silently rewrites the slice being
 // iterated and degrades the graph (recall@10 1.00 → 0.83, caught only by the
 // recall gates). A future caller that keeps the result must copy it.
-func (h *HNSW) selectHeuristic(w []cand, m int) []cand {
-	h.bSort = sortCandsDescInto(h.bSort, w)
+func (h *HNSW) selectHeuristic(w []cand, m int, cmp func(a, b cand) int) []cand {
+	h.bSort = sortCandsInto(h.bSort, w, cmp)
 	cands := h.bSort
 	if len(cands) <= m {
 		return cands
@@ -176,43 +231,27 @@ func (h *HNSW) selectHeuristic(w []cand, m int) []cand {
 	return r
 }
 
-// sortCandsDesc returns a copy of w ordered by descending sim, ties by ascending
-// id — deterministic, for the heuristic's nearest-first pass.
 // candCmp orders candidates by similarity descending, then id ascending — a total
 // order (ids are unique), so slices.SortFunc matches the previous sort.Slice output
 // exactly while avoiding its reflect-based Swapper (audit #24). Same algorithm
 // flat.go's hitCmp and bm25/sparse's own comparators reimplemented independently;
-// now the one shared topk.Cmp.
+// now the one shared topk.Cmp. It is the order of every search result; edge
+// selection uses linkCmp.
 func candCmp(a, b cand) int { return topk.Cmp(a.id, b.id, a.sim, b.sim) }
 
-func sortCandsDesc(w []cand) []cand {
-	out := make([]cand, len(w))
-	copy(out, w)
-	slices.SortFunc(out, candCmp)
-	return out
-}
-
-// sortCandsDescInto is sortCandsDesc reusing dst (item 17).
-func sortCandsDescInto(dst, w []cand) []cand {
+// sortCandsInto is a copy of w in dst, sorted by cmp (item 17: dst is reused).
+func sortCandsInto(dst, w []cand, cmp func(a, b cand) int) []cand {
 	dst = append(dst[:0], w...)
-	slices.SortFunc(dst, candCmp)
+	slices.SortFunc(dst, cmp)
 	return dst
 }
 
-func selectNearest(w []cand, m int) []cand {
-	if len(w) <= m {
-		return sortCandsDesc(w)
-	}
-	sel := topk.New[int](m)
-	for _, c := range w {
-		sel.Push(c.id, c.sim)
-	}
-	items := sel.Result() // descending by score
-	out := make([]cand, len(items))
-	for i, it := range items {
-		out[i] = cand{id: it.Item, sim: it.Score}
-	}
-	return out
+// selectNearest returns the m first candidates of w in cmp's order, which is
+// highest similarity first. searchLayer returns w sorted, but prune passes an
+// unsorted list, so it sorts a copy.
+func selectNearest(w []cand, m int, cmp func(a, b cand) int) []cand {
+	out := sortCandsInto(make([]cand, 0, len(w)), w, cmp)
+	return out[:min(m, len(out))]
 }
 
 // cand is one (node id, similarity-to-query) pair used in the search and

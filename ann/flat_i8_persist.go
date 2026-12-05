@@ -46,6 +46,12 @@ const (
 // The point is the //go:embed pattern: quantize the corpus once offline, embed the
 // bytes, and Load at startup — no float32 vectors, no re-quantization per process.
 func (f *FlatI8) MarshalBinary() ([]byte, error) {
+	// f.bq may alias an mmap owned by f (LoadFlatI8Mmap): refuse once Close has
+	// released it, and keep f reachable so a finalizer cannot unmap it mid-copy.
+	defer runtime.KeepAlive(f)
+	if f.closed {
+		return nil, errors.New("ann: MarshalBinary on a closed FlatI8 (mmap released by Close)")
+	}
 	// Allocated at exact capacity but LENGTH 16, then appended into. Using
 	// make([]byte, total) instead would zero the whole payload before overwriting
 	// every byte of it — a wasted pass over ~19 MB on a 50k×384 index. Appending

@@ -135,6 +135,8 @@ func chunkWith(r LanguageRules, src []byte, chunkSize int) []chunk.Chunk {
 		depth = scanDepth(src, lineStart, r.scan)
 	}
 	isBoundary := make([]bool, n)
+	walk := attachWalk{prevDef: -1}
+	attaches := func(k int) bool { return attachMatch(r, rawLine(k)) }
 	for i := range n {
 		line := rawLine(i)
 		var probe []byte
@@ -156,14 +158,7 @@ func chunkWith(r LanguageRules, src []byte, chunkSize int) []chunk.Chunk {
 		}
 		// Snap the boundary up over a contiguous attach block (so a
 		// function keeps its doc comment / @annotation / #[attr] / @decorator).
-		b := i
-		// b > 0, not b-1 >= 1: the latter halts at b==1, so an attach block
-		// (license header, module doc) that starts at line 0 and runs into the
-		// first definition marked isBoundary[1] — a line INSIDE the comment —
-		// producing a single-line first chunk holding only line 0 (audit #22).
-		for b > 0 && attachMatch(r, rawLine(b-1)) {
-			b--
-		}
+		b := walk.start(i, attaches)
 		isBoundary[b] = true
 	}
 
@@ -221,6 +216,38 @@ func chunkWith(r LanguageRules, src []byte, chunkSize int) []chunk.Chunk {
 		start = end
 	}
 	return out
+}
+
+// attachWalk finds where each definition's boundary snaps to: the first line of
+// the contiguous run of attach lines directly above it. Definitions arrive in
+// ascending line order, and a run that reaches back to the previous definition
+// line continues exactly as that definition's own walk did, so the walk resumes
+// from the remembered result instead of re-reading those lines. Without that, N
+// consecutive lines that are each both a definition and an attach line (Java's
+// "@interface A {}", a TypeScript "*gen() {}") cost O(N²) attach matches; with
+// it every line is tested at most once in total.
+type attachWalk struct {
+	prevDef, prevStart int // the last definition line walked from, and its result
+}
+
+// start returns the boundary line for the definition on line i: i itself, or
+// the first line of the attach run ending at line i-1. attaches(k) reports
+// whether line k glues onto what follows. Calls must come in ascending i.
+func (w *attachWalk) start(i int, attaches func(int) bool) int {
+	b := i
+	// b > 0, not b-1 >= 1: the latter halts at b==1, so an attach block
+	// (license header, module doc) that starts at line 0 and runs into the
+	// first definition marked isBoundary[1] — a line INSIDE the comment —
+	// producing a single-line first chunk holding only line 0 (audit #22).
+	for b > 0 && attaches(b-1) {
+		b--
+		if b == w.prevDef {
+			b = w.prevStart
+			break
+		}
+	}
+	w.prevDef, w.prevStart = i, b
+	return b
 }
 
 // anyMatch reports whether line matches any of res, skipping the regexp engine

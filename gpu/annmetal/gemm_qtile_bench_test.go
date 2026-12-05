@@ -89,7 +89,7 @@ func BenchmarkMetalGEMMKernels(b *testing.B) {
 			})
 			b.Run(fmt.Sprintf("N%d/M%d/qtile", n, M), func(b *testing.B) {
 				for b.Loop() {
-					be.runGEMM(M, n, bufs...)
+					be.runGEMM(M, n, K, dCodes, dQ, dScales, kBuf, nBuf, dQs, out, mBuf)
 				}
 				b.ReportMetric(float64(macs)/(float64(b.Elapsed().Nanoseconds())/float64(b.N)), "GMAC/s")
 			})

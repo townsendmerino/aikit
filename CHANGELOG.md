@@ -9,6 +9,155 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.87.0] — 2026-12-05
+
+`perfgate` VERDICT: FAIL — 1 regression(s) vs v1.86.1 across 95 shapes, confirmed on a second measurement
+
+sensitivity: 78/95 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 24274b2 vs v1.86.1, 2026-12-05 (09:49–10:08 PST), CPU boost off, under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+> **PERFGATE EXCEPTION: `BenchmarkQuantizeRowInt8/dispatched/K32`, +2.64% (23.5 → 24.1 ns a call) against its 2.0% floor, reproduced on the second
+> measurement. The other 94 shapes are flat or faster.** The code this benchmark times, `quantizeRowInt8Core` and the AVX2 quantizer behind it, is
+> byte-for-byte unchanged since v1.86.1 (`linalg/quant.go`, `linalg/quant_act_amd64.go` and `.s` have no diff; the functions are 270 and 162 bytes in
+> both test binaries). What moved is their placement. In v1.86.1's linalg test binary both start on a 64-byte boundary; in this one both start 32 bytes
+> into their line. The sibling `scalar/K32`, also unchanged code, moved the other way (−4.7%). Read as code layout, not a change to the quantizer. Where the
+> quantizer is used, this release's row split makes `goinfer`'s prompt reading faster (phi3-mini at `Q4_K`, 1.465× at 512 tokens). Released on this
+> exception by the owner's decision of 2026-12-05 (option 1 of three: release with this note; align the entry and re-run; re-run unchanged).
+
+RETRIEVAL: yes — vs v1.86.1, 47 of 136 changed files are in the retrieval zone (ann/flat_binary.go, ann/flat_binary_i8.go, ann/flat_binary_prefilter.go, ann/flat_i8_persist.go, and 43 more)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 24274b2 +dirty (2026-12-05T18:08:59Z) Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+
+### Added
+
+- `embed`: the GGUF reader dequantizes ggml type 42, `Q2_0` (64-element blocks: an f16 scale and 2-bit codes for −1, 0, +1, +2), as ggml's
+  `dequantize_row_q2_0` does. Unsloth's dynamic 2-bit quants use it for some expert tensors, and a file carrying one was refused at load. The
+  golden case in `testdata/iq_dequant_golden.json` is bit-identical to gguf-py's dequantization and to ggml's compiled C (1,280 values), and a
+  misread code order or scale position turns it red.
+
+### Changed
+
+- `linalg`: at M > 1, the per-32 activation quantizer behind the `Q4_K`, `Q5_K`, `Q6_K` and grouped `W8A8` products, and the `Q4_K`/`Q5_K` group
+  sums, split their rows over the workspace's workers (above `quantizeRowsInto`'s size threshold) instead of running on the calling goroutine
+  while the column fan-out waited. Every row is computed whole by one worker, so the results are the same bits; M = 1 is unchanged. In `goinfer`
+  on an AMD Ryzen 9 5900XT (boost off, 2026-12-05), phi3-mini at `Q4_K` reads a 512-token prompt 1.465× as fast (11.0 → 7.5 s, 10 of 10 pairs) and
+  a 3,900-token one 1.149× as fast (2 of 2); Qwen2.5-Coder-1.5B at `int4` is unchanged (1.003×); peak memory flat.
+- `linalg` (arm64, DotProd): the batched (M > 1) products for `Q4_K` weights and for int8 weights under per-32 activation scales run tiles of four
+  activation rows by two weight rows (`q4kTile4x2SDOT`, `i8Tile4x2SDOT`). They used to call a one-row dot for every row and column, decoding the
+  weight row again each time. The first `M &^ 3` rows of the quantized activation are interleaved by four bytes in place, so SDOT by element
+  accumulates one row per lane, and a weight row's scales and mins are decoded once per panel of rows. Every output equals the one-row oracle bit for bit
+  (`TestQ4KTile_matmulBitIdentical`, `TestI8Tile_matmulBitIdentical`); M < 4, the M mod 4 rows, cores without DotProd and other architectures are unchanged.
+  On an Apple M1 Pro, one core at M = 512: `Q4_K` 12.2 → 91.5 GMAC/s, per-32 int8 15.9 → 136.8. In `goinfer` on that machine (2026-12-04), phi3-mini at
+  `q4k` reads a 512-token prompt 5.75× as fast (24.8 → 4.3 s, 10 of 10 pairs) and a 3,900-token one 3.77× (2 of 2); decode is unchanged. Two readings are
+  open and being checked: macOS's peak footprint was 2.7% higher at 512 tokens while maximum resident size was level, and decode right after the
+  3,900-token prompt read slower in both runs. `BenchmarkKQuantPrefill` is a new perfgate family.
+
+### Fixed
+
+- `tools/skips` (preflight's `go test` row, CI's `skipcensus`): the child's stderr and the re-emitted log were written to one writer from two goroutines,
+  so preflight's buffer could lose the whole log, `--- FAIL` lines included; writes are serialized now. Compiler errors (`build-output` events) are
+  re-emitted, where a package that did not build used to show only `[build failed]`. The event stream is read without a line-length cap.
+- `tools/preflight`, `tools/gpugate`: a `gofmt` that could not start reported the tree as formatted; it is INCONCLUSIVE now, and a non-zero `gofmt` exit
+  is a FAIL. `tools/releasegate`: a `git tag` that failed read as "no previous tag", which skips `apidiff` and the API-additions check as a pass; it is
+  INCONCLUSIVE now.
+- `tools/preflight`: "no cgo deps in core graph" listed dependencies with cgo off while CI lists them with cgo on, so a quarantined module imported only
+  from a file that imports `"C"` passed preflight and failed CI. It lists with `CGO_ENABLED=1` now.
+- `tools/perfgate`: sub-benchmarks sharing a family and K/N but differing in M, group or kernel form overwrote one another, and only the last was judged;
+  colliding rows are keyed by their full names now (the default families' keys are unchanged). A value flag given last with no value panicked; it
+  is INCONCLUSIVE now.
+- `tools/perfgate`, `tools/releasegate`, `tools/roofline`: test binaries and apidiff baselines went to fixed names in the temp directory, so two runs at
+  once overwrote each other's files; each run uses a directory of its own.
+- `linalg` (arm64): `MatmulBTQ8Fused` and `MatmulBTQ8FusedInto` at K = 1024 tiled K at 768 where the reference `DequantizeRowsInt8Into` +
+  `MatmulBTInto` packs at 1024, so the documented bit-identity failed there. Both now decide on one shared predicate; results move at K = 1024 on arm64
+  only, to the reference's bits. amd64 is unchanged.
+- `linalg` (amd64): under per-32 activation scales, `MatmulBTBatchInto` over W8A8 weights could give an op different bits from its own `MatmulBTInto`
+  call, and different bits at a different worker count, after an op with an odd N. The grouped span now pairs columns from column 0 whatever shard it
+  runs; the serial per-op result does not move.
+- `linalg`: `WeightMat.MatmulBTW4A8Into` (amd64) documented that the split-half layout never changes a numeric result. Under per-group activation scales it
+  does, in the last bits; the doc now states what is bit-stable (per-row activations across layouts; each layout across worker counts) and what is not.
+  No result changes.
+- `linalg/elem` (arm64): `SoftmaxRowContractInto` and `SoftmaxRowScaledContractInto` returned NaN for a row of nothing but −Inf, where the contract
+  promises the uniform row amd64 already gave. The row is now decided in Go before any kernel; every other row is unchanged on both architectures.
+- `linalg/bitvec`: `HammingRows` validated no slice lengths, so on the assembly paths a short `codes` or `dst` was read or written past its end. It now
+  panics up front; the portable loop also reads only `q[:words]` when `q` is longer.
+- `linalg`, `linalg/attn`: the strided bounds checks of `MatmulQKAcc64`, `MatmulAVAcc64`, their `Group` forms and `MatmulBTAcc64Strided` computed the last
+  index in plain int arithmetic, so a stride whose product overflows passed the check with a cache far too short. The span is now overflow-checked and
+  refused by the entry's own panic.
+- `linalg`: K = 0 is the empty product on every int4 path. `int4Row4Usable` accepted a zero-column weight, which reached the arm64 row4 kernels and
+  panicked inside a worker; it now declines it. `QuantizeActQ` refused K = 0, so `MatmulBTBatchInto` over int4 weights with an activation group panicked
+  where the single-op entries return zeros; it now accepts it.
+- `gpu/annmetal`: an index whose codes span 4 GiB or more (`n × dim ≥ 2³²`) was scored from the wrong rows. The kernels computed a row's byte offset in
+  32 bits, so row `j` read the codes of row `j − 2³²/dim`, and `EnableGPU` accepted the index. The offsets are 64-bit now
+  (`TestMetalBig_rowOffsetPast4GiB`, opt-in with `AIKIT_GPU_BIG=1`).
+- `gpu/annmetal`: `QueryBatch` and `ScoreBatch` on a batch needing more than 2³² device threads (`M × N ≥ 2³⁰` at the usual SIMD width — a 4 GiB
+  score matrix) returned results built from a mostly unwritten score matrix, with no error: Metal keeps the low 32 bits of a wider dispatch and
+  still reports success. Such a batch now runs as several launches (`TestMetalGEMM_splitLaunchMatchesOneLaunch`, `TestMetalBig_batchPast32BitGrid`),
+  and an index with too many rows for one query block to fit is declined by `EnableGPU`, which leaves it on the CPU.
+- `gpu/encmetal`, `gpu/enccuda`: the resident int8-weight cache was keyed on the weight's address and length alone, so after a model was released
+  another model's weight of the same shape at the same address was multiplied with the old model's weights. An entry now also holds the weight's
+  scales and a sample of its codes, is served only when they match, and is replaced (its device buffer released) when they do not
+  (`TestEncMetal_q8AddressReusedByAnotherWeight`). The CUDA half is the same change and has not been run on a device.
+- `gpu/encmetal`, `gpu/enccuda`: when the device refused a larger scratch buffer, the backend fell back to the CPU for that call but kept the
+  released buffer and its old capacity, and the next call that fit used it after free. A refused allocation now leaves no buffer
+  (`TestEncMetal_growSurvivesARefusedAllocation`). The CUDA half, including the two pinned host staging buffers, has not been run on a device.
+- `gpu`: `CopyDeviceBatch` merged adjacent pairs that copy within one buffer even when a later pair read what an earlier one wrote, so the batch
+  differed from the same copies issued in order (and on CUDA became one overlapping device copy). Pairs within one buffer merge only while the merged
+  source and destination stay disjoint (`TestCoalesce_sameBufferChainMatchesInOrder`).
+- `gpu` (Metal): `NewBufferLen(0)`, `NewBufferBytes(0)`, `NewBufferLenOf(d, 0)` and `NewBufferOf` with an empty slice panicked with "out of memory";
+  they return an empty buffer. `Buffer.Floats`, `U32s` and `U16s` on a buffer counted in bytes or built from a narrower element type returned a slice
+  two or four times longer than the allocation; the views are cut to what the buffer holds (`TestEmptyBufferConstructors`,
+  `TestTypedViewsStayInsideTheAllocation`).
+- `embed` (byte-level BPE): the GPT-2 pre-tokenizer now splits as HF `tokenizers` does. A whitespace run before a quote gives its last space to the
+  quote, so an indented `    'title': …` line splits as `" '"`, `"title"` instead of `" 't"`, `"itle"`. `\s` is now Unicode White_Space, so NBSP and
+  the other Unicode spaces are whitespace and not punctuation. `add_prefix_space = true` on a `ByteLevel` pre-tokenizer is honoured (it was read as false),
+  and `use_regex = false` fails the load. On the granite-embedding tokenizer, 11 of 2,427 inputs (mostly indented code) used to differ from HF; none do now.
+- `embed` (WordPiece): `clean_text` drops private-use characters (Unicode Co, such as Nerd Font glyphs and U+F8FF), as HF does, instead of turning the
+  word they touch into `[UNK]`.
+- `embed` (Unigram): the XLM-R / e5 pre-tokenizer (`WhitespaceSplit` + `Metaspace`) no longer prepends a second `▁` to a word that already starts with one.
+- `embed` (BPE, Unigram): an added token's `lstrip` / `rstrip` flags are honoured, so the whitespace before RoBERTa's, granite's and XLM-R's `<mask>` is
+  dropped as it is in HF.
+- `embed`: `DequantMXFP4Blocks`, `GGUFFile.RowDequantizer`'s range check and `Tensor.SubF32` return their range errors for a count or start near
+  `math.MaxInt` instead of panicking. `Tensor.SubF32Transposed` returns at once when `cols` is 0 (it used to loop over `rows`). `GGUFFile.TensorBytes`
+  and `ReleaseTensors` reject a tensor whose dim product overflows, as `Tensor` does. A safetensors shape with a zero dim loads wherever the zero is
+  (`[8, 0]` was rejected while `[0, 8]` loaded). A sharded safetensors checkpoint takes each tensor from the shard its `weight_map` names, even when
+  another shard also holds that name.
+- `encoder` (RoBERTa family): position ids follow `create_position_ids_from_input_ids`, so a pad id inside the input (the literal text `<pad>`) takes
+  position `padding_idx` and does not shift the tokens after it. `camembert` and `data2vec-text` checkpoints get the RoBERTa position offset (they
+  loaded with none). BERT-family outputs are unchanged.
+- `encoder`: `CrossEncoder` pair truncation matches HF's `longest_first` on an odd budget: the longer side keeps the spare token (every 512-position
+  cross-encoder has a budget of 509).
+- `encoder`: `LoadCrossEncoder` returns an error, and `SPLADE.Expand` returns one, when the checkpoint's `tokenizer.json` is absent or unsupported (both
+  panicked). `Load` and `LoadWeights` close the checkpoint's mapping when they fail after mapping it. A negative dim in `config.json` is a load error.
+  `BERT.Embed` and `GTE.Embed` return the zero vector for empty ids under CLS pooling, as they do under mean pooling (CLS panicked). A
+  `1_Pooling/config.json` that selects `weightedmean` or `lasttoken` pooling is an unsupported-mode error instead of silently using the default.
+- `ann`: HNSW left exact duplicate vectors unreachable. Every similarity tie in edge selection went to the lower id, so each copy linked to the same
+  lowest-id copies, those pruned the newcomer back out, and every copy after the first 2·M+1 had no layer-0 in-edge: 500 identical vectors answered
+  `Query(v, 100)` with 34 hits. An exact tie at layer 0 now goes to the candidate with fewer incoming edges, then the lower id. Graphs whose similarities
+  never tie are built byte-for-byte as before (the pinned campaign and format hashes are unchanged); an index built over data with exact duplicates
+  gets a different graph in which every copy has incoming edges. Search results keep their ascending-id tie order.
+- `ann`: an int8 HNSW of one to three vectors could not be loaded from its own `MarshalBinary` or `WriteTo` output (the loader bounded `dim` at four
+  bytes a component). `Load` refused an index built with an `EfSearch` or `EfConstruction` above 1<<20, which `NewHNSW` accepts; it now takes any
+  non-negative int32, and `NewHNSW` clamps the two efs and `M` to what the format stores, which changes no result. `Load` accepted `m0 = 0`, after which
+  `Add` inserted unreachable nodes; `m0` is now at least `M`. The v5 graph reader's list counts could wrap on a 32-bit target.
+- `ann`: `MarshalBinary` on a closed `LoadFlatI8Mmap` or `LoadHNSWMmap` index, and `HNSW.WriteTo`, returned a truncated blob and a nil error; they now
+  return an error, as `FlatI8.WriteTo` did.
+- `ann`: `FlatBinary` and `FlatBinaryI8` with a huge overquery could wrap `k·overquery` to a small count and return too few hits (none at overquery
+  1<<62, k = 4). The candidate count is now bounded by division.
+- `topk`: `New` and `Reset` reserved a heap of `k` slots, so `bm25`'s `TopK`/`TopKFilter`, `sparse.Query` and `late`'s `Query` allocated O(k) for a
+  k far above the corpus (96 MiB at k = 4M on a three-document index) and panicked at `k = math.MaxInt`. The reservation is capped at 1,024 and the heap
+  grows as items arrive; results and allocations at ordinary k are unchanged.
+- `bm25`, `sparse`: the shared scoring accumulator cleared only the current query's stamps when its generation counter wrapped (once per 2^32
+  queries), so stamps left by a larger index could later make a document read as already scored and drop out of the results.
+- `bm25`: `Tokenize` stored lowered-token offsets as int32, so one call on about 1.1 GB of text needing case folding panicked or returned the wrong
+  bytes. The offsets are int.
+- `fuse`: `RSFWeighted` (and `RSF`) let a NaN score make its item's fused score NaN, which mis-ordered the other items, and a NaN first in a ranking
+  poisoned the whole ranking; a NaN score now takes no part in the min-max and contributes 0, as an absent item does. Finite scores whose spread
+  overflows to +Inf normalized to NaN; that case is now computed on halved values. Other inputs fuse exactly as before.
+- `chunk/regex`: definition lines that also match an attach pattern (Java `@interface A {}`, a TypeScript `*gen() {}`) made the attach walk
+  quadratic: 8,000 such lines took 14 s. The walk resumes from the previous definition; the chunks are unchanged.
+- `chunk`, `chunk/markdown`: `ChunkFile` sent `.mdx` and `.markdown` files to the line chunker (`chunk.Language` mapped only `.md` to `markdown`). A
+  line opening with three backticks followed by another backtick (an inline code span) was taken for a fence that never closed, swallowing every later
+  heading. A `#` line or setext underline at four or more columns of indent (an indented code line) was taken for a heading.
+
 ## [1.86.1] — 2026-12-04
 
 `perfgate` VERDICT: PASS — no regression vs v1.86.0 above each shape's floor — 72/93 shapes resolve the 5.0% class
@@ -6496,7 +6645,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.86.1...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.87.0...HEAD
+[1.87.0]: https://github.com/townsendmerino/aikit/compare/v1.86.1...v1.87.0
 [1.86.1]: https://github.com/townsendmerino/aikit/compare/v1.86.0...v1.86.1
 [1.86.0]: https://github.com/townsendmerino/aikit/compare/v1.85.0...v1.86.0
 [1.85.0]: https://github.com/townsendmerino/aikit/compare/v1.84.0...v1.85.0

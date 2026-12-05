@@ -159,10 +159,14 @@ func classifyContentLine(body []byte) lineKind {
 	if len(trimmed) == 0 {
 		return lineBlank
 	}
+	// Four or more columns of indent make an indented code line (or a
+	// paragraph continuation), never a heading or a setext underline: a shell
+	// comment in an indented code block is not a section boundary.
+	headingIndent := indentColumns(body[:len(body)-len(trimmed)]) < 4
 
 	// ATX heading: 1-6 `#`s followed by space/tab/EOL. We deliberately
 	// reject `#foo` (no space) to match CommonMark.
-	if trimmed[0] == '#' {
+	if headingIndent && trimmed[0] == '#' {
 		hashCount := 0
 		for hashCount < len(trimmed) && hashCount < 7 && trimmed[hashCount] == '#' {
 			hashCount++
@@ -175,7 +179,7 @@ func classifyContentLine(body []byte) lineKind {
 	}
 
 	// Setext underline: only `=`s or only `-`s, with at least one char.
-	if (trimmed[0] == '=' || trimmed[0] == '-') && isAllSameNonEmpty(trimmed, trimmed[0]) {
+	if headingIndent && (trimmed[0] == '=' || trimmed[0] == '-') && isAllSameNonEmpty(trimmed, trimmed[0]) {
 		return lineSetextUnderline
 	}
 
@@ -197,6 +201,20 @@ func classifyContentLine(body []byte) lineKind {
 	}
 
 	return lineText
+}
+
+// indentColumns is the width of a run of leading spaces and tabs, with a
+// tab advancing to the next multiple of 4 as CommonMark counts it.
+func indentColumns(ws []byte) int {
+	col := 0
+	for _, c := range ws {
+		if c == '\t' {
+			col += 4 - col%4
+		} else {
+			col++
+		}
+	}
+	return col
 }
 
 // detectCodeFence returns (fenceChar, runLen) if body is a code fence
@@ -224,6 +242,12 @@ func detectCodeFence(body []byte) (byte, int) {
 		i++
 	}
 	if runLen < 3 {
+		return 0, 0
+	}
+	// A backtick fence's info string may not contain a backtick (CommonMark
+	// §4.5): "```npm i``` installs it" opens an inline code span, not a fence,
+	// and taking it for one would hide every heading after it.
+	if c == '`' && bytes.IndexByte(body[i:], '`') >= 0 {
 		return 0, 0
 	}
 	return c, runLen

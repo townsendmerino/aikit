@@ -1,6 +1,10 @@
 package bitvec
 
-import "math/bits"
+import (
+	"math/bits"
+
+	"github.com/townsendmerino/aikit/linalg/internal/shape"
+)
 
 // Binary (1-bit) quantization: each float32 component becomes one sign bit, and
 // the similarity proxy is the Hamming distance between the packed codes.
@@ -58,8 +62,22 @@ func packSignBits(dst []uint64, src []float32, n, dim int) {
 // destination is the point: the caller scans it right after this returns, and
 // at n = 10⁶ the difference is a 2 MB pass instead of 8 MB.
 //
+// q must hold at least words words (only q[:words] is read), codes at least
+// n·words and dst at least n; a shorter slice or a negative words or n panics
+// in every build, before any kernel runs, since the assembly kernels trust
+// the lengths.
+//
 // Output contract: overwrites dst; do not pre-zero. Covers dst[:n].
 func HammingRows(q, codes []uint64, words, n int, dst []uint16) {
+	if words < 0 || n < 0 {
+		panic("linalg: HammingRows negative dims")
+	}
+	if n == 0 || words == 0 {
+		return
+	}
+	shape.RequireLen("HammingRows", "q", len(q), words)
+	shape.RequireLen("HammingRows", "codes", len(codes), shape.Mul(n, words))
+	shape.RequireLen("HammingRows", "dst", len(dst), n)
 	hammingRows(q, codes, words, n, dst)
 }
 
@@ -110,7 +128,7 @@ func hammingRowsGeneric(q, codes []uint64, words, n int, dst []uint16) {
 		for i := range n {
 			base := i * words
 			s := 0
-			for j, qj := range q {
+			for j, qj := range q[:words] {
 				s += bits.OnesCount64(c[base+j] ^ qj)
 			}
 			dst[i] = uint16(s)

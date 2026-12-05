@@ -161,9 +161,10 @@ func checkWrapInt4(name string, q4 []byte, nScales, rows, cols, group int) {
 // int4Row4Usable reports whether this core runs the row4 kernel for this shape: the gate RepackInt4Row4
 // applies before setting q4Row4, and the one PreferredInt4Layout reports as LayoutRow4. A repacked-only
 // weight (WrapInt4 or RepackInt4InPlace with LayoutRow4) has no canonical bytes to fall back to, so it is
-// checked before anything is built or written.
+// checked before anything is built or written. cols = 0 is declined: the row4 kernels index a group's first
+// byte unconditionally, and the canonical path already serves the empty product (dst all zero).
 func int4Row4Usable(rows, cols, group int) bool {
-	return row4Usable() && group == 32 && rows%4 == 0 && cols%group == 0
+	return row4Usable() && group == 32 && rows%4 == 0 && cols > 0 && cols%group == 0
 }
 
 // int4SplitHalfUsable is int4Row4Usable's amd64 split-half twin: the gate RepackInt4SplitHalf applies (AVX2

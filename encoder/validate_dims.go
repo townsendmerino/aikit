@@ -18,8 +18,8 @@ import "fmt"
 // so a validation failure says which loader rejected the checkpoint.
 func validateDims(who string, hidden, heads, layers, intermediate int, requireEvenHeadDim bool) error {
 	switch {
-	case hidden == 0 || heads == 0 || layers == 0 || intermediate == 0:
-		return fmt.Errorf("encoder: %s config missing a required dim (hidden=%d heads=%d layers=%d intermediate=%d)",
+	case hidden <= 0 || heads <= 0 || layers <= 0 || intermediate <= 0:
+		return fmt.Errorf("encoder: %s config has a missing or non-positive dim (hidden=%d heads=%d layers=%d intermediate=%d)",
 			who, hidden, heads, layers, intermediate)
 	case hidden%heads != 0:
 		return fmt.Errorf("encoder: %s hidden %d not divisible by heads %d", who, hidden, heads)

@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/rand"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -275,5 +276,82 @@ func TestThreshold_matchesPush(t *testing.T) {
 					k, i, predicted, got, score)
 			}
 		}
+	}
+}
+
+// TestNew_hugeK: k is an upper bound, not a size — New(math.MaxInt) must not
+// panic, and a k far above the item count must reserve memory for the items, not
+// for k. Reset takes the same path.
+func TestNew_hugeK(t *testing.T) {
+	for _, k := range []int{math.MaxInt, 4 << 20} {
+		s := New[int](k)
+		if c := cap(s.heap); c > maxInitialCap {
+			t.Errorf("New(%d) reserved cap %d, want <= %d", k, c, maxInitialCap)
+		}
+		s.Push(1, 1)
+		s.Push(2, 2)
+		if got := s.Result(); len(got) != 2 || got[0].Item != 2 || got[1].Item != 1 {
+			t.Errorf("New(%d): Result = %v, want [2 1]", k, got)
+		}
+		s.Reset(k)
+		if c := cap(s.heap); c > maxInitialCap {
+			t.Errorf("Reset(%d) reserved cap %d, want <= %d", k, c, maxInitialCap)
+		}
+		if s.Len() != 0 {
+			t.Errorf("Reset(%d): Len = %d, want 0", k, s.Len())
+		}
+	}
+}
+
+// TestPush_growsPastInitialCap: a k above maxInitialCap keeps exactly the same
+// items, in the same order, as an exhaustive sort — the heap grows by append.
+func TestPush_growsPastInitialCap(t *testing.T) {
+	const n, k = 3 * maxInitialCap, 2*maxInitialCap + 7
+	rng := rand.New(rand.NewSource(7))
+	scores := make([]float64, n)
+	for i := range scores {
+		scores[i] = float64(rng.Intn(500)) // many ties: exercises the first-seen rule
+	}
+	s := New[int](k)
+	for i, sc := range scores {
+		s.Push(i, sc)
+	}
+	got := s.Result()
+	ids := make([]int, n)
+	for i := range ids {
+		ids[i] = i
+	}
+	// Reference: score descending, first-seen (lower id) first on a tie.
+	sortIDs := func(a, b int) int { return Cmp(a, b, scores[a], scores[b]) }
+	slices.SortFunc(ids, sortIDs)
+	if len(got) != k {
+		t.Fatalf("Result len = %d, want %d", len(got), k)
+	}
+	gotIDs := map[int]bool{}
+	for i, r := range got {
+		if r.Score != scores[ids[i]] {
+			t.Fatalf("Result[%d].Score = %v, want %v", i, r.Score, scores[ids[i]])
+		}
+		gotIDs[r.Item] = true
+	}
+	for _, id := range ids[:k] {
+		if !gotIDs[id] {
+			t.Fatalf("item %d (score %v) is in the reference top %d but not retained", id, scores[id], k)
+		}
+	}
+}
+
+// TestPush_noAllocsAtOrdinaryK: at an ordinary k the reserved heap holds every
+// retained item, so a Reset-and-refill cycle allocates nothing.
+func TestPush_noAllocsAtOrdinaryK(t *testing.T) {
+	s := New[int](10)
+	allocs := testing.AllocsPerRun(100, func() {
+		s.Reset(10)
+		for i := range 200 {
+			s.Push(i, float64(i%37))
+		}
+	})
+	if allocs != 0 {
+		t.Errorf("Reset+Push at k=10 allocated %v times per run, want 0", allocs)
 	}
 }
