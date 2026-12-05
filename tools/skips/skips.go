@@ -18,6 +18,7 @@ package skips
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,6 +28,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Result is the tally of one `go test` run.
@@ -83,9 +85,15 @@ var reReason = regexp.MustCompile(`^\s+\S+\.go:\d+:\s*(.*)$`)
 // to out, and returns the tally. extraEnv is appended to the inherited environment per call
 // (CI passes nil — the ambient toolchain; preflight passes GOWORK=off for parity with its
 // other checks). It never fails the run itself — ExitCode carries go test's verdict. A build
-// error (no JSON) still streams and still returns the non-zero code.
+// error still streams (as build-output events, or as plain text on stderr from an older
+// toolchain) and still returns the non-zero code. A failure to read go test's output is
+// returned as an error, after the child has been reaped.
+//
+// out is written from two goroutines (the event loop, and os/exec's copy of the child's
+// stderr); Run serializes every write, so out need not be safe for concurrent use.
 func Run(dir string, extraEnv, args []string, out io.Writer) (Result, error) {
 	res := Result{ByReason: map[string]int{}, Examples: map[string]string{}}
+	w := &lockedWriter{w: out}
 	full := append([]string{"test", "-json"}, args...)
 	cmd := exec.Command("go", full...)
 	cmd.Dir = dir
@@ -94,55 +102,14 @@ func Run(dir string, extraEnv, args []string, out io.Writer) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	cmd.Stderr = out // build errors and non-JSON diagnostics pass straight through
+	cmd.Stderr = w // build errors and non-JSON diagnostics pass straight through
 	if err := cmd.Start(); err != nil {
 		return res, err
 	}
 
-	// buffered per-test output, so a skip can be attributed to the reason text that preceded
-	// it. Keyed by package+test; cleared on that test's terminal event to bound memory.
-	buf := map[string][]string{}
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024) // test output lines can be long
-	for sc.Scan() {
-		line := sc.Bytes()
-		var ev testEvent
-		if json.Unmarshal(line, &ev) != nil {
-			fmt.Fprintln(out, string(line)) // not JSON — pass it through unchanged
-			continue
-		}
-		key := ev.Package + "\x00" + ev.Test
-		switch ev.Action {
-		case "output":
-			io.WriteString(out, ev.Output) //nolint:errcheck // reproduce the normal go-test log; a write error on the log is not a test result
-			if ev.Test != "" {
-				buf[key] = append(buf[key], ev.Output)
-			}
-		case "skip":
-			if ev.Test != "" {
-				res.Skipped++
-				cat := category(reasonFrom(buf[key]))
-				res.ByReason[cat]++
-				if _, ok := res.Examples[cat]; !ok {
-					res.Examples[cat] = reasonFrom(buf[key])
-				}
-				delete(buf, key)
-			}
-		case "pass":
-			if ev.Test != "" {
-				res.Passed++
-				delete(buf, key)
-			} else {
-				res.Packages++
-			}
-		case "fail":
-			if ev.Test != "" {
-				res.Failed++
-				delete(buf, key)
-			} else {
-				res.Packages++
-			}
-		}
+	rerr := res.read(stdout, w)
+	if rerr != nil {
+		io.Copy(io.Discard, stdout) //nolint:errcheck // drain so the child can exit; rerr already records the failure
 	}
 	werr := cmd.Wait()
 	res.ExitCode = 0
@@ -153,7 +120,86 @@ func Run(dir string, extraEnv, args []string, out io.Writer) (Result, error) {
 			res.ExitCode = -1
 		}
 	}
-	return res, sc.Err()
+	return res, rerr
+}
+
+// read consumes a `go test -json` stream from r, re-emitting it to out and tallying it into
+// res. It reads whole lines of any length (a line cap would stop the loop early and leave the
+// child blocked on a full pipe) and returns any error other than io.EOF.
+func (res *Result) read(r io.Reader, out io.Writer) error {
+	// buffered per-test output, so a skip can be attributed to the reason text that preceded
+	// it. Keyed by package+test; cleared on that test's terminal event to bound memory.
+	buf := map[string][]string{}
+	rd := bufio.NewReader(r)
+	for {
+		line, err := rd.ReadBytes('\n')
+		if len(line) > 0 {
+			res.event(out, buf, bytes.TrimRight(line, "\r\n"))
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// event re-emits one line of `go test -json` output to out and tallies it.
+func (res *Result) event(out io.Writer, buf map[string][]string, line []byte) {
+	var ev testEvent
+	if json.Unmarshal(line, &ev) != nil {
+		fmt.Fprintln(out, string(line)) // not JSON — pass it through unchanged
+		return
+	}
+	key := ev.Package + "\x00" + ev.Test
+	switch ev.Action {
+	case "output":
+		io.WriteString(out, ev.Output) //nolint:errcheck // reproduce the normal go-test log; a write error on the log is not a test result
+		if ev.Test != "" {
+			buf[key] = append(buf[key], ev.Output)
+		}
+	case "build-output":
+		// The compiler's messages for a package that does not build (keyed by ImportPath, not
+		// Package); the package's own "FAIL … [build failed]" line follows as an output event.
+		io.WriteString(out, ev.Output) //nolint:errcheck // as for "output"
+	case "skip":
+		if ev.Test != "" {
+			res.Skipped++
+			cat := category(reasonFrom(buf[key]))
+			res.ByReason[cat]++
+			if _, ok := res.Examples[cat]; !ok {
+				res.Examples[cat] = reasonFrom(buf[key])
+			}
+			delete(buf, key)
+		}
+	case "pass":
+		if ev.Test != "" {
+			res.Passed++
+			delete(buf, key)
+		} else {
+			res.Packages++
+		}
+	case "fail":
+		if ev.Test != "" {
+			res.Failed++
+			delete(buf, key)
+		} else {
+			res.Packages++
+		}
+	}
+}
+
+// lockedWriter serializes writes to w.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
 
 // reasonFrom returns the last `file.go:NN:` message in a test's captured output (the t.Skip
