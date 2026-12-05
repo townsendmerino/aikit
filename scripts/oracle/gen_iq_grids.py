@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""gen_iq_grids.py — emit embed/iq_grids.go: the IQ* dequant codebooks and the
-shared sign table, dumped verbatim from llama.cpp's gguf Python reference so they
-are byte-exact (no hand transcription of the ggml constant tables).
+"""gen_iq_grids.py — emit internal/ggmltab/iq_grids.go: the IQ* dequant codebooks
+and the shared sign table, dumped verbatim from llama.cpp's gguf Python reference so
+they are byte-exact (no hand transcription of the ggml constant tables). embed and
+linalg both read them from there.
 
 Grids (sign-free magnitudes; the per-element sign comes from the block at dequant
 time):
@@ -16,16 +17,19 @@ the count of set bits even (IQ2_XXS, IQ2_XS and IQ3_XXS read signs through it).
 
 Each table is stored base64 and decoded once at package init.
 
-With --ggml-common PATH (llama.cpp's ggml/src/ggml-common.h), every table is also
+--ggml-common PATH (llama.cpp's ggml/src/ggml-common.h) is required: every table is
 compared byte for byte against the C table of the same name, so gguf-py's packed
-form and ggml's own constants are proven to agree.
+form and ggml's own constants are proven to agree, and the SHA-256 of each C table
+is written to internal/ggmltab/iq_grids_pin_test.go, which pins the Go tables to
+ggml's source.
 
-Usage:  .venv/bin/python scripts/oracle/gen_iq_grids.py [--ggml-common PATH]
+Usage:  .venv/bin/python scripts/oracle/gen_iq_grids.py --ggml-common PATH
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import re
 import textwrap
 from pathlib import Path
@@ -38,14 +42,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 # (Go name, gguf-py class, qtype, ggml-common.h table, C element type, entries × width)
 GRIDS = [
-    ("iq2xxsGrid", IQ2_XXS, T.IQ2_XXS, "iq2xxs_grid", "uint64_t", (256, 8)),
-    ("iq2xsGrid", IQ2_XS, T.IQ2_XS, "iq2xs_grid", "uint64_t", (512, 8)),
-    ("iq2sGrid", IQ2_S, T.IQ2_S, "iq2s_grid", "uint64_t", (1024, 8)),
-    ("iq3xxsGrid", IQ3_XXS, T.IQ3_XXS, "iq3xxs_grid", "uint32_t", (256, 4)),
-    ("iq3sGrid", IQ3_S, T.IQ3_S, "iq3s_grid", "uint32_t", (512, 4)),
-    ("iq1sGrid", IQ1_S, T.IQ1_S, "iq1s_grid", "uint64_t", (2048, 8)),
+    ("IQ2XXSGrid", IQ2_XXS, T.IQ2_XXS, "iq2xxs_grid", "uint64_t", (256, 8)),
+    ("IQ2XSGrid", IQ2_XS, T.IQ2_XS, "iq2xs_grid", "uint64_t", (512, 8)),
+    ("IQ2SGrid", IQ2_S, T.IQ2_S, "iq2s_grid", "uint64_t", (1024, 8)),
+    ("IQ3XXSGrid", IQ3_XXS, T.IQ3_XXS, "iq3xxs_grid", "uint32_t", (256, 4)),
+    ("IQ3SGrid", IQ3_S, T.IQ3_S, "iq3s_grid", "uint32_t", (512, 4)),
+    ("IQ1SGrid", IQ1_S, T.IQ1_S, "iq1s_grid", "uint64_t", (2048, 8)),
 ]
-SIGNED = {"iq1sGrid"}
+SIGNED = {"IQ1SGrid"}
 
 
 def grid_bytes(cls, qtype, shape, signed: bool) -> bytes:
@@ -73,7 +77,7 @@ def wrap_b64(b: bytes) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ggml-common", type=Path, help="llama.cpp ggml/src/ggml-common.h to cross-check against")
+    ap.add_argument("--ggml-common", type=Path, required=True, help="llama.cpp ggml/src/ggml-common.h to cross-check and pin against")
     args = ap.parse_args()
 
     tables = [(go, grid_bytes(cls, qt, shape, go in SIGNED), cname, ctype, shape) for go, cls, qt, cname, ctype, shape in GRIDS]
@@ -81,38 +85,44 @@ def main() -> int:
     assert len(ksigns) == 128, len(ksigns)
     assert all(bin(b).count("1") % 2 == 0 and (b & 0x7F) == i for i, b in enumerate(ksigns)), "ksigns is not i | parity(i)<<7"
 
-    if args.ggml_common:
-        src = args.ggml_common.read_text()
-        for go, b, cname, ctype, _ in tables:
-            assert c_table(src, cname, ctype) == b, f"{go}: gguf-py and ggml-common.h {cname} disagree"
-        assert c_table(src, "ksigns_iq2xs", "uint8_t") == ksigns, "ksigns: gguf-py and ggml-common.h disagree"
-        print(f"cross-checked {len(tables) + 1} tables against {args.ggml_common}")
+    src = args.ggml_common.read_text()
+    pins = []
+    for go, b, cname, ctype, _ in tables:
+        c = c_table(src, cname, ctype)
+        assert c == b, f"{go}: gguf-py and ggml-common.h {cname} disagree"
+        pins.append((go, cname, hashlib.sha256(c).hexdigest()))
+    c = c_table(src, "ksigns_iq2xs", "uint8_t")
+    assert c == ksigns, "ksigns: gguf-py and ggml-common.h disagree"
+    pins.append(("KSignsIQ2XS", "ksigns_iq2xs", hashlib.sha256(c).hexdigest()))
+    print(f"cross-checked {len(tables) + 1} tables against {args.ggml_common}")
 
     decls = []
     consts = []
     for go, b, cname, _, (n, w) in tables:
         kind = "int8 values" if go in SIGNED else "int8 magnitudes"
-        decls.append(f"// {go} is ggml's {cname}: {n} entries of {w} {kind}.\nvar {go} = decodeGrid({go}B64)\n")
-        consts.append(f'const {go}B64 = "" +\n{wrap_b64(b)}\n')
+        lo = cname.replace("_grid", "Grid")
+        decls.append(f"// {go} is ggml's {cname}: {n} entries of {w} {kind}.\nvar {go} = decodeGrid({lo}B64)\n")
+        consts.append(f'const {lo}B64 = "" +\n{wrap_b64(b)}\n')
 
     out = f'''// Code generated by scripts/oracle/gen_iq_grids.py; DO NOT EDIT.
 // IQ* dequant codebooks and the shared sign table, dumped byte-exact from llama.cpp's
 // gguf Python reference (gguf.quants). Grid values are sign-free magnitudes, whose
-// per-element sign comes from each block's sign bits, except iq1sGrid's, which are signed.
+// per-element sign comes from each block's sign bits, except IQ1SGrid's, which are signed.
+// The tables are shared state: read them, never write them.
 
-package embed
+package ggmltab
 
 import "encoding/base64"
 
 {chr(10).join(decls)}
-// ksignsIQ2XS is ggml's ksigns_iq2xs: a 7-bit sign index to 8 sign bits (bit j negates element j);
+// KSignsIQ2XS is ggml's ksigns_iq2xs: a 7-bit sign index to 8 sign bits (bit j negates element j);
 // bit 7 makes the count of set bits even.
-var ksignsIQ2XS = decodeBytes(ksignsIQ2XSB64)
+var KSignsIQ2XS = decodeBytes(ksignsIQ2XSB64)
 
 func decodeBytes(s string) []byte {{
 \tb, err := base64.StdEncoding.DecodeString(s)
 \tif err != nil {{
-\t\tpanic("embed: bad IQ table: " + err.Error())
+\t\tpanic("ggmltab: bad IQ table: " + err.Error())
 \t}}
 \treturn b
 }}
@@ -130,8 +140,46 @@ func decodeGrid(s string) []int8 {{
 const ksignsIQ2XSB64 = "" +
 {wrap_b64(ksigns)}
 '''
-    dst = REPO_ROOT / "embed" / "iq_grids.go"
+    dst = REPO_ROOT / "internal" / "ggmltab" / "iq_grids.go"
     dst.write_text(out)
+    rows = "\n".join(f'\t\t{{"{go} ({cname})", gridBytes({go}), "{h}"}},' if go != "KSignsIQ2XS" else f'\t\t{{"{go} ({cname})", {go}, "{h}"}},' for go, cname, h in pins)
+    pin = f'''// Code generated by scripts/oracle/gen_iq_grids.py; DO NOT EDIT.
+
+package ggmltab
+
+import (
+\t"crypto/sha256"
+\t"encoding/hex"
+\t"testing"
+)
+
+// TestTables_matchGGMLSource pins every table to ggml's own C constants: each hash is the SHA-256 of the
+// C table in ggml/src/ggml-common.h, read element by element as the little-endian bytes of its declared
+// type. A hand edit of a table, or a regeneration from a gguf-py that disagrees with ggml, fails here.
+func TestTables_matchGGMLSource(t *testing.T) {{
+\tfor _, c := range []struct {{
+\t\tname string
+\t\tdata []byte
+\t\twant string
+\t}}{{
+{rows}
+\t}} {{
+\t\tsum := sha256.Sum256(c.data)
+\t\tif got := hex.EncodeToString(sum[:]); got != c.want {{
+\t\t\tt.Errorf("%s: sha256 %s, want %s (ggml-common.h)", c.name, got, c.want)
+\t\t}}
+\t}}
+}}
+
+func gridBytes(g []int8) []byte {{
+\tb := make([]byte, len(g))
+\tfor i, v := range g {{
+\t\tb[i] = byte(v)
+\t}}
+\treturn b
+}}
+'''
+    (dst.parent / "iq_grids_pin_test.go").write_text(pin)
     sizes = ", ".join(f"{go} {len(b)}" for go, b, *_ in tables)
     print(f"wrote {dst.relative_to(REPO_ROOT)} ({sizes}, ksignsIQ2XS {len(ksigns)} bytes)")
     return 0

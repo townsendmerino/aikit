@@ -425,6 +425,9 @@ no such consumer has surfaced yet.
 - `embed.Tensor.SubF32Transposed` — the same read for a slice stored with its two
   axes swapped: one `[rows, cols]` matrix of the stack, returned transposed in a
   fresh slice. Experimental with `SubF32`.
+- `embed.GGUFFile.LowBitRaw` — a low-bit GGUF tensor's raw blocks and ggml type
+  name (`Q2_0`, `MXFP4`, `NVFP4`, `IQ1_S`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`), aliasing
+  the mapping, for `linalg.WrapGGML`. New surface.
 - `encoder.CrossEncoder.ScoreBatch` — the batch form of `CrossEncoder.Score`
   (7.56× over a `Score` loop at 50 documents, bit-identical scores). Covered by
   `CrossEncoder`'s existing Experimental status; listed here so the batch API is

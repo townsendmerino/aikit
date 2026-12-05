@@ -274,6 +274,14 @@ func tinyOtherAdapters() []kernreg.Adapter {
 		toAd("Q4KRowBytes", toQK(), func(_ *kernreg.Placer, s toShape) []any { return []any{Q4KRowBytes(s.C)} }),
 		toAd("Q5KRowBytes", toQK(), func(_ *kernreg.Placer, s toShape) []any { return []any{Q5KRowBytes(s.C)} }),
 		toAd("Q6KRowBytes", toQK(), func(_ *kernreg.Placer, s toShape) []any { return []any{Q6KRowBytes(s.C)} }),
+		toAd("GGMLRowBytes", toQK(), func(_ *kernreg.Placer, s toShape) []any {
+			var out []any
+			for _, f := range ggmlFormats {
+				n, ok := GGMLRowBytes(f.kind, s.C)
+				out = append(out, n, ok)
+			}
+			return out
+		}),
 		toAd("PreferredInt4Layout", toRCG(), func(_ *kernreg.Placer, s toShape) []any {
 			return []any{PreferredInt4Layout(s.R, s.C, s.G)}
 		}),
@@ -310,7 +318,7 @@ var tinyOtherExempt = func() map[string]string {
 		"ParallelThreshold": config, "ParallelWidth": config, "W4A8RowFoldForTest": config,
 		"SetActQuantGroup": config, "SetParallelThreshold": config,
 		"SetParallelWidth": config, "SetW4A8RowFoldForTest": config,
-		"Kind.String": scalar, "Layout.String": scalar,
+		"Kind.String": scalar, "Layout.String": scalar, "IsGGMLKind": scalar,
 		"ActiveKernels": report, "ForcedFallbacks": report, "KQuantNative": report,
 		"SelfCheck": report, "SelfCheckReport.OK": report, "Mismatch.String": report,
 	}

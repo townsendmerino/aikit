@@ -19,7 +19,7 @@ Four rules generate most of the structure:
    and fails, naming the edge, when the tree and the list disagree
    (§ Package DAG). Eight packages import nothing but the stdlib and
    `golang.org/x`; the longest chain in the library is three imports
-   (`hybrid` → `ann` → `linalg` → `mmap`). Four Go-internal packages
+   (`hybrid` → `ann` → `linalg` → `mmap`). Five Go-internal packages
    (invisible to importers) hold what several packages must share: `bm25` and
    `sparse` share `internal/accum` (a pooled scoring accumulator); `ann`, `bm25`
    and `embed` share `internal/cursor` (the bounds-checked little-endian reader
@@ -27,7 +27,9 @@ Four rules generate most of the structure:
    and `linalg` reads its CPU-feature flags from `internal/cpufeat`, one copy
    that `SelfCheck`'s repair and the `aikit_no*` tags write, so every kernel
    package dispatches on the same answer. `linalg` and `embed` share `internal/half`, the one
-   binary16 decode, so an f16 weight widens the same in both.
+   binary16 decode, so an f16 weight widens the same in both, and `internal/ggmltab`, ggml's
+   dequantization tables (the IQ codebooks, the FP4 values and scale decoders), so `embed`'s GGUF reader and
+   `linalg`'s native GGUF kinds read one copy, pinned to ggml's source.
 3. **Numerics are parity-pinned.** Every model-touching path (`embed`,
    `encoder`, the `linalg` quant kernels) is tested against golden fixtures
    produced by Python references in [`scripts/`](../scripts/) — see
@@ -78,6 +80,7 @@ graph TD
             cpufeat["internal/cpufeat<br/><i>CPU-feature flags + forced fallbacks</i>"]
             shape["linalg/internal/shape<br/><i>overflow-safe length checks</i>"]
             half["internal/half<br/><i>binary16 decode</i>"]
+            ggmltab["internal/ggmltab<br/><i>ggml dequant tables</i>"]
         end
         chunkers["chunk/regex, chunk/markdown<br/><i>chunkers</i>"]
         linalg["linalg<br/><i>SIMD f32/int8/int4 kernels</i>"]
@@ -103,9 +106,11 @@ graph TD
         attn --> shape
         linalg --> shape
         linalg --> half
+        linalg --> ggmltab
         embed --> mmap
         embed --> cursor
         embed --> half
+        embed --> ggmltab
         bm25 --> topk
         bm25 --> mmap
         bm25 --> accum
