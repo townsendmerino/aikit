@@ -43,8 +43,9 @@
 //
 // ENVIRONMENT PARITY IS PART OF EACH CHECK. Reproducing a command without its environment is
 // not reproducing the check. Every go step runs through gpumod.Exec, which pins GOWORK=off
-// and CGO_ENABLED=0 explicitly on its own exec.Cmd for every check, not just the one step
-// literally named for it — a developer's go.work must not decide what this reports, and the
+// and CGO_ENABLED=0 explicitly on its own exec.Cmd for every check (except "no cgo deps in
+// core graph", which lists deps with cgo on as CI does — see checkNoCgoDeps), not just the one
+// step literally named for it — a developer's go.work must not decide what this reports, and the
 // dedicated "build (cgo-free)" step is now a label matching ci.yml's own step name, not the
 // only place the pin applies. The env each check ran under is printed next to it. This
 // CORRECTS the shell, which set GOWORK=off once as a global export (correct in effect, but
@@ -171,10 +172,16 @@ func run(args []string) int {
 // checkNoCgoDeps mirrors ci.yml's "no cgo deps in core graph": the core module must stay
 // pure-Go — no cgo WebGPU, no tree-sitter (migration-plan §7/§9). Those live in the
 // goinfer/gpu and aikit/chunk/treesitter modules respectively.
+//
+// It is the one check that runs with cgo ON (CGO_ENABLED=1 overrides gpumod.Exec's pin), as
+// CI's step does on a runner with a C compiler: with cgo off, `go list` drops every file that
+// imports "C", and with it any quarantined dependency that only such a file pulls in. `go
+// list` compiles nothing, so this needs no C compiler.
 func checkNoCgoDeps(root string) gate.Cell {
-	out, rc := gpumod.Exec(root, "", nil, "go", "list", "-deps", "./...")
+	const env = "GOWORK=off CGO_ENABLED=1"
+	out, rc := gpumod.Exec(root, "", []string{"CGO_ENABLED=1"}, "go", "list", "-deps", "./...")
 	if rc != 0 {
-		c := cell("no cgo deps in core graph", gate.Fail, "GOWORK=off CGO_ENABLED=0")
+		c := cell("no cgo deps in core graph", gate.Fail, env)
 		c.Fields = append(c.Fields, headLines(out, 12)...)
 		return c
 	}
@@ -186,19 +193,26 @@ func checkNoCgoDeps(root string) gate.Cell {
 		}
 	}
 	if len(leaked) > 0 {
-		c := cell("no cgo deps in core graph", gate.Fail, "GOWORK=off CGO_ENABLED=0")
+		c := cell("no cgo deps in core graph", gate.Fail, env)
 		for _, l := range leaked {
 			c.Fields = append(c.Fields, gate.Field{Key: "line", State: l})
 		}
 		return c
 	}
-	return cell("no cgo deps in core graph", gate.OK, "GOWORK=off CGO_ENABLED=0")
+	return cell("no cgo deps in core graph", gate.OK, env)
 }
 
 // checkGofmt: gofmt reports by printing filenames and still exits 0, so EMPTINESS is the
-// check. .venv is not Go source.
+// check, and only once gofmt has run to completion: a gofmt that could not start is
+// INCONCLUSIVE, and a non-zero exit (a file it could not parse or read) is a FAIL.
+// .venv is not Go source.
 func checkGofmt(root string) gate.Cell {
-	out, _ := gpumod.Exec(root, "", nil, "gofmt", "-l", ".")
+	out, rc := gpumod.Exec(root, "", nil, "gofmt", "-l", ".")
+	if rc == -1 {
+		c := cell("gofmt", gate.Inconclusive, "none")
+		c.Fields = append(c.Fields, gate.Field{Key: "line", State: "could not run gofmt: " + strings.TrimSpace(out)})
+		return c
+	}
 	var bad []string
 	for ln := range strings.SplitSeq(out, "\n") {
 		ln = strings.TrimSpace(ln)
@@ -206,10 +220,13 @@ func checkGofmt(root string) gate.Cell {
 			bad = append(bad, ln)
 		}
 	}
-	if len(bad) > 0 {
+	if len(bad) > 0 || rc != 0 {
 		c := cell("gofmt", gate.Fail, "none")
 		for _, b := range bad {
 			c.Fields = append(c.Fields, gate.Field{Key: "line", State: b})
+		}
+		if len(bad) == 0 {
+			c.Fields = append(c.Fields, gate.Field{Key: "line", State: fmt.Sprintf("gofmt exited %d", rc)})
 		}
 		return c
 	}

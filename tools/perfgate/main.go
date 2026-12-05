@@ -141,6 +141,13 @@ func run(args []string) int {
 	var pos []string
 	for i := 0; i < len(args); i++ {
 		switch args[i] {
+		case "--visits", "--benchtime", "--bench", "--pkg", "--target":
+			if i+1 == len(args) {
+				fmt.Printf("perfgate: INCONCLUSIVE — %s wants a value\n", args[i])
+				return 2
+			}
+		}
+		switch args[i] {
 		case "--visits":
 			i++
 			n, err := strconv.Atoi(args[i])
@@ -444,10 +451,11 @@ func missingVerdict(cfg config, missing []string, goarch string) (line string, r
 		len(missing), goarch, strings.Join(missing, ", "))), 6
 }
 
-// shortShape trims the family prefix for the blind-list, keeping the K/N that identifies it.
+// shortShape trims the family prefix for the blind-list, keeping the rest of the key (the K/N,
+// or the sub-benchmark path) that identifies the shape within its family.
 func shortShape(s string) string {
-	if i := strings.LastIndex(s, "/"); i >= 0 {
-		return s[i+1:]
+	if _, rest, ok := strings.Cut(s, "/"); ok {
+		return rest
 	}
 	return s
 }
@@ -549,31 +557,53 @@ var reKN = regexp.MustCompile(`K(\d+)_N(\d+)`)
 
 // parseBench maps each benchmark line to a stable shape key. The key is the family plus the
 // K/N digits, so a sub-benchmark renamed between tags (v1.17.1's `K768_N8192` vs the working
-// tree's `K768_N8192_resident`) still matches on the shape it measures.
+// tree's `K768_N8192_resident`) still matches on the shape it measures. When two distinct
+// sub-benchmarks in s share that key (they differ in M, a group or a kernel form), each of
+// them is keyed by its full name instead, so no variant overwrites another. A sub-benchmark
+// with no K/N is keyed by its full name, and a benchmark with no sub-benchmark by its family.
 func parseBench(s string) map[string]float64 {
-	m := map[string]float64{}
+	type row struct {
+		name, short string
+		ns          float64
+	}
+	var rows []row
+	names := map[string]map[string]bool{} // short key → the distinct full names that map to it
 	for ln := range strings.SplitSeq(s, "\n") {
 		g := reBench.FindStringSubmatch(strings.TrimSpace(ln))
 		if g == nil {
 			continue
 		}
-		name, nsStr := g[1], g[2]
-		family := name
-		if before, _, ok := strings.Cut(name, "/"); ok {
-			family = before
+		ns, err := strconv.ParseFloat(g[2], 64)
+		if err != nil {
+			continue
 		}
-		key := family
-		if kn := reKN.FindStringSubmatch(name); kn != nil {
-			key = family + "/K" + kn[1] + "_N" + kn[2]
-		} else if found := strings.Contains(name, "/"); found {
-			key = name // no K/N — key on the full sub-benchmark name
+		name := g[1]
+		short := shapeKey(name)
+		rows = append(rows, row{name, short, ns})
+		if names[short] == nil {
+			names[short] = map[string]bool{}
 		}
-		ns, err := strconv.ParseFloat(nsStr, 64)
-		if err == nil {
-			m[key] = ns
+		names[short][name] = true
+	}
+	m := map[string]float64{}
+	for _, r := range rows {
+		key := r.short
+		if len(names[r.short]) > 1 {
+			key = r.name
 		}
+		m[key] = r.ns
 	}
 	return m
+}
+
+// shapeKey is a benchmark name's short key: family/K<k>_N<n> when the name carries K/N, else
+// the full name.
+func shapeKey(name string) string {
+	family, _, _ := strings.Cut(name, "/")
+	if kn := reKN.FindStringSubmatch(name); kn != nil {
+		return family + "/K" + kn[1] + "_N" + kn[2]
+	}
+	return name
 }
 
 func seriesFor(visits []map[string]float64, shape string) []float64 {
@@ -661,11 +691,13 @@ type benchRun struct {
 // added since the previous tag). The returned cleanup removes the binaries, on error too.
 func buildArm(dir string, pkgs []string, label string, wanted []string, skipAbsent bool) (arm, func(), error) {
 	a := arm{label: label}
-	var bins []string
+	// A directory of this run's own, so two perfgate runs never overwrite each other's binaries.
+	binDir, err := os.MkdirTemp("", "perfgate-"+label+"-")
+	if err != nil {
+		return a, func() {}, err
+	}
 	cleanup := func() {
-		for _, b := range bins {
-			os.Remove(b) //nolint:errcheck // a temp benchmark binary: nothing to report
-		}
+		os.RemoveAll(binDir) //nolint:errcheck // temp benchmark binaries: nothing to report
 	}
 	binOf := map[string]string{}
 	listed := map[string][]string{}
@@ -675,14 +707,13 @@ func buildArm(dir string, pkgs []string, label string, wanted []string, skipAbse
 				continue
 			}
 		}
-		bin, err := buildBench(dir, pkg, fmt.Sprintf("%s-%d", label, i))
+		bin, err := buildBench(dir, pkg, filepath.Join(binDir, fmt.Sprintf("%d.test", i)))
 		if err != nil {
 			return a, cleanup, fmt.Errorf("could not build %s's benchmarks: %w", pkg, err)
 		}
 		if bin == "" {
 			continue // a package with no test files
 		}
-		bins = append(bins, bin)
 		out, err := exec.Command(bin, "-test.list=^Benchmark").Output()
 		if err != nil {
 			return a, cleanup, fmt.Errorf("could not list %s's benchmarks: %w", pkg, err)
@@ -702,12 +733,10 @@ func buildArm(dir string, pkgs []string, label string, wanted []string, skipAbse
 	return a, cleanup, nil
 }
 
-// buildBench compiles the test binary of pkg in dir into a temp file named for the arm, or
-// returns "" when pkg has no test files. Compiling once per arm keeps the compiler out of the
-// measured loop. GOWORK=off so the arm resolves its own module graph, not the dev workspace.
-func buildBench(dir, pkg, label string) (string, error) {
-	out := filepath.Join(os.TempDir(), "perfgate-"+label+".test")
-	os.Remove(out) //nolint:errcheck // a stale binary from an earlier run, if any
+// buildBench compiles the test binary of pkg in dir to the path out, or returns "" when pkg
+// has no test files. Compiling once per arm keeps the compiler out of the measured loop.
+// GOWORK=off so the arm resolves its own module graph, not the dev workspace.
+func buildBench(dir, pkg, out string) (string, error) {
 	cmd := exec.Command("go", "test", "-c", "-o", out, pkg)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off")

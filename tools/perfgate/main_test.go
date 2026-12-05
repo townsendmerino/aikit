@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -23,6 +24,27 @@ func TestParseBench_keysOnShapeAcrossRename(t *testing.T) {
 	}
 	if cur[key] != 224084 || prev[key] != 230000 {
 		t.Errorf("ns/op parsed wrong: cur=%v prev=%v", cur[key], prev[key])
+	}
+}
+
+// Sub-benchmarks that share family and K/N but differ in another dimension (M, a group, a
+// kernel form) are each kept, under their full names; a key no other row shares stays short.
+func TestParseBench_keepsVariantsApart(t *testing.T) {
+	m := parseBench(`BenchmarkQ4Perf/Q4/K768_N8192/M1-8      100   1000 ns/op
+BenchmarkQ4Perf/Q4/K768_N8192/M8-8       100   8000 ns/op
+BenchmarkQ4Perf/W4A8/K768_N8192/M1-8     100   2000 ns/op
+BenchmarkQ4Perf/W4A8/K768_N8192/M8-8     100  16000 ns/op
+BenchmarkQ4Perf/Q4/K1536_N8960/M1-8      100   3000 ns/op
+`)
+	want := map[string]float64{
+		"BenchmarkQ4Perf/Q4/K768_N8192/M1":   1000,
+		"BenchmarkQ4Perf/Q4/K768_N8192/M8":   8000,
+		"BenchmarkQ4Perf/W4A8/K768_N8192/M1": 2000,
+		"BenchmarkQ4Perf/W4A8/K768_N8192/M8": 16000,
+		"BenchmarkQ4Perf/K1536_N8960":        3000,
+	}
+	if !maps.Equal(m, want) {
+		t.Errorf("parseBench = %v, want %v", m, want)
 	}
 }
 
@@ -106,6 +128,8 @@ func TestRun_rejectsUnparsableFlagValues(t *testing.T) {
 	for _, args := range [][]string{
 		{"--visits", "many"}, {"--visits", "0"}, {"--visits", "-3"},
 		{"--target", "five"}, {"--target", "0"},
+		// a value flag given last, with no value
+		{"--visits"}, {"--benchtime"}, {"--bench"}, {"--pkg"}, {"--target"}, {"--allow-dirty", "--visits"},
 	} {
 		if rc := run(args); rc != 2 {
 			t.Errorf("run(%v) = %d, want 2", args, rc)
