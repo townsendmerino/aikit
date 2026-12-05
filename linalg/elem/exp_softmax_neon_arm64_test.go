@@ -48,6 +48,7 @@ func TestSoftmaxContractNEON_hostileRows(t *testing.T) {
 		{1e30, -1e30, 0, 1, -1, 2, -2, 3},
 		{-200, -300, -400, -500},
 		{88, -87, 0, 1},
+		{-inf, -inf, -inf, -inf, -inf}, // max −Inf: uniform, decided before the kernel
 	}
 	for ri, src := range rows {
 		a := make([]float32, len(src))

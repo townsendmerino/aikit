@@ -22,6 +22,19 @@ func Mul(a, b int) int {
 	return p
 }
 
+// Add returns a+b for non-negative a, b, or -1 if either is negative (including Mul's -1 sentinel) or the sum overflows
+// int.
+func Add(a, b int) int {
+	if a < 0 || b < 0 {
+		return -1
+	}
+	s := a + b
+	if s < 0 { // overflow
+		return -1
+	}
+	return s
+}
+
 // RequireLen panics if have < need, or if need is the -1 overflow sentinel. For matmul operands, which only require
 // "at least" the shape's worth.
 func RequireLen(kernel, operand string, have, need int) {

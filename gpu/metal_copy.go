@@ -72,10 +72,15 @@ func CopyDeviceBatch(copies []DeviceCopy) error {
 // here than on CUDA (there is no dispatch to save, only a few memcpy calls), but
 // it is kept identical so the two backends agree on how many copies a batch
 // performs and a shared test can assert that on either.
+//
+// Pairs that copy within one MTLBuffer merge only while the merged source and
+// destination stay disjoint (mergeOverlaps): a later pair may read what an earlier
+// one wrote, and a single copy of the union would read the original bytes instead.
 func adjacent(a, b DeviceCopy) bool {
 	return a.Src.id == b.Src.id && a.Dst.id == b.Dst.id &&
 		a.Src.off+uintptr(a.Bytes) == b.Src.off &&
-		a.Dst.off+uintptr(a.Bytes) == b.Dst.off
+		a.Dst.off+uintptr(a.Bytes) == b.Dst.off &&
+		(a.Src.id != a.Dst.id || !mergeOverlaps(a.Src.off, a.Dst.off, a.Bytes+b.Bytes))
 }
 
 // copyMapped is the memcpy itself. Go's copy() handles overlap correctly (it is

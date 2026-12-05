@@ -67,6 +67,9 @@ func softmaxRowContractNEONWithMax(dst, src []float32, m float32) {
 	if len(src) == 0 {
 		return
 	}
+	if softmaxRowAllMinusInf(dst, src, m) {
+		return
+	}
 	var p [4]float64
 	n4 := len(src) &^ 3
 	if n4 > 0 {
