@@ -256,6 +256,13 @@ func NewHNSW(cfg Config) *HNSW {
 	if efs <= 0 {
 		efs = 64
 	}
+	// The persisted format stores these as int32. Ids are int32 too, so a graph
+	// never holds more than MaxInt32 nodes, and an ef or M at that bound already
+	// covers every node: clamping changes no result, and keeps a saved index
+	// loadable with the values it was built with.
+	m = min(m, math.MaxInt32/2) // m0 = 2m must fit as well
+	efc = min(efc, math.MaxInt32)
+	efs = min(efs, math.MaxInt32)
 	return &HNSW{
 		m:              m,
 		m0:             2 * m,

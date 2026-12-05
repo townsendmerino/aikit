@@ -2,9 +2,11 @@ package ann
 
 import (
 	"encoding/binary"
+	"errors"
 	"io"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"unsafe"
 
 	"github.com/townsendmerino/aikit/internal/cursor"
@@ -106,6 +108,12 @@ const hnswHeaderBytes = 11*4 + 2*8 + 2 + 2
 // the destination is a file or a network connection: this necessarily materializes
 // a second full copy of the index (see WriteTo's doc for the numbers).
 func (h *HNSW) MarshalBinary() ([]byte, error) {
+	// The vectors and graph may alias an mmap owned by h (LoadHNSWMmap): refuse
+	// once Close has released it, and keep h reachable for the whole encode.
+	defer runtime.KeepAlive(h)
+	if h.closed {
+		return nil, errors.New("ann: MarshalBinary on a closed HNSW (mmap released by Close)")
+	}
 	// Whole-blob mode: the destination IS the buffer, so the encoder writes each
 	// byte exactly once — no staging copy, and one allocation at the exact size.
 	// (The previous version's own capacity estimate was short — it budgeted 8
@@ -137,6 +145,10 @@ func (h *HNSW) MarshalBinary() ([]byte, error) {
 // MarshalBinary and LoadFlatI8Mmap both already rely on — so only the scales and
 // the graph pass through the buffer.
 func (h *HNSW) WriteTo(w io.Writer) (int64, error) {
+	defer runtime.KeepAlive(h) // as MarshalBinary: h may own the mapping it encodes
+	if h.closed {
+		return 0, errors.New("ann: WriteTo on a closed HNSW (mmap released by Close)")
+	}
 	bw := &hblobWriter{w: w, buf: make([]byte, hblobBufSize)}
 	h.encode(bw)
 	return bw.finish()
@@ -391,25 +403,30 @@ func (c *hcur) int8s(n int) []int8 {
 // asInt reads a signed int32 (used for entry, which is -1 for an empty index).
 func (c *hcur) asInt() int { return int(int32(c.U32())) }
 
-// readLen reads an allocation-driving LENGTH (ndocs, dim, neighbor count) and
+// readLen reads an allocation-driving LENGTH (ndocs, neighbor count) and
 // rejects it if it can't fit the bytes that remain (every subsequent element is
 // ≥4 bytes), so a hostile count can't drive a giant make() before the reads hit
 // EOF.
-func (c *hcur) readLen() int {
+func (c *hcur) readLen() int { return c.readCount(4) }
+
+// readCount reads a count whose elements take at least elemBytes each in what
+// follows, and rejects it if that many cannot fit the bytes that remain. dim
+// uses 1: an int8 vector component is a single byte, so a 1- to 3-vector int8
+// index has dim above remaining/4.
+func (c *hcur) readCount(elemBytes int) int {
 	v := int32(c.U32())
 	if c.Err != nil {
 		return 0
 	}
-	if v < 0 || int(v) > c.Remaining()/4 {
+	if v < 0 || int(v) > c.Remaining()/elemBytes {
 		c.Err = errFormatf("ann: HNSW blob count %d exceeds remaining bytes", v)
 		return 0
 	}
 	return int(v)
 }
 
-// cfgMax bounds the config scalars (m, m0, efConstruction, efSearch). Unlike
-// readLen() these aren't byte-sized lengths — they're tuning knobs — but efSearch
-// sizes Query's candidate map, so an absurd value must not slip through and OOM.
+// cfgMax bounds maxLayer, the one config scalar that is a structural count
+// rather than a tuning knob.
 const cfgMax = 1 << 20
 
 // cfg reads a non-negative config scalar, rejecting negatives and absurd values.
@@ -420,6 +437,23 @@ func (c *hcur) cfg(name string) int {
 	}
 	if v < 0 || int(v) > cfgMax {
 		c.Err = errFormatf("ann: HNSW %s %d out of [0,%d]", name, v, cfgMax)
+		return 0
+	}
+	return int(v)
+}
+
+// knob reads a tuning knob (m, m0, efConstruction, efSearch): any non-negative
+// int32, the range NewHNSW stores. None of them sizes an allocation — the
+// neighbor and candidate buffers grow with what a search actually holds — so a
+// large value costs search time, not memory, and an index built with one must
+// load.
+func (c *hcur) knob(name string) int {
+	v := int32(c.U32())
+	if c.Err != nil {
+		return 0
+	}
+	if v < 0 {
+		c.Err = errFormatf("ann: HNSW %s %d is negative", name, v)
 		return 0
 	}
 	return int(v)
@@ -488,13 +522,17 @@ func loadHNSW(data []byte, alias bool) (*HNSW, error) {
 		return nil, errFormatf("ann: unsupported HNSW format version %d (want %d or %d)", version, hnswVersion, hnswV4)
 	}
 	_ = c.U32() // reserved flags (v4) — read to advance the cursor, ignored: no flag bit is defined yet
-	dim := c.readLen()
+	// dim is bounded at one byte per component; the vector block itself is
+	// checked on ndocs·dim below.
+	dim := c.readCount(1)
 	ndocs := c.readLen()
-	// match NewHNSW's clamp; a well-formed blob already has m ≥ 2
-	m := max(c.cfg("m"), 2)
-	m0 := c.cfg("m0")
-	efc := c.cfg("efConstruction")
-	efs := c.cfg("efSearch")
+	// Match NewHNSW's clamps; a well-formed blob already has m ≥ 2 and m0 = 2m.
+	// m0 below m (0 in a damaged blob) would leave nodes added after the load
+	// with no layer-0 edges, unreachable by any query.
+	m := max(c.knob("m"), 2)
+	m0 := max(c.knob("m0"), m)
+	efc := max(c.knob("efConstruction"), 1)
+	efs := c.knob("efSearch")
 	entry := c.asInt()
 	maxLayer := c.cfg("maxLayer")
 	_ = c.U64() // consume the serialized mL to advance the cursor; recomputed below
@@ -649,13 +687,16 @@ func readGraphV4(c *hcur, ndocs int) *hnswCSR {
 // length comes from the one before it and is checked against the bytes that remain before anything is allocated;
 // validateGraph checks their contents.
 func readGraphV5(c *hcur, ndocs int, alias bool) *hnswCSR {
-	read := func(n int) []uint32 {
-		if c.Err == nil && n > c.Remaining()/4 {
-			c.Err = errFormatf("ann: HNSW graph array of %d entries exceeds remaining bytes", n)
+	// n is uint64 because it comes from a stored uint32 plus one: as an int it
+	// would wrap negative on a 32-bit target and slip past the bound.
+	read := func(n64 uint64) []uint32 {
+		if c.Err == nil && n64 > uint64(c.Remaining()/4) {
+			c.Err = errFormatf("ann: HNSW graph array of %d entries exceeds remaining bytes", n64)
 		}
 		if c.Err != nil {
 			return nil
 		}
+		n := int(n64)
 		if alias {
 			return aliasU32s[uint32](c, n)
 		}
@@ -665,15 +706,15 @@ func readGraphV5(c *hcur, ndocs int, alias bool) *hnswCSR {
 		}
 		return out
 	}
-	g := &hnswCSR{listStart: read(ndocs + 1)}
+	g := &hnswCSR{listStart: read(uint64(ndocs) + 1)}
 	if c.Err != nil {
 		return g
 	}
-	g.idOff = read(int(g.listStart[ndocs]) + 1)
+	g.idOff = read(uint64(g.listStart[ndocs]) + 1)
 	if c.Err != nil {
 		return g
 	}
-	ids := read(int(g.idOff[len(g.idOff)-1]))
+	ids := read(uint64(g.idOff[len(g.idOff)-1]))
 	if len(ids) > 0 {
 		g.ids = unsafe.Slice((*int32)(unsafe.Pointer(&ids[0])), len(ids))
 	}
