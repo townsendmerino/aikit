@@ -49,10 +49,10 @@ func poolingFromFS(fsys fs.FS, dir string, fallback pooling) (pooling, error) {
 }
 
 // poolingFromBytes parses a sentence-transformers 1_Pooling/config.json body.
-// cls/mean map to the mode; an unsupported mode (max / mean-sqrt-len) is a hard
-// error rather than a silent mispool — an embedder that pools the wrong way
-// still returns plausible-looking vectors, exactly the failure the parity gates
-// exist to catch. A file that sets none falls back to the loader's family
+// cls/mean map to the mode; an unsupported mode (max, mean-sqrt-len,
+// weighted-mean, last-token) is a hard error rather than a silent mispool — an
+// embedder that pools the wrong way still returns plausible-looking vectors,
+// exactly the failure the parity gates exist to catch. A file that sets none falls back to the loader's family
 // default. (A missing file also falls back — handled by the callers above.)
 func poolingFromBytes(raw []byte, fallback pooling) (pooling, error) {
 	var pc struct {
@@ -60,13 +60,15 @@ func poolingFromBytes(raw []byte, fallback pooling) (pooling, error) {
 		Mean     bool `json:"pooling_mode_mean_tokens"`
 		Max      bool `json:"pooling_mode_max_tokens"`
 		MeanSqrt bool `json:"pooling_mode_mean_sqrt_len_tokens"`
+		Weighted bool `json:"pooling_mode_weightedmean_tokens"`
+		Last     bool `json:"pooling_mode_lasttoken"`
 	}
 	if err := json.Unmarshal(raw, &pc); err != nil {
 		return "", fmt.Errorf("encoder: parse 1_Pooling/config.json: %w", err)
 	}
 	switch {
-	case pc.Max || pc.MeanSqrt:
-		return "", fmt.Errorf("encoder: unsupported pooling mode (max/mean_sqrt_len) in 1_Pooling/config.json")
+	case pc.Max || pc.MeanSqrt || pc.Weighted || pc.Last:
+		return "", fmt.Errorf("encoder: unsupported pooling mode (max/mean_sqrt_len/weightedmean/lasttoken) in 1_Pooling/config.json")
 	case pc.CLS:
 		return poolCLS, nil
 	case pc.Mean:

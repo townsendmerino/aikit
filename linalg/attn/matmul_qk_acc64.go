@@ -93,8 +93,8 @@ func checkMatmulQKAcc64(aLen, bLen, dstLen, M, K, N, bOff, rowStride int) {
 	}
 	shape.RequireExactLen("MatmulQKAcc64", "a", aLen, shape.Mul(M, K))
 	shape.RequireExactLen("MatmulQKAcc64", "dst", dstLen, shape.Mul(M, N))
-	need := bOff + max(0, N-1)*rowStride + K
-	if bLen < need {
+	need := shape.Add(shape.Add(bOff, shape.Mul(max(0, N-1), rowStride)), K)
+	if need < 0 || bLen < need { // need < 0: the span overflows int
 		panic("linalg: MatmulQKAcc64 bMat too short for the given shape/strides")
 	}
 }

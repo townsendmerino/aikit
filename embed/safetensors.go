@@ -24,11 +24,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"maps"
 	"math"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unsafe"
@@ -174,15 +174,22 @@ func parseShardIndex(indexBytes []byte) (files []string, weightMap map[string]st
 }
 
 // mergeShards folds each shard's tensors into agg and verifies every tensor the
-// weight_map promises actually resolved. Caller supplies the per-shard parsed
-// files; this is the format-level logic shared by the mmap and fs paths.
-func mergeShards(agg *SafetensorsFile, shards []*SafetensorsFile, weightMap map[string]string) error {
-	for _, shard := range shards {
-		maps.Copy(agg.tensors, shard.tensors)
+// weight_map promises actually resolved. A tensor the weight_map names is taken
+// from the shard it names, even when another shard also carries that name.
+// shards[i] is the parsed files[i]; this is the format-level logic shared by
+// the mmap and fs paths.
+func mergeShards(agg *SafetensorsFile, files []string, shards []*SafetensorsFile, weightMap map[string]string) error {
+	for i, shard := range shards {
+		for name, t := range shard.tensors {
+			if want, named := weightMap[name]; named && want != files[i] {
+				continue
+			}
+			agg.tensors[name] = t
+		}
 	}
-	for name := range weightMap {
+	for name, fn := range weightMap {
 		if _, ok := agg.tensors[name]; !ok {
-			return fmt.Errorf("safetensors: shard index names tensor %q but no shard contains it", name)
+			return fmt.Errorf("safetensors: shard index names tensor %q in %s but that shard does not contain it", name, fn)
 		}
 	}
 	return nil
@@ -219,7 +226,7 @@ func OpenSafetensorsShardedMmap(indexPath string) (*SafetensorsFile, error) {
 		}
 		shards = append(shards, shard)
 	}
-	if err := mergeShards(agg, shards, weightMap); err != nil {
+	if err := mergeShards(agg, files, shards, weightMap); err != nil {
 		unmapAll(agg)
 		return nil, err
 	}
@@ -253,7 +260,7 @@ func OpenSafetensorsShardedFromFS(fsys fs.FS, indexPath string) (*SafetensorsFil
 		}
 		shards = append(shards, shard)
 	}
-	if err := mergeShards(agg, shards, weightMap); err != nil {
+	if err := mergeShards(agg, files, shards, weightMap); err != nil {
 		return nil, err
 	}
 	return agg, nil
@@ -428,22 +435,26 @@ func parseSafetensors(data []byte) (*SafetensorsFile, error) {
 		// Cross-validate shape × dtype against the declared byte range (H2): the
 		// offset range alone doesn't stop a hostile header from pairing a giant
 		// shape with a 1-element byte range, which would parse here and then
-		// panic at inference when a caller indexes by shape. Reject non-positive
+		// panic at inference when a caller indexes by shape. Reject negative
 		// dims and require ∏shape · dtypeSize == byte range, overflow-safe.
+		// A zero dim anywhere makes an empty tensor, whatever the other dims.
 		// Unknown dtypes skip this (the typed accessors reject them at read).
 		rawLen := t.DataOffsets[1] - t.DataOffsets[0]
 		if sz, known := dtypeSize(t.DType); known {
-			n := int64(1)
-			for _, d := range t.Shape {
-				if d < 0 {
-					return nil, errFormatf("safetensors: tensor %q has negative dim in shape %v", name, t.Shape)
+			if slices.ContainsFunc(t.Shape, func(d int) bool { return d < 0 }) {
+				return nil, errFormatf("safetensors: tensor %q has negative dim in shape %v", name, t.Shape)
+			}
+			n := int64(0)
+			if !slices.Contains(t.Shape, 0) {
+				n = 1
+				for _, d := range t.Shape {
+					// Bound the running product by the payload size before multiplying
+					// (n·d can't fit if n already exceeds payload/d) so it never wraps.
+					if n > int64(len(payload))/int64(d) {
+						return nil, errFormatf("safetensors: tensor %q shape %v exceeds the payload", name, t.Shape)
+					}
+					n *= int64(d)
 				}
-				// Bound the running product by the payload size before multiplying
-				// (n·d can't fit if n already exceeds payload/d) so it never wraps.
-				if d != 0 && n > int64(len(payload))/int64(d) {
-					return nil, errFormatf("safetensors: tensor %q shape %v exceeds the payload", name, t.Shape)
-				}
-				n *= int64(d)
 			}
 			if n*int64(sz) != int64(rawLen) {
 				return nil, errFormatf("safetensors: tensor %q shape %v × %s (%dB/elem) = %d bytes, but byte range is %d",
@@ -728,8 +739,8 @@ func (t Tensor) SubF32(start, count int) ([]float32, error) {
 	if elems < 0 {
 		return nil, fmt.Errorf("tensor %q: SubF32 shape %v overflows", t.Name, t.Shape)
 	}
-	if start < 0 || count < 0 || start+count > elems {
-		return nil, fmt.Errorf("tensor %q: SubF32 range [%d,%d) out of bounds (elements %d)", t.Name, start, start+count, elems)
+	if start < 0 || count < 0 || start > elems || count > elems-start {
+		return nil, fmt.Errorf("tensor %q: SubF32 range [%d,+%d) out of bounds (elements %d)", t.Name, start, count, elems)
 	}
 	switch t.DType {
 	case "F32":
@@ -820,6 +831,9 @@ func (t Tensor) SubF32Transposed(start, rows, cols int) ([]float32, error) {
 		}
 	default:
 		return nil, fmt.Errorf("tensor %q: SubF32Transposed unsupported dtype %s (want F32/BF16/F16)", t.Name, t.DType)
+	}
+	if rows == 0 || cols == 0 {
+		return []float32{}, nil // the bounds check above leaves rows unbounded when cols is 0
 	}
 	const tile = subF32TransposeTile
 	out := make([]float32, rows*cols)

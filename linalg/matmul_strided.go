@@ -81,8 +81,8 @@ func checkMatmulBTStrided(kernel string, aLen, bLen, dstLen, M, K, N, bOff, bRow
 	if M == 0 || N == 0 || K == 0 {
 		return
 	}
-	maxIdx := bOff + (N-1)*bRowStride + (K-1)*bElemStride
-	if maxIdx >= bLen {
+	maxIdx := shape.Add(shape.Add(bOff, shape.Mul(N-1, bRowStride)), shape.Mul(K-1, bElemStride))
+	if maxIdx < 0 || maxIdx >= bLen { // maxIdx < 0: the span overflows int
 		panic("linalg: " + kernel + " strided b out of range")
 	}
 }
