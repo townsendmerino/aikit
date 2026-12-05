@@ -70,9 +70,13 @@ type tokBuffers struct {
 // s is set instead when the token needed no lowering at all: that is the common
 // case for real source identifiers, and it points straight into the caller's
 // text with no copy, exactly as before.
+//
+// lo and hi are int, not a narrower type: the arena holds every lowered token of
+// one call, so it grows past 2 GiB on a large enough input, and a narrower
+// offset would wrap and slice the wrong bytes (or out of range).
 type tokRef struct {
 	s      string
-	lo, hi int32
+	lo, hi int
 	arena  bool
 }
 
@@ -288,7 +292,7 @@ func lowerRef(s string, bufs *tokBuffers) tokRef {
 				}
 				bufs.arena = append(bufs.arena, c)
 			}
-			return tokRef{lo: int32(lo), hi: int32(len(bufs.arena)), arena: true}
+			return tokRef{lo: lo, hi: len(bufs.arena), arena: true}
 		}
 	}
 	return tokRef{s: s}
