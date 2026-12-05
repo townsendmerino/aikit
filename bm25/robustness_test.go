@@ -149,7 +149,7 @@ func TestReadIndex_everyByteMutation(t *testing.T) {
 		queries[i] = randQuery(rng, vocab)
 	}
 	loaded, rejected := 0, 0
-	for pos := 0; pos < len(blob); pos++ {
+	for pos := range blob {
 		for _, delta := range []byte{1, 0x80, 0xff} {
 			m := bytes.Clone(blob)
 			m[pos] ^= delta
@@ -190,7 +190,7 @@ func TestReadIndex_everyByteMutation(t *testing.T) {
 		}
 	}
 	// truncations
-	for n := 0; n < len(blob); n++ {
+	for n := range blob {
 		if _, err := ReadIndex(bytes.NewReader(blob[:n])); err == nil {
 			t.Fatalf("truncation to %d of %d bytes loaded", n, len(blob))
 		}

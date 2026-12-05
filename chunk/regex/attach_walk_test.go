@@ -44,7 +44,7 @@ func TestAttachWalk_matchesNaiveAndIsLinear(t *testing.T) {
 		allTrue[i] = true
 	}
 	check("every line both", allTrue, allTrue)
-	for seed := uint64(0); seed < 2000; seed++ {
+	for seed := range uint64(2000) {
 		rng := rand.New(rand.NewPCG(seed, 0xa77))
 		m := rng.IntN(60)
 		attaches, isDef := make([]bool, m), make([]bool, m)

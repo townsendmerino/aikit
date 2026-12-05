@@ -15,7 +15,7 @@ import (
 func TestChunk_inlineTripleBacktickIsNotAFence(t *testing.T) {
 	var sb strings.Builder
 	sb.WriteString("# Install\n\n```npm install foo``` installs the package.\n\n")
-	for i := 0; i < 40; i++ {
+	for i := range 40 {
 		fmt.Fprintf(&sb, "## Section %d\n\n%s\n\n", i, strings.Repeat("Some prose for this section. ", 10))
 	}
 	src := []byte(sb.String())
@@ -67,7 +67,7 @@ func TestChunk_indentedHashIsNotAHeading(t *testing.T) {
 // must reach the markdown chunker and chunk exactly as a .md file does.
 func TestChunkFile_everyMarkdownExtension(t *testing.T) {
 	var sb strings.Builder
-	for i := 0; i < 30; i++ {
+	for i := range 30 {
 		fmt.Fprintf(&sb, "## Section %d\n\nprose line one\nprose line two\n\n", i)
 	}
 	src := []byte(sb.String())
