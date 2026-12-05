@@ -115,10 +115,15 @@ func CopyDeviceBatch(copies []DeviceCopy) error {
 
 // adjacent reports whether b continues a exactly — same buffers on both sides,
 // and b's src/dst ranges each start where a's ended.
+//
+// Pairs that copy within one buffer merge only while the merged source and
+// destination stay disjoint (mergeOverlaps): the union of two non-overlapping pairs
+// can overlap itself, and an overlapping device-to-device copy is undefined.
 func adjacent(a, b DeviceCopy) bool {
 	return a.Src.b == b.Src.b && a.Dst.b == b.Dst.b &&
 		a.Src.off+uintptr(a.Bytes) == b.Src.off &&
-		a.Dst.off+uintptr(a.Bytes) == b.Dst.off
+		a.Dst.off+uintptr(a.Bytes) == b.Dst.off &&
+		(a.Src.b != a.Dst.b || !mergeOverlaps(a.Src.off, a.Dst.off, a.Bytes+b.Bytes))
 }
 
 // checkDeviceCopy validates one pair up front, in aikit's error vocabulary rather
