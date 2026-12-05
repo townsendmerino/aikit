@@ -41,3 +41,11 @@ func TestKernelClassifiers(t *testing.T) {
 		}
 	}
 }
+
+// gofmt's clean is empty output, which is also what a gofmt that never ran prints.
+func TestCheckFmtVet_missingGofmtIsInconclusive(t *testing.T) {
+	t.Setenv("PATH", t.TempDir()) // a PATH with no gofmt on it
+	if c := checkFmtVet(t.TempDir()); c.Outcome != gate.Inconclusive {
+		t.Errorf("gofmt could not be executed, and fmt-vet reported %q; want %q", c.Outcome, gate.Inconclusive)
+	}
+}

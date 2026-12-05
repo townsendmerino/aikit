@@ -41,7 +41,10 @@ func checkRetrievalMark(root, ver string) gate.Cell {
 		return gate.Cell{Name: name, Outcome: gate.OK,
 			Fields: []gate.Field{{Key: "section", State: "absent (reported by changelog check)"}}}
 	}
-	prev := prevTag(root, ver)
+	prev, err := prevTag(root, ver)
+	if err != nil {
+		return inconMsg(name, err.Error())
+	}
 	if prev == "" {
 		return inconMsg(name, "no previous root tag to compare against")
 	}
