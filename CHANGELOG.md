@@ -21,6 +21,30 @@ excluded from that promise and may change in any release until it graduates.
   open and being checked: macOS's peak footprint was 2.7% higher at 512 tokens while maximum resident size was level, and decode right after the
   3,900-token prompt read slower in both runs. `BenchmarkKQuantPrefill` is a new perfgate family.
 
+### Fixed
+
+- `gpu/annmetal`: an index whose codes span 4 GiB or more (`n × dim ≥ 2³²`) was scored from the wrong rows. The kernels computed a row's byte offset in
+  32 bits, so row `j` read the codes of row `j − 2³²/dim`, and `EnableGPU` accepted the index. The offsets are 64-bit now
+  (`TestMetalBig_rowOffsetPast4GiB`, opt-in with `AIKIT_GPU_BIG=1`).
+- `gpu/annmetal`: `QueryBatch` and `ScoreBatch` on a batch needing more than 2³² device threads (`M × N ≥ 2³⁰` at the usual SIMD width — a 4 GiB
+  score matrix) returned results built from a mostly unwritten score matrix, with no error: Metal keeps the low 32 bits of a wider dispatch and
+  still reports success. Such a batch now runs as several launches (`TestMetalGEMM_splitLaunchMatchesOneLaunch`, `TestMetalBig_batchPast32BitGrid`),
+  and an index with too many rows for one query block to fit is declined by `EnableGPU`, which leaves it on the CPU.
+- `gpu/encmetal`, `gpu/enccuda`: the resident int8-weight cache was keyed on the weight's address and length alone, so after a model was released
+  another model's weight of the same shape at the same address was multiplied with the old model's weights. An entry now also holds the weight's
+  scales and a sample of its codes, is served only when they match, and is replaced (its device buffer released) when they do not
+  (`TestEncMetal_q8AddressReusedByAnotherWeight`). The CUDA half is the same change and has not been run on a device.
+- `gpu/encmetal`, `gpu/enccuda`: when the device refused a larger scratch buffer, the backend fell back to the CPU for that call but kept the
+  released buffer and its old capacity, and the next call that fit used it after free. A refused allocation now leaves no buffer
+  (`TestEncMetal_growSurvivesARefusedAllocation`). The CUDA half, including the two pinned host staging buffers, has not been run on a device.
+- `gpu`: `CopyDeviceBatch` merged adjacent pairs that copy within one buffer even when a later pair read what an earlier one wrote, so the batch
+  differed from the same copies issued in order (and on CUDA became one overlapping device copy). Pairs within one buffer merge only while the merged
+  source and destination stay disjoint (`TestCoalesce_sameBufferChainMatchesInOrder`).
+- `gpu` (Metal): `NewBufferLen(0)`, `NewBufferBytes(0)`, `NewBufferLenOf(d, 0)` and `NewBufferOf` with an empty slice panicked with "out of memory";
+  they return an empty buffer. `Buffer.Floats`, `U32s` and `U16s` on a buffer counted in bytes or built from a narrower element type returned a slice
+  two or four times longer than the allocation; the views are cut to what the buffer holds (`TestEmptyBufferConstructors`,
+  `TestTypedViewsStayInsideTheAllocation`).
+
 ## [1.86.1] — 2026-12-04
 
 `perfgate` VERDICT: PASS — no regression vs v1.86.0 above each shape's floor — 72/93 shapes resolve the 5.0% class
