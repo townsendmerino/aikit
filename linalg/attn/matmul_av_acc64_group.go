@@ -74,8 +74,8 @@ func checkMatmulAVAcc64Group(scoresLen, valsLen, dstLen, accLen, G, nKeys, hd, h
 	if accLen < G*hd {
 		panic("linalg: MatmulAVAcc64Group acc scratch shorter than G*hd")
 	}
-	need := headOff + max(0, nKeys-1)*rowStride + hd
-	if valsLen < need {
+	need := shape.Add(shape.Add(headOff, shape.Mul(max(0, nKeys-1), rowStride)), hd)
+	if need < 0 || valsLen < need { // need < 0: the span overflows int
 		panic("linalg: MatmulAVAcc64Group vals too short for the given shape/strides")
 	}
 }

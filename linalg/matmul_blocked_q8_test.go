@@ -149,3 +149,66 @@ func BenchmarkQ8Kernel_fc2_M80_fused(b *testing.B)  { benchQ8Kernel(b, true, 80,
 func BenchmarkQ8Kernel_fc2_M80_ref(b *testing.B)    { benchQ8Kernel(b, false, 80, 3072, 768) }
 func BenchmarkQ8Kernel_wqkv_M80_fused(b *testing.B) { benchQ8Kernel(b, true, 80, 768, 2304) }
 func BenchmarkQ8Kernel_wqkv_M80_ref(b *testing.B)   { benchQ8Kernel(b, false, 80, 768, 2304) }
+
+// TestMatmulBTQ8Fused_bitIdenticalAcrossKTilings holds the fused path to the reference at every K where the reference's
+// k-tiling choice changes: below and at packKThreshold, K%768 == 0 and not, and K == 1024, blockedFill's one packed
+// exception below the threshold. The real-shape gate above covers only K = 768 and 3072, where the fused path and the
+// reference agree whichever predicate each uses; at K = 1024 on arm64 a fused path deciding on K >= packKThreshold alone
+// tiles at 768 where the reference packs at 1024, and the bits differ.
+func TestMatmulBTQ8Fused_bitIdenticalAcrossKTilings(t *testing.T) {
+	if !hasFusedQ8Kernel {
+		t.Skip("no fused Q8 kernel on this arch")
+	}
+	rng := rand.New(rand.NewSource(21))
+	for _, K := range []int{64, 767, 768, 1000, 1023, 1024, 1025, 1536, 2047, 2048, 2049, 3072} {
+		for _, N := range []int{8, 16, 40} {
+			if !FusedQ8Applies(K, N) {
+				continue
+			}
+			for _, M := range []int{1, 2, 3, 5} {
+				a, bQ, bScales := randQ8(rng, M, K, N)
+				ref := q8Reference(a, bQ, bScales, M, K, N)
+				for name, f := range map[string]func(dst []float32){
+					"MatmulBTQ8FusedInto": func(dst []float32) { MatmulBTQ8FusedInto(dst, a, bQ, bScales, M, K, N) },
+					"MatmulBTQ8Fused":     func(dst []float32) { MatmulBTQ8Fused(dst, a, bQ, bScales, M, K, N) },
+				} {
+					got := make([]float32, M*N)
+					f(got)
+					for i := range got {
+						if math.Float32bits(got[i]) != math.Float32bits(ref[i]) {
+							t.Errorf("%s M=%d K=%d N=%d: dst[%d,%d] = %v, reference %v",
+								name, M, K, N, i/N, i%N, got[i], ref[i])
+							break
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestKBlockFusedQ8_matchesBlockedFillTiling pins kBlockFusedQ8 to the k-tile blockedFill uses for the same K over all
+// N columns, including the edges of packedKTiling: K == 1024 (packed below the threshold) and a span under 8 columns
+// (never packed, even at K >= packKThreshold). Off arm64 blockedFill never packs, so every K tiles at kBlockDefault.
+func TestKBlockFusedQ8_matchesBlockedFillTiling(t *testing.T) {
+	for _, c := range []struct{ K, N, arm64 int }{
+		{768, 8, kBlockDefault},
+		{1023, 8, kBlockDefault},
+		{1024, 8, 1024},
+		{1024, 4, kBlockDefault},
+		{1025, 8, kBlockDefault},
+		{1536, 16, kBlockDefault},
+		{2048, 8, 1024},
+		{2048, 7, kBlockDefault},
+		{3072, 8, kBlockDefault},
+		{4096, 16, 1024},
+	} {
+		want := kBlockDefault
+		if has2x8Kernel {
+			want = c.arm64
+		}
+		if got := kBlockFusedQ8(c.K, c.N); got != want {
+			t.Errorf("kBlockFusedQ8(K=%d, N=%d) = %d, want %d", c.K, c.N, got, want)
+		}
+	}
+}

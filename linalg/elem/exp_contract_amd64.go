@@ -95,6 +95,9 @@ func softmaxContractWithMaxImpl(dst, src []float32, m float32) {
 		softmaxRowContractWithMax(dst, src, m)
 		return
 	}
+	if softmaxRowAllMinusInf(dst, src, m) {
+		return
+	}
 	// dst doubles as scratch. Safe when dst aliases src: each index is read
 	// before it is written.
 	for i, v := range src {
