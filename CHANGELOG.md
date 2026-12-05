@@ -9,6 +9,18 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Changed
+
+- `linalg` (arm64, DotProd): the batched (M > 1) products for `Q4_K` weights and for int8 weights under per-32 activation scales run tiles of four
+  activation rows by two weight rows (`q4kTile4x2SDOT`, `i8Tile4x2SDOT`). They used to call a one-row dot for every row and column, decoding the
+  weight row again each time. The first `M &^ 3` rows of the quantized activation are interleaved by four bytes in place, so SDOT by element
+  accumulates one row per lane, and a weight row's scales and mins are decoded once per panel of rows. Every output equals the one-row oracle bit for bit
+  (`TestQ4KTile_matmulBitIdentical`, `TestI8Tile_matmulBitIdentical`); M < 4, the M mod 4 rows, cores without DotProd and other architectures are unchanged.
+  On an Apple M1 Pro, one core at M = 512: `Q4_K` 12.2 → 91.5 GMAC/s, per-32 int8 15.9 → 136.8. In `goinfer` on that machine (2026-12-04), phi3-mini at
+  `q4k` reads a 512-token prompt 5.75× as fast (24.8 → 4.3 s, 10 of 10 pairs) and a 3,900-token one 3.77× (2 of 2); decode is unchanged. Two readings are
+  open and being checked: macOS's peak footprint was 2.7% higher at 512 tokens while maximum resident size was level, and decode right after the
+  3,900-token prompt read slower in both runs. `BenchmarkKQuantPrefill` is a new perfgate family.
+
 ## [1.86.1] — 2026-12-04
 
 `perfgate` VERDICT: PASS — no regression vs v1.86.0 above each shape's floor — 72/93 shapes resolve the 5.0% class
