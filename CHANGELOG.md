@@ -9,6 +9,24 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.87.0] — 2026-12-05
+
+`perfgate` VERDICT: FAIL — 1 regression(s) vs v1.86.1 across 95 shapes, confirmed on a second measurement
+
+sensitivity: 78/95 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 24274b2 vs v1.86.1, 2026-12-05 (09:49–10:08 PST), CPU boost off, under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+> **PERFGATE EXCEPTION: `BenchmarkQuantizeRowInt8/dispatched/K32`, +2.64% (23.5 → 24.1 ns a call) against its 2.0% floor, reproduced on the second
+> measurement. The other 94 shapes are flat or faster.** The code this benchmark times, `quantizeRowInt8Core` and the AVX2 quantizer behind it, is
+> byte-for-byte unchanged since v1.86.1 (`linalg/quant.go`, `linalg/quant_act_amd64.go` and `.s` have no diff; the functions are 270 and 162 bytes in
+> both test binaries). What moved is their placement. In v1.86.1's linalg test binary both start on a 64-byte boundary; in this one both start 32 bytes
+> into their line. The sibling `scalar/K32`, also unchanged code, moved the other way (−4.7%). Read as code layout, not a change to the quantizer. Where the
+> quantizer is used, this release's row split makes `goinfer`'s prompt reading faster (phi3-mini at `Q4_K`, 1.465× at 512 tokens). Released on this
+> exception by the owner's decision of 2026-12-05 (option 1 of three: release with this note; align the entry and re-run; re-run unchanged).
+
+RETRIEVAL: yes — vs v1.86.1, 47 of 136 changed files are in the retrieval zone (ann/flat_binary.go, ann/flat_binary_i8.go, ann/flat_binary_prefilter.go, ann/flat_i8_persist.go, and 43 more)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 24274b2 +dirty (2026-12-05T18:08:59Z) Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+
 ### Added
 
 - `embed`: the GGUF reader dequantizes ggml type 42, `Q2_0` (64-element blocks: an f16 scale and 2-bit codes for −1, 0, +1, +2), as ggml's
@@ -6627,7 +6645,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.86.1...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.87.0...HEAD
+[1.87.0]: https://github.com/townsendmerino/aikit/compare/v1.86.1...v1.87.0
 [1.86.1]: https://github.com/townsendmerino/aikit/compare/v1.86.0...v1.86.1
 [1.86.0]: https://github.com/townsendmerino/aikit/compare/v1.85.0...v1.86.0
 [1.85.0]: https://github.com/townsendmerino/aikit/compare/v1.84.0...v1.85.0
