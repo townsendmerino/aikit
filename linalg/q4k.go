@@ -136,6 +136,10 @@ func matmulQ4K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 	for i := mt * nG; i < len(asumf); i++ {
 		asumf[i] = aS[i] * float32(sums[i])
 	}
+	if xt := kqTileRows(M, K); mt == 0 && xt > 0 {
+		matmulQ4KTiled(ws, aq, aS, sums, asumf, raw, dst, M, K, N, nG, xt)
+		return
+	}
 	if mt > 0 {
 		act32Interleave(ws, aq, aS, M, K, nG)
 		q4kTileSums(sums, asumf, M, K, nG)

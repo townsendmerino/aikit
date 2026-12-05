@@ -46,11 +46,13 @@ func BenchmarkKQuantDecodeDots(b *testing.B) {
 	}
 }
 
-// BenchmarkKQuantPrefill is BenchmarkKQuantDecodeDots' two matmuls at M > 1 on one core, as a batched prompt runs them.
+// BenchmarkKQuantPrefill is the Q4_K, Q5_K and per-32 W8A8 matmuls at M > 1 on one core, as a batched prompt runs them: the
+// batched tiles on arm64 (Q4_K, W8A8) and amd64 (Q4_K, Q5_K).
 func BenchmarkKQuantPrefill(b *testing.B) {
 	r := rand.New(rand.NewPCG(103, 104))
 	const K, N = 3072, 2048
 	raw := q4kTestRows(r, N, K, false)
+	raw5 := q5kTestRows(r, N, K, false)
 	bQ, bS := make([]int8, N*K), make([]float32, N)
 	for i := range bQ {
 		bQ[i] = int8(r.IntN(255) - 127)
@@ -73,6 +75,7 @@ func BenchmarkKQuantPrefill(b *testing.B) {
 			})
 		}
 		run("q4k", func() { matmulQ4K(ws, a, raw, dst, M, K, N) })
+		run("q5k", func() { matmulQ5K(ws, a, raw5, dst, M, K, N) })
 		run("w8a8g32", func() { matmulW8A8Grouped(ws, 32, a, bQ, bS, dst, M, K, N) })
 	}
 }

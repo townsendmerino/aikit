@@ -50,7 +50,28 @@ func kquantAdapters() []kernreg.Adapter {
 				return dotQ6KAVX2(ptr(x.row), ptr(x.aq), ptr(x.aS), nSB)
 			},
 		},
+		{
+			Symbol: "q4kTile4AVX2", Needs: q4k, Lengths: lengths,
+			Call: func(p *kernreg.Placer, nSB int) any { return kqTileCall(p, nSB, q4kBlockB, q4kTile4AVX2) },
+		},
+		{
+			Symbol: "q5kTile4AVX2", Needs: q4k, Lengths: lengths,
+			Call: func(p *kernreg.Placer, nSB int) any { return kqTileCall(p, nSB, q5kBlockB, q5kTile4AVX2) },
+		},
 	}
+}
+
+// kqTileCall places one weight row of nSB super-blocks of blockB bytes, four interleaved activation rows (4·nSB·256 codes) and
+// their per-32 scales and asumf (rowStride apart), and runs tile, returning the four outputs.
+func kqTileCall(p *kernreg.Placer, nSB, blockB int, tile func(w *byte, aq *int8, aS *float32, asumf *float32, rowStride int, nSB int, dst *float32, dstStride int)) any {
+	nG := nSB * qkK / q4kGroup
+	w := kernreg.Put(p, "w", kquantBlocks(nSB, blockB, 0, 2))
+	aq := kernreg.Put(p, "aq", seqI8(4*nSB*qkK, 1))
+	aS := kernreg.Put(p, "aS", seqF32(4*nG, 2))
+	asumf := kernreg.Put(p, "asumf", seqF32(4*nG, 3))
+	dst := kernreg.Put(p, "dst", make([]float32, 4))
+	tile(ptr(w), ptr(aq), ptr(aS), ptr(asumf), 4*nG, nSB, ptr(dst), 4)
+	return dst
 }
 
 // kquantBlocks is nSB super-blocks of blockB bytes from seqU8, with finite f16 scales

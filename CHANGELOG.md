@@ -26,6 +26,15 @@ excluded from that promise and may change in any release until it graduates.
 
 ### Changed
 
+- `linalg` (amd64, AVX2): the batched (M ≥ 4) `Q4_K` and `Q5_K` products run four prompt rows per call of a new tile (`q4kTile4AVX2`,
+  `q5kTile4AVX2`) where they called the one-row dot for every row and column. The first `M &^ 3` rows of the quantized activation are
+  interleaved by four bytes in place, so a weight row's codes, scales and mins are decoded once for four rows, the four `VPMADDUBSW` of a group
+  add as int16 before one `VPMADDWD`, and a 4×4 dword transpose replaces the `VPHADDD` fold. Each row then runs `dotQ4KAVX2`'s (or
+  `dotQ5KAVX2`'s) f32 sequence and epilogue, so every output is the one-row kernel's bits (`TestMatmulKQ_amd64TileBitIdentical`,
+  `TestMatmulKQ_amd64TileExtremes`). The rows run in L2 panels of about 128 KB with the column's weight rows inside. M < 4 and the M mod 4 rows are
+  unchanged. On an AMD Ryzen 9 5900XT, one core at M = 512, `Q4_K` is 28.0 → 45.9 GMAC/s (1.64×); in `goinfer` on that machine (boost off,
+  2026-12-05) phi3-mini at `Q4_K` reads a 512-token prompt 1.707× as fast as with v1.87.0's code (7.46 → 4.35 s, 10 of 10 pairs) and a 3,900-token
+  one 1.261× (2 of 2), peak memory level. `BenchmarkKQuantPrefill` gains a `q5k` arm.
 - `internal/ggmltab` holds ggml's dequantization tables (the IQ codebooks, the sign table, the e2m1 values and the e8m0 and ue4m3 scale decoders),
   which `embed`'s GGUF reader and `linalg` now share. Each is pinned to ggml's own source: the codebooks by the SHA-256 of the C tables in
   `ggml-common.h`, the scale decoders over all 256 inputs against ggml's C functions (`scripts/oracle/fp4_scales_pin.c`).

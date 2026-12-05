@@ -268,6 +268,10 @@ func matmulQ5K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 	for i := range asumf {
 		asumf[i] = aS[i] * float32(sums[i])
 	}
+	if mt := kqTileRows(M, K); mt > 0 {
+		matmulQ5KTiled(ws, aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt)
+		return
+	}
 	rb := Q5KRowBytes(K)
 	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
 		for n := n0; n < n1; n++ {

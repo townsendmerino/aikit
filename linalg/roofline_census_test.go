@@ -311,6 +311,7 @@ func censusEntries() []censusEntry {
 		e("int8", "WeightMat.q4k_M1", censusKQuant("q4k", 1)),
 		e("int8", "WeightMat.q4k_M32", censusKQuant("q4k", 32)),
 		e("int8", "WeightMat.q5k_M1", censusKQuant("q5k", 1)),
+		e("int8", "WeightMat.q5k_M32", censusKQuant("q5k", 32)),
 		e("int8", "WeightMat.q6k_M1", censusKQuant("q6k", 1)),
 		e("f64", "MatmulQKAcc64", censusAttn(true, false, 1)),
 		e("f64", "MatmulAVAcc64", censusAttn(false, false, 1)),
