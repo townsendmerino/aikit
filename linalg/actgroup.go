@@ -75,12 +75,29 @@ func QuantizeActivationsGroupedInto(aq []int8, scales []float32, a []float32, M,
 	if len(aq) < M*K || len(scales) < M*nG || len(a) < M*K {
 		panic("linalg: QuantizeActivationsGroupedInto: short buffer")
 	}
-	for m := range M {
+	quantizeGroupedRows(aq, scales, a, K, group, 0, M)
+}
+
+// quantizeGroupedRows is QuantizeActivationsGroupedInto over rows [m0, m1) only.
+func quantizeGroupedRows(aq []int8, scales []float32, a []float32, K, group, m0, m1 int) {
+	nG := (K + group - 1) / group
+	for m := m0; m < m1; m++ {
 		for g := range nG {
 			lo, hi := m*K+g*group, m*K+min((g+1)*group, K)
 			scales[m*nG+g] = quantizeRowInt8Core(a[lo:hi], aq[lo:hi], 0)
 		}
 	}
+}
+
+// actRows runs fn over row spans of an M×K activation, split over ws's workers above
+// quantRowsParallelMinElems and on the calling goroutine below it (decode, M = 1). Each row
+// goes whole to one worker, so a per-row computation gives the same bits at any width.
+func actRows(ws *Workspace, M, K int, fn func(m0, m1 int)) {
+	if M < 2 || int64(M)*int64(K) < quantRowsParallelMinElems {
+		fn(0, M)
+		return
+	}
+	parallelSpawnCols(M, resolveWidth(ws.width), fn)
 }
 
 // groupedDot is Σ_k aq·w over one row, scaled per segment: segments are the intersection of the
@@ -129,15 +146,19 @@ func refParallel(ws *Workspace, N int, fn func(n0, n1 int)) {
 }
 
 // quantizeActGrouped quantizes a into workspace scratch with group g and returns the codes,
-// scales and group count per row.
+// scales and group count per row. Rows are split over ws's workers (actRows).
 func quantizeActGrouped(ws *Workspace, g int, a []float32, M, K int) ([]int8, []float32, int) {
 	if ws == nil {
 		ws = new(Workspace)
 	}
+	requirePositiveGroup("QuantizeActivationsGroupedInto", g)
+	if len(a) < M*K {
+		panic("linalg: QuantizeActivationsGroupedInto: short buffer")
+	}
 	nG := (K + g - 1) / g
 	aq := ws.int8Buf(M * K)
 	aS := ws.f32Buf(M * nG)
-	QuantizeActivationsGroupedInto(aq, aS, a, M, K, g)
+	actRows(ws, M, K, func(m0, m1 int) { quantizeGroupedRows(aq, aS, a, K, g, m0, m1) })
 	return aq, aS, nG
 }
 
