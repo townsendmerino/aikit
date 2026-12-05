@@ -8,8 +8,8 @@ import (
 
 // TestPoolingFromConfig reads the sentence-transformers 1_Pooling declaration:
 // cls/mean map to the mode, an absent file falls back to the family default, and
-// an unsupported mode (max/mean_sqrt_len) is a hard error rather than a silent
-// mispool.
+// an unsupported mode (max, mean_sqrt_len, weightedmean, lasttoken) is a hard
+// error rather than a silent mispool.
 func TestPoolingFromConfig(t *testing.T) {
 	write := func(t *testing.T, body string) string {
 		dir := t.TempDir()
@@ -32,6 +32,9 @@ func TestPoolingFromConfig(t *testing.T) {
 		{"mean", `{"pooling_mode_cls_token":false,"pooling_mode_mean_tokens":true}`, poolMean, false},
 		{"max unsupported", `{"pooling_mode_max_tokens":true}`, "", true},
 		{"sqrt unsupported", `{"pooling_mode_mean_sqrt_len_tokens":true}`, "", true},
+		{"weightedmean unsupported", `{"pooling_mode_cls_token":false,"pooling_mode_mean_tokens":false,"pooling_mode_weightedmean_tokens":true,"pooling_mode_lasttoken":false}`, "", true},
+		{"lasttoken unsupported", `{"pooling_mode_cls_token":false,"pooling_mode_mean_tokens":false,"pooling_mode_weightedmean_tokens":false,"pooling_mode_lasttoken":true}`, "", true},
+		{"unknown key ignored", `{"pooling_mode_mean_tokens":true,"pooling_mode_future_thing":true}`, poolMean, false},
 		{"none set → fallback", `{"pooling_mode_cls_token":false,"pooling_mode_mean_tokens":false}`, poolMean, false},
 	}
 	for _, c := range cases {

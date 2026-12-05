@@ -229,7 +229,12 @@ func LoadWeights(dir string) (*Weights, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encoder: open safetensors: %w", err)
 	}
-	return buildWeightsFromSafetensors(cfg, st)
+	w, err := buildWeightsFromSafetensors(cfg, st)
+	if err != nil {
+		_ = st.Close() //nolint:errcheck // a refused load: the build error is the one to report
+		return nil, err
+	}
+	return w, nil
 }
 
 // LoadWeightsFromFS reads config.json + model.safetensors from fsys/dir,

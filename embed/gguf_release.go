@@ -31,13 +31,13 @@ func (g *GGUFFile) ReleaseTensors(names ...string) error {
 		if g.mmap == nil && g.mmaps == nil {
 			continue // heap-backed, or already Closed: nothing resident to drop
 		}
-		n := 1
-		for _, d := range info.dims {
-			n *= int(d)
+		_, n, err := g.boundedDims(name, info)
+		if err != nil {
+			continue // a tensor whose bytes cannot be sized holds nothing a release could name
 		}
 		raw, err := g.tensorBytes(info, n)
 		if err != nil {
-			continue // a tensor whose bytes cannot be sized holds nothing a release could name
+			continue
 		}
 		span := mmap.PageAlignedInterior(raw)
 		_ = mmap.Advise(span, false) //nolint:errcheck // madvise DONTNEED is an advisory hint on release
@@ -56,9 +56,9 @@ func (g *GGUFFile) TensorBytes(name string) (int, bool) {
 	if !ok {
 		return 0, false
 	}
-	n := 1
-	for _, d := range info.dims {
-		n *= int(d)
+	_, n, err := g.boundedDims(name, info)
+	if err != nil {
+		return 0, false
 	}
 	raw, err := g.tensorBytes(info, n)
 	if err != nil {

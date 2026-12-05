@@ -53,6 +53,12 @@ func LoadCrossEncoder(dir string) (*CrossEncoder, error) {
 		_ = b.st.Close()
 		return nil, fmt.Errorf("encoder: cross-encoder must have ≥1 label, got %d", ce.labels)
 	}
+	// Every scoring call tokenizes text, so a checkpoint whose tokenizer.json is
+	// absent or unparseable (b.tok nil) cannot be used at all.
+	if b.tok == nil {
+		_ = b.st.Close()
+		return nil, fmt.Errorf("encoder: cross-encoder has no usable tokenizer (tokenizer.json absent or unsupported)")
+	}
 	// pairIDs frames [CLS] q [SEP] d [SEP]; without those specials the tokenizer
 	// silently yields id 0 ([PAD]) for them and the pair is malformed. Require
 	// them at load rather than mis-score every pair.
@@ -189,16 +195,19 @@ func (ce *CrossEncoder) pairIDsFrom(qTok []int32, doc string) (ids, segs []int32
 	d := ce.bert.tok.Encode(doc)
 
 	avail := max(ce.bert.maxSeq-3, 0) // room for [CLS] + 2×[SEP]
-	// longest_first (the HF CrossEncoder default): trim the currently-longer
-	// sequence one token at a time until the pair fits, ties trimming the doc.
-	// The old scheme gave the query the whole budget first, so a query ≥ avail
-	// starved the document to zero tokens and the score became
-	// document-independent.
-	for len(q)+len(d) > avail {
+	// longest_first (the HF CrossEncoder default), as HF tokenizers computes it:
+	// when only the longer side must give, it keeps avail minus the shorter
+	// side; when both exceed half the budget, the side that was shorter (the
+	// query on a tie) keeps avail/2 and the other the rest, so an odd budget's
+	// spare token goes to the longer side. A query ≥ avail can no longer starve
+	// the document to zero tokens.
+	if len(q)+len(d) > avail {
+		short := min(len(q), len(d), avail/2)
+		long := avail - short
 		if len(q) > len(d) {
-			q = q[:len(q)-1]
+			q, d = q[:long], d[:short]
 		} else {
-			d = d[:len(d)-1]
+			q, d = q[:short], d[:long]
 		}
 	}
 

@@ -194,8 +194,10 @@ func (g *GTE) Encode(text string) ([]float32, error) {
 func (g *GTE) Embed(ids []int32) []float32 {
 	D := g.cfg.Hidden
 	if g.pool == poolCLS {
-		// Only row 0 is read, so the last layer need not produce the rest.
-		return l2norm(poolOne(g.clsHiddenState(ids), 1, D, poolCLS))
+		// Only row 0 is read, so the last layer need not produce the rest; an
+		// empty ids gives no row and the zero vector, as mean pooling does.
+		h := g.clsHiddenState(ids)
+		return l2norm(poolOne(h, len(h)/D, D, poolCLS))
 	}
 	h := g.hiddenStates(ids)
 	return l2norm(poolOne(h, len(h)/D, D, g.pool))
@@ -259,7 +261,7 @@ func (g *GTE) forward(ids []int32, clsOnly bool) []float32 {
 		// attention reads every position.
 		mOut := L
 		if clsOnly && li == len(g.layers)-1 {
-			mOut = 1
+			mOut = min(L, 1) // an empty sequence has no row 0
 		}
 
 		// selfAttention's packed QKV projection stays at FULL L even in the

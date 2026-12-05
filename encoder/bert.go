@@ -64,7 +64,7 @@ type BERT struct {
 	tok           *embed.Tokenizer       // WordPiece tokenizer (tokenizer.json)
 	maxSeq        int                    // sentence-transformers max_seq_length (right-truncation)
 	pool          pooling                // reduction read from 1_Pooling/config.json (mean default)
-	posOff        int                    // position-id offset (0 for BERT; pad_token_id+1 for RoBERTa/XLM-R)
+	posOff        int                    // position-id offset (0 for BERT; pad_token_id+1 for the RoBERTa family, see positionOffset)
 	st            *embed.SafetensorsFile // retained so the aliased weights stay valid
 }
 
@@ -73,10 +73,13 @@ type BERT struct {
 // (create_position_ids_from_input_ids), so posEmb[0..padding_idx] are reserved
 // and real tokens start at padding_idx+1; BERT starts at 0. Applying the offset
 // to BERT (a common config that also carries pad_token_id) is a classic
-// silent-wrong, so it is gated on model_type, not just pad_token_id.
+// silent-wrong, so it is gated on model_type, not just pad_token_id. The types
+// listed are those transformers builds with RobertaEmbeddings' position rule on
+// the BERT layer this forward implements: RoBERTa, XLM-RoBERTa, CamemBERT and
+// Data2VecText.
 func positionOffset(modelType string, padTokenID int) int {
 	switch modelType {
-	case "roberta", "xlm-roberta":
+	case "roberta", "xlm-roberta", "camembert", "data2vec-text":
 		if padTokenID < 0 {
 			return 0
 		}
@@ -307,8 +310,24 @@ func (b *BERT) forward(ids, segs []int32, clsOnly bool) []float32 {
 	// token-type[seg], then LayerNorm.
 	h := make([]float32, L*D)
 	vocab, typeVocab := c.VocabSize, len(b.typeEmb)/D
+	// RoBERTa-family position ids come from the input ids
+	// (create_position_ids_from_input_ids): a token whose id is the pad id sits
+	// at position padding_idx, every other token at padding_idx + the count of
+	// non-pad tokens up to and including it. Without a pad id in the sequence
+	// that is i+posOff; it is never more, so it stays inside the table maxSeq
+	// was bounded by. BERT (posOff 0) numbers positions 0, 1, 2, ….
+	padID, nextPos := int32(b.posOff-1), b.posOff
 	for i, id := range ids {
-		pos := b.posEmb[(i+b.posOff)*D : (i+b.posOff)*D+D]
+		p := i
+		if b.posOff > 0 {
+			if id == padID {
+				p = int(padID)
+			} else {
+				p = nextPos
+				nextPos++
+			}
+		}
+		pos := b.posEmb[p*D : p*D+D]
 		row := h[i*D : i*D+D]
 		if b.wordQ != nil {
 			b.wordQ.rowInto(clampTokenID(id, vocab), row)
@@ -348,7 +367,7 @@ func (b *BERT) forward(ids, segs []int32, clsOnly bool) []float32 {
 		// unused work.
 		mOut := L
 		if clsOnly && li == len(b.layers)-1 {
-			mOut = 1
+			mOut = min(L, 1) // an empty sequence has no row 0
 		}
 
 		// Self-attention (no RoPE): Q,K,V = hWᵀ + b, into scratch. Q is
@@ -393,8 +412,10 @@ func (b *BERT) Embed(ids []int32) []float32 {
 	D := b.cfg.Hidden
 	if b.pool == poolCLS {
 		// Only row 0 is read, so the last layer need not produce the rest
-		// (lens doc §4.1). poolOne(h, 1, D, poolCLS) is a copy of h[0:D].
-		return l2norm(poolOne(b.clsHiddenState(ids, nil), 1, D, poolCLS))
+		// (lens doc §4.1). poolOne(h, 1, D, poolCLS) is a copy of h[0:D]; an
+		// empty ids gives no row and the zero vector, as mean pooling does.
+		h := b.clsHiddenState(ids, nil)
+		return l2norm(poolOne(h, len(h)/D, D, poolCLS))
 	}
 	h := b.hiddenStates(ids, nil)
 	// L = len(h)/D is the token count hiddenStates actually produced — it

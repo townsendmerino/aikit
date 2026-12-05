@@ -54,11 +54,12 @@ func DequantMXFP4Blocks(raw []byte, nBlocks int, dst []float32) error {
 	if nBlocks < 0 {
 		return fmt.Errorf("mxfp4: negative block count %d", nBlocks)
 	}
-	if len(raw) < nBlocks*MXFP4BlockBytes {
-		return fmt.Errorf("mxfp4: %d bytes for %d blocks (need %d)", len(raw), nBlocks, nBlocks*MXFP4BlockBytes)
+	// Compared by division, so a huge nBlocks cannot wrap a product past the check.
+	if nBlocks > len(raw)/MXFP4BlockBytes {
+		return fmt.Errorf("mxfp4: %d bytes for %d blocks (need %d per block)", len(raw), nBlocks, MXFP4BlockBytes)
 	}
-	if len(dst) < nBlocks*MXFP4BlockElems {
-		return fmt.Errorf("mxfp4: dst has %d elements for %d blocks (need %d)", len(dst), nBlocks, nBlocks*MXFP4BlockElems)
+	if nBlocks > len(dst)/MXFP4BlockElems {
+		return fmt.Errorf("mxfp4: dst has %d elements for %d blocks (need %d per block)", len(dst), nBlocks, MXFP4BlockElems)
 	}
 	for i := range nBlocks {
 		dequantMXFP4Block(raw, i, dst[i*MXFP4BlockElems:])
