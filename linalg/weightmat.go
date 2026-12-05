@@ -360,7 +360,8 @@ const (
 	KindQ5K  Kind = "q5k"
 	KindQ6K  Kind = "q6k"
 
-	// The native GGUF kinds (WrapGGML): ggml's block formats, by ggml's own type names.
+	// The native GGUF kinds (WrapGGML): ggml's block formats, each named by its ggml type name lower-cased (the
+	// name embed.GGUFFile.LowBitRaw returns).
 	KindQ2_0   Kind = "q2_0"
 	KindMXFP4  Kind = "mxfp4"
 	KindNVFP4  Kind = "nvfp4"

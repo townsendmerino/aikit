@@ -19,6 +19,8 @@ excluded from that promise and may change in any release until it graduates.
   kernel is held to the same reference bit for bit. Every value equals gguf-py's dequantization on the golden blocks, the products equal the
   reference written out independently, and a broken table in each family (Q2_0's levels, the e2m1 table, each IQ grid, the sign table) turns the
   golden red.
+- `embed`: `(*GGUFFile).LowBitRaw` (Experimental) returns a tensor's raw blocks and ggml type name when it is stored as one of those
+  seven types, aliasing the mapping, so a loader can hand them to `WrapGGML`; the kinds' names are the type names lower-cased.
 - `testdata/iq_dequant_golden.json`: an `MXFP4` case (subnormal and normal e8m0 scales against every e2m1 code, then random blocks); the other
   cases are unchanged.
 
