@@ -99,7 +99,19 @@ func WrapGGML(k Kind, raw []byte, rows, cols int, outScale float32) (WeightMat, 
 	if outScale == 0 || math.IsNaN(float64(outScale)) || math.IsInf(float64(outScale), 0) {
 		return WeightMat{}, fmt.Errorf("linalg: WrapGGML(%s): output scale %v", k, outScale)
 	}
-	return WeightMat{kq: raw, kqKind: f.code, kqScale: outScale, rows: rows, cols: cols}, nil
+	w := WeightMat{kq: raw, kqKind: f.code, rows: rows, cols: cols}
+	if outScale != 1 {
+		w.scales = []float32{outScale} // a native kind's one output scale lives in scales (ggmlScale), so the struct keeps its fields
+	}
+	return w, nil
+}
+
+// ggmlScale is a native GGUF weight's output scale: scales[0] when WrapGGML was given one, else 1.
+func (w *WeightMat) ggmlScale() float32 {
+	if len(w.scales) == 1 {
+		return w.scales[0]
+	}
+	return 1
 }
 
 // GGML returns a native GGUF weight's kind, its blocks (aliased) and its output scale; ok is false for any other
@@ -109,7 +121,7 @@ func (w *WeightMat) GGML() (k Kind, raw []byte, outScale float32, ok bool) {
 	if w.kq == nil || f == nil {
 		return KindNone, nil, 0, false
 	}
-	return f.kind, w.kq, w.kqScale, true
+	return f.kind, w.kq, w.ggmlScale(), true
 }
 
 // dequantGGMLRow dequantizes one row (cols weights) of format f into dst[:cols].
@@ -123,7 +135,7 @@ func dequantGGMLRow(f *ggmlFormat, row []byte, cols int, dst []float32) {
 func (w *WeightMat) ggmlRow(f *ggmlFormat, i int, dst []float32) {
 	rb := w.cols / f.blockElems * f.blockBytes
 	dequantGGMLRow(f, w.kq[i*rb:(i+1)*rb], w.cols, dst)
-	if s := w.kqScale; s != 1 {
+	if s := w.ggmlScale(); s != 1 {
 		for k := range dst[:w.cols] {
 			dst[k] *= s
 		}

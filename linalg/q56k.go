@@ -110,7 +110,7 @@ func (w *WeightMat) kquantKind() Kind {
 // matmulKQuant is MatmulBT / MatmulBTInto for the K-quant and native GGUF kinds; ws may be nil.
 func (w *WeightMat) matmulKQuant(ws *Workspace, a, dst []float32, M int) {
 	if f := ggmlFormatOf(w.kqKind); f != nil {
-		matmulGGML(ws, f, a, w.kq, dst, M, w.cols, w.rows, w.kqScale)
+		matmulGGML(ws, f, a, w.kq, dst, M, w.cols, w.rows, w.ggmlScale())
 		return
 	}
 	switch w.kqKind {

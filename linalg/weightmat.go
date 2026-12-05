@@ -34,7 +34,7 @@ import (
 type WeightMat struct {
 	f32     []float32 // non-nil ⇒ f32 path
 	q8      []int8    // non-nil ⇒ per-row int8 (weight-only Q8, or W8A8 if w8a8)
-	scales  []float32 // [rows] per-row int8 scales
+	scales  []float32 // [rows] per-row int8 scales; for a native GGUF kind (kq), its one output scale, or nil for none
 	q4      []byte    // non-nil ⇒ group-wise int4 packed nibbles
 	q4s16   []uint16  // [rows*nGroups] per-group int4 scales, IEEE binary16 (f16scale.go)
 	group   int       // int4 group size (0 unless int4)
@@ -43,7 +43,6 @@ type WeightMat struct {
 	h16     []uint16  // non-nil ⇒ 16-bit weights (weightmat_half16.go): bf16 or binary16 bit patterns, widened a tile at a time
 	h16Kind uint8     // half16BF16 or half16F16 when h16 is set
 	kqKind  uint8     // kqQ4K, kqQ5K, kqQ6K or a native GGUF code (kqQ2_0...) when kq is set (it sits in padding: the struct does not grow)
-	kqScale float32   // a native GGUF kind's output scale (WrapGGML; 1 = none); unused by the K-quant kinds. Also in padding.
 	// actGroup is this weight's per-group activation-quantization size (SetActQuantGroup): the
 	// consumer stamps it per model at load, and the WeightMat methods use it when the workspace
 	// sets none. 0 = defer to the workspace / process-wide setting.
