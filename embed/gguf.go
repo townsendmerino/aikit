@@ -51,6 +51,7 @@ const (
 	ggmlTypeTQ2_0  uint32 = 35 // ternary, 2 bits per element
 	ggmlTypeMXFP4  uint32 = 39 // OCP Microscaling FP4: 32-elem block, e8m0 scale + 16 e2m1 nibble-pairs (gpt-oss)
 	ggmlTypeNVFP4  uint32 = 40 // NVIDIA FP4: 64-elem block, 4 ue4m3 sub-block scales + 32 e2m1 nibble-pairs
+	ggmlTypeQ2_0   uint32 = 42 // 64-elem block, f16 scale + 16 bytes of 2-bit codes for {-1, 0, +1, +2}
 )
 
 // qkK is the K-quant super-block size (elements per super-block).
@@ -481,7 +482,7 @@ func (g *GGUFFile) RowDequantizer(name string) (dims []int, into func(start int,
 	}
 	blockElems, ok := ggmlBlockElems(info.typ)
 	if !ok {
-		return nil, nil, fmt.Errorf("gguf: tensor %q unsupported ggml type %d (have F32/F16/Q8_0/Q4_0/Q4_1/Q5_0/Q5_1/Q2_K/Q3_K/Q4_K/Q5_K/Q6_K/IQ4_NL/IQ4_XS/IQ1_S/IQ1_M/TQ1_0/TQ2_0/IQ2_XXS/IQ2_XS/IQ2_S/IQ3_XXS/IQ3_S/MXFP4/NVFP4)", name, info.typ)
+		return nil, nil, fmt.Errorf("gguf: tensor %q unsupported ggml type %d (have F32/F16/Q8_0/Q4_0/Q4_1/Q5_0/Q5_1/Q2_K/Q3_K/Q4_K/Q5_K/Q6_K/IQ4_NL/IQ4_XS/IQ1_S/IQ1_M/TQ1_0/TQ2_0/IQ2_XXS/IQ2_XS/IQ2_S/IQ3_XXS/IQ3_S/MXFP4/NVFP4/Q2_0)", name, info.typ)
 	}
 	raw, err := g.tensorBytes(info, n)
 	if err != nil {
@@ -519,6 +520,8 @@ func ggmlBlockElems(typ uint32) (int, bool) {
 		return qkK, true
 	case ggmlTypeNVFP4:
 		return qkNVFP4, true
+	case ggmlTypeQ2_0:
+		return qkQ2_0, true
 	default:
 		return 0, false
 	}
@@ -557,6 +560,11 @@ func (g *GGUFFile) tensorBytes(info ggufTensorInfo, n int) ([]byte, error) {
 			return nil, fmt.Errorf("element count %d not a multiple of %d (block size)", n, qkNVFP4)
 		}
 		nbytes = n / qkNVFP4 * 36 // 4 ue4m3 sub-block scales + 32 packed e2m1 nibbles
+	case ggmlTypeQ2_0:
+		if n%qkQ2_0 != 0 {
+			return nil, fmt.Errorf("element count %d not a multiple of %d (block size)", n, qkQ2_0)
+		}
+		nbytes = n / qkQ2_0 * 18 // f16 scale + 16 bytes of 2-bit codes
 	case ggmlTypeQ2_K, ggmlTypeQ3_K, ggmlTypeQ4_K, ggmlTypeQ5_K, ggmlTypeQ6_K, ggmlTypeIQ4XS, ggmlTypeIQ2S, ggmlTypeIQ3S,
 		ggmlTypeIQ2XXS, ggmlTypeIQ2XS, ggmlTypeIQ3XXS, ggmlTypeIQ1S, ggmlTypeIQ1M, ggmlTypeTQ1_0, ggmlTypeTQ2_0:
 		if n%qkK != 0 {
