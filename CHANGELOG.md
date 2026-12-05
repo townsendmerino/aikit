@@ -9,6 +9,13 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Added
+
+- `embed`: the GGUF reader dequantizes ggml type 42, `Q2_0` (64-element blocks: an f16 scale and 2-bit codes for −1, 0, +1, +2), as ggml's
+  `dequantize_row_q2_0` does. Unsloth's dynamic 2-bit quants use it for some expert tensors, and a file carrying one was refused at load. The
+  golden case in `testdata/iq_dequant_golden.json` is bit-identical to gguf-py's dequantization and to ggml's compiled C (1,280 values), and a
+  misread code order or scale position turns it red.
+
 ### Changed
 
 - `linalg`: at M > 1, the per-32 activation quantizer behind the `Q4_K`, `Q5_K`, `Q6_K` and grouped `W8A8` products, and the `Q4_K`/`Q5_K` group

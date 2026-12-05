@@ -67,6 +67,8 @@ func dequantRange(typ uint32, raw []byte, start int, dst []float32, blockElems i
 				dequantMXFP4Block(raw, first+k, out)
 			case ggmlTypeNVFP4:
 				dequantNVFP4Block(raw, first+k, out)
+			case ggmlTypeQ2_0:
+				dequantQ2_0Block(raw, first+k, out)
 			case ggmlTypeIQ4XS:
 				dequantIQ4XSBlock(raw, first+k, out)
 			case ggmlTypeIQ1S:
@@ -300,6 +302,26 @@ func dequantMXFP4Block(raw []byte, blk int, out []float32) {
 
 // qkNVFP4 is the NVFP4 block size (ggml's QK_NVFP4): four 16-element sub-blocks.
 const qkNVFP4 = 64
+
+// qkQ2_0 is the Q2_0 block size (ggml's QK2_0).
+const qkQ2_0 = 64
+
+// dequantQ2_0Block dequantizes one 18-byte Q2_0 (ggml type 42) block into out[:64]: an f16 scale d, then
+// 16 bytes holding four 2-bit codes each, low bits first, so element j is code (qs[j/4] >> 2*(j%4)) & 3.
+// Codes 0..3 mean -1, 0, +1, +2, and the value is (code-1)*d (ggml's dequantize_row_q2_0).
+func dequantQ2_0Block(raw []byte, blk int, out []float32) {
+	base := blk * 18
+	d := half.ToF32(binary.LittleEndian.Uint16(raw[base:]))
+	qs := raw[base+2 : base+18 : base+18]
+	out = out[:qkQ2_0:qkQ2_0]
+	for i, q := range qs {
+		o := out[4*i : 4*i+4 : 4*i+4]
+		o[0] = float32(int(q&3)-1) * d
+		o[1] = float32(int(q>>2&3)-1) * d
+		o[2] = float32(int(q>>4&3)-1) * d
+		o[3] = float32(int(q>>6)-1) * d
+	}
+}
 
 // ue4m3ToF32Half decodes an NVFP4 sub-block scale as ggml's ggml_ue4m3_to_fp32 does: bits 6..3 are the
 // exponent (bias 7), bits 2..0 the mantissa, bit 7 is ignored, and 0x00 and 0x7F decode to zero. The result

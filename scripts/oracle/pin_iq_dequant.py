@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """pin_iq_dequant.py — parity-gate the Go codebook and FP4 GGUF dequant (IQ4_NL,
-IQ4_XS, IQ2_S, IQ3_S, NVFP4, IQ2_XXS, IQ2_XS, IQ3_XXS, Q4_1, Q5_1, IQ1_S, IQ1_M, TQ1_0, TQ2_0) against the canonical llama.cpp `gguf` Python reference.
+IQ4_XS, IQ2_S, IQ3_S, NVFP4, IQ2_XXS, IQ2_XS, IQ3_XXS, Q4_1, Q5_1, IQ1_S, IQ1_M, TQ1_0, TQ2_0, Q2_0) against the canonical llama.cpp `gguf` Python reference.
 
 The IQ* GGUF quants are codebook-based (a 4-bit code indexes a fixed non-linear
 level table), so unlike the Q*_K block quants there is no widely-hosted small
@@ -18,6 +18,8 @@ whole codebook and the scale-bit assembly.
 Usage (from repo root):
     .venv/bin/python scripts/oracle/pin_iq_dequant.py
     # writes testdata/iq_dequant_golden.json
+The Q2_0 case needs a gguf-py that knows ggml type 42 (llama.cpp's own gguf-py has it;
+put its directory on PYTHONPATH if the venv's release does not).
 """
 from __future__ import annotations
 
@@ -206,6 +208,21 @@ def build_tq(rng: np.random.Generator, nblocks: int, payload: int) -> bytes:
     return bytes(out)
 
 
+def build_q2_0(rng: np.random.Generator, nrandom: int) -> bytes:
+    # Q2_0 (64 elems, 18 bytes): d (f16), then qs[16], four 2-bit codes per byte,
+    # low bits first. The first 16 blocks' code bytes run through 0..255 in order,
+    # so every code meets every position in its byte; then `nrandom` blocks of
+    # random codes. d cycles through the clean scales, a negative one included.
+    out = bytearray()
+    for b in range(16):
+        out += f16le(CLEAN_D[b % len(CLEAN_D)])
+        out += bytes(range(16 * b, 16 * b + 16))
+    for b in range(nrandom):
+        out += f16le(CLEAN_D[b % len(CLEAN_D)])
+        out += bytes(rng.integers(0, 256, 16, dtype=np.uint8).tolist())
+    return bytes(out)
+
+
 def main() -> int:
     rng = np.random.default_rng(42)
     specs = [
@@ -223,6 +240,7 @@ def main() -> int:
         ("IQ1_M", Q.IQ1_M, 56, 256, build_iq1m(rng, 8)),
         ("TQ1_0", Q.TQ1_0, 54, 256, build_tq(rng, 7, 52)),
         ("TQ2_0", Q.TQ2_0, 66, 256, build_tq(rng, 6, 64)),
+        ("Q2_0", Q.Q2_0, 18, 64, build_q2_0(rng, 4)),
     ]
     cases = []
     for name, qtype, blk, nper, raw in specs:
@@ -242,7 +260,7 @@ def main() -> int:
     out_path = REPO_ROOT / "testdata" / "iq_dequant_golden.json"
     payload = {
         "note": (
-            "IQ4_NL / IQ4_XS / IQ2_S / IQ3_S / NVFP4 / IQ2_XXS / IQ2_XS / IQ3_XXS / Q4_1 / Q5_1 / IQ1_S / IQ1_M / TQ1_0 / TQ2_0 dequant oracle from llama.cpp's gguf Python reference "
+            "IQ4_NL / IQ4_XS / IQ2_S / IQ3_S / NVFP4 / IQ2_XXS / IQ2_XS / IQ3_XXS / Q4_1 / Q5_1 / IQ1_S / IQ1_M / TQ1_0 / TQ2_0 / Q2_0 dequant oracle from llama.cpp's gguf Python reference "
             "(gguf.quants.dequantize). Deterministic raw super-blocks (fixed clean "
             "f16 scale, randomized codes/sub-scales; NVFP4 also every ue4m3 scale byte "
             "against every e2m1 code; the IQ*_XXS / IQ2_XS cases every grid entry and sign index); the Go dequantRange must "

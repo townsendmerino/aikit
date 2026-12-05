@@ -291,9 +291,10 @@ func permuteBlocks(raw []byte, blockBytes int, f func(b []byte)) []byte {
 	return out
 }
 
-// TestLowBitDequant_goldenCatchesPlants covers Q4_1, Q5_1, IQ1_S, IQ1_M, TQ1_0 and TQ2_0: for each, a
+// TestLowBitDequant_goldenCatchesPlants covers Q4_1, Q5_1, IQ1_S, IQ1_M, TQ1_0, TQ2_0 and Q2_0: for each, a
 // misread field order (planted by rearranging the raw bytes, or the output for TQ1_0's trit order), and for
-// the IQ1 types one wrong grid value, turn the golden red.
+// the IQ1 types one wrong grid value, turn the golden red. Q2_0 also goes red with its scale read from the
+// block's end, TQ2_0's layout.
 func TestLowBitDequant_goldenCatchesPlants(t *testing.T) {
 	swapNibbles := func(b []byte) {
 		for i := range b {
@@ -339,5 +340,18 @@ func TestLowBitDequant_goldenCatchesPlants(t *testing.T) {
 			x := b[i]
 			b[i] = x>>6&3 | (x>>4&3)<<2 | (x>>2&3)<<4 | (x&3)<<6
 		}
+	})))
+
+	c = dequantGoldenCaseOf(t, "Q2_0")
+	requirePlantCaught(t, c, "2-bit fields reversed", c.dequantRaw(permuteBlocks(c.raw(t), 18, func(b []byte) {
+		for i := 2; i < 18; i++ {
+			x := b[i]
+			b[i] = x>>6&3 | (x>>4&3)<<2 | (x>>2&3)<<4 | (x&3)<<6
+		}
+	})))
+	requirePlantCaught(t, c, "scale after the codes", c.dequantRaw(permuteBlocks(c.raw(t), 18, func(b []byte) {
+		d0, d1 := b[0], b[1]
+		copy(b, b[2:])
+		b[16], b[17] = d0, d1
 	})))
 }
