@@ -9,6 +9,21 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Added
+
+- `linalg`: seven native GGUF weight kinds, `KindQ2_0`, `KindMXFP4`, `KindNVFP4`, `KindIQ1S`, `KindIQ2XXS`, `KindIQ2XS` and `KindIQ2S`
+  (Experimental), built by `WrapGGML` over a file's blocks without a copy and read back through `GGML()`. They keep a low-bit expert tensor at
+  its file size instead of re-quantizing it to int4, which rounds it a second time. The arithmetic is a fixed reference: ggml's dequantization of
+  the row, then an f32 dot that sums element k into lane k mod 8 and reduces the lanes in a fixed tree, times an optional output scale (how
+  llama.cpp applies a GGUF `.scale` tensor). The kernels are scalar for now, one dequantized row reused across the activation rows; a later SIMD
+  kernel is held to the same reference bit for bit. Every value equals gguf-py's dequantization on the golden blocks, the products equal the
+  reference written out independently, and a broken table in each family (Q2_0's levels, the e2m1 table, each IQ grid, the sign table) turns the
+  golden red.
+- `embed`: `(*GGUFFile).LowBitRaw` (Experimental) returns a tensor's raw blocks and ggml type name when it is stored as one of those
+  seven types, aliasing the mapping, so a loader can hand them to `WrapGGML`; the kinds' names are the type names lower-cased.
+- `testdata/iq_dequant_golden.json`: an `MXFP4` case (subnormal and normal e8m0 scales against every e2m1 code, then random blocks); the other
+  cases are unchanged.
+
 ### Changed
 
 - `linalg` (amd64, AVX2): the batched (M ≥ 4) `Q4_K` and `Q5_K` products run four prompt rows per call of a new tile (`q4kTile4AVX2`,
@@ -20,6 +35,10 @@ excluded from that promise and may change in any release until it graduates.
   unchanged. On an AMD Ryzen 9 5900XT, one core at M = 512, `Q4_K` is 28.0 → 45.9 GMAC/s (1.64×); in `goinfer` on that machine (boost off,
   2026-12-05) phi3-mini at `Q4_K` reads a 512-token prompt 1.707× as fast as with v1.87.0's code (7.46 → 4.35 s, 10 of 10 pairs) and a 3,900-token
   one 1.261× (2 of 2), peak memory level. `BenchmarkKQuantPrefill` gains a `q5k` arm.
+- `internal/ggmltab` holds ggml's dequantization tables (the IQ codebooks, the sign table, the e2m1 values and the e8m0 and ue4m3 scale decoders),
+  which `embed`'s GGUF reader and `linalg` now share. Each is pinned to ggml's own source: the codebooks by the SHA-256 of the C tables in
+  `ggml-common.h`, the scale decoders over all 256 inputs against ggml's C functions (`scripts/oracle/fp4_scales_pin.c`).
+  `scripts/oracle/gen_iq_grids.py` writes the package and its pin test and now requires `--ggml-common`. `embed`'s dequantization is unchanged.
 
 ## [1.87.0] — 2026-12-05
 

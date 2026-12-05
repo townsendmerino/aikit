@@ -38,11 +38,12 @@ type WeightMat struct {
 	q4      []byte    // non-nil ⇒ group-wise int4 packed nibbles
 	q4s16   []uint16  // [rows*nGroups] per-group int4 scales, IEEE binary16 (f16scale.go)
 	group   int       // int4 group size (0 unless int4)
-	kq      []byte    // non-nil ⇒ GGUF K-quant super-blocks of kind kqKind, verbatim (q4k.go, q56k.go); activations always per-32
+	kq      []byte    // non-nil ⇒ GGUF blocks of kind kqKind, verbatim: a K-quant (q4k.go, q56k.go; activations per-32 int8) or a native GGUF kind (ggml_native.go; f32 activations)
 	w8a8    bool      // int8 weights run full int8×int8 (W8A8) instead of weight-only Q8
 	h16     []uint16  // non-nil ⇒ 16-bit weights (weightmat_half16.go): bf16 or binary16 bit patterns, widened a tile at a time
 	h16Kind uint8     // half16BF16 or half16F16 when h16 is set
-	kqKind  uint8     // kqQ4K, kqQ5K or kqQ6K when kq is set (it sits in padding: the struct does not grow)
+	kqKind  uint8     // kqQ4K, kqQ5K, kqQ6K or a native GGUF code (kqQ2_0...) when kq is set (it sits in padding: the struct does not grow)
+	kqScale float32   // a native GGUF kind's output scale (WrapGGML; 1 = none); unused by the K-quant kinds. Also in padding.
 	// actGroup is this weight's per-group activation-quantization size (SetActQuantGroup): the
 	// consumer stamps it per model at load, and the WeightMat methods use it when the workspace
 	// sets none. 0 = defer to the workspace / process-wide setting.
@@ -358,6 +359,16 @@ const (
 	KindQ4K  Kind = "q4k"
 	KindQ5K  Kind = "q5k"
 	KindQ6K  Kind = "q6k"
+
+	// The native GGUF kinds (WrapGGML): ggml's block formats, each named by its ggml type name lower-cased (the
+	// name embed.GGUFFile.LowBitRaw returns).
+	KindQ2_0   Kind = "q2_0"
+	KindMXFP4  Kind = "mxfp4"
+	KindNVFP4  Kind = "nvfp4"
+	KindIQ1S   Kind = "iq1_s"
+	KindIQ2XXS Kind = "iq2_xxs"
+	KindIQ2XS  Kind = "iq2_xs"
+	KindIQ2S   Kind = "iq2_s"
 )
 
 // String returns k's stable name ("int4", "q4k", ...).
