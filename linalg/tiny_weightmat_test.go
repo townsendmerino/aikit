@@ -119,7 +119,7 @@ func twKinds() []twKind {
 		}
 		return ""
 	}
-	return []twKind{
+	kinds := []twKind{
 		{name: "WrapF32", shapes: plain, build: func(p *kernreg.Placer, s twShape) (WeightMat, bool, string) {
 			return WrapF32(kernreg.Put(p, "w", twWeights(s)), s.rows, s.cols), true, ""
 		}},
@@ -177,6 +177,40 @@ func twKinds() []twKind {
 			return w, err == nil, errMsg(err)
 		}},
 	}
+	// The native GGUF kinds through WrapGGML, one adapter per kind; all but the first carry a lowercase suffix, which
+	// keeps them out of the completeness count that WrapGGML answers.
+	for i, f := range ggmlFormats {
+		name := "WrapGGML"
+		if i > 0 {
+			name += "." + string(f.kind)
+		}
+		kinds = append(kinds, twKind{name: name, shapes: kq, build: func(p *kernreg.Placer, s twShape) (WeightMat, bool, string) {
+			w, err := WrapGGML(f.kind, kernreg.Put(p, "raw", twGGMLRaw(&f, s)), s.rows, s.cols, 0.5)
+			return w, err == nil, errMsg(err)
+		}})
+	}
+	return kinds
+}
+
+// twGGMLRaw is rows·cols worth of format f's blocks with their scale fields set to small finite values (an f16 d
+// first, MXFP4's e8m0 byte, NVFP4's four ue4m3 bytes), the rest a byte sequence. A cols that is not a multiple of the
+// block size gets the bytes the constructor's refusal names.
+func twGGMLRaw(f *ggmlFormat, s twShape) []byte {
+	nb := s.rows * s.cols / f.blockElems
+	raw := seqU8(nb*f.blockBytes, 5)
+	d := F32ToF16(0.0078125)
+	for b := range nb {
+		blk := raw[b*f.blockBytes : (b+1)*f.blockBytes]
+		switch f.kind {
+		case KindMXFP4:
+			blk[0] = 120
+		case KindNVFP4:
+			blk[0], blk[1], blk[2], blk[3] = 0x38, 0x30, 0x28, 0x40
+		default:
+			blk[0], blk[1] = byte(d), byte(d>>8)
+		}
+	}
+	return raw
 }
 
 // twPutOrNil places x, or passes nil through (the "no row4 layout" argument).
@@ -474,6 +508,7 @@ var tinyWeightMatExempt = map[string]string{
 	"WeightMat.Q4K":              twField,
 	"WeightMat.Q5K":              twField,
 	"WeightMat.Q6K":              twField,
+	"WeightMat.GGML":             twField,
 	"WeightMat.SetActQuantGroup": "stores a setting; takes no shape",
 	"WeightMat.MappedSpan":       "returns a page-aligned sub-slice of the weight's bytes by address arithmetic; reads none of them",
 	"WeightMat.MappedSpanRow4":   "returns a page-aligned sub-slice of the row4 bytes by address arithmetic; reads none of them",
