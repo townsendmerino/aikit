@@ -9,6 +9,50 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Added
+
+- `linalg`: seven native GGUF weight kinds, `KindQ2_0`, `KindMXFP4`, `KindNVFP4`, `KindIQ1S`, `KindIQ2XXS`, `KindIQ2XS` and `KindIQ2S`
+  (Experimental), built by `WrapGGML` over a file's blocks without a copy and read back through `GGML()`. They keep a low-bit expert tensor at
+  its file size instead of re-quantizing it to int4, which rounds it a second time. The arithmetic is a fixed reference: ggml's dequantization of
+  the row, then an f32 dot that sums element k into lane k mod 8 and reduces the lanes in a fixed tree, times an optional output scale (how
+  llama.cpp applies a GGUF `.scale` tensor). The kernels are scalar for now, one dequantized row reused across the activation rows; a later SIMD
+  kernel is held to the same reference bit for bit. Every value equals gguf-py's dequantization on the golden blocks, the products equal the
+  reference written out independently, and a broken table in each family (Q2_0's levels, the e2m1 table, each IQ grid, the sign table) turns the
+  golden red.
+- `embed`: `(*GGUFFile).LowBitRaw` (Experimental) returns a tensor's raw blocks and ggml type name when it is stored as one of those
+  seven types, aliasing the mapping, so a loader can hand them to `WrapGGML`; the kinds' names are the type names lower-cased.
+- `testdata/iq_dequant_golden.json`: an `MXFP4` case (subnormal and normal e8m0 scales against every e2m1 code, then random blocks); the other
+  cases are unchanged.
+
+### Changed
+
+- `internal/ggmltab` holds ggml's dequantization tables (the IQ codebooks, the sign table, the e2m1 values and the e8m0 and ue4m3 scale decoders),
+  which `embed`'s GGUF reader and `linalg` now share. Each is pinned to ggml's own source: the codebooks by the SHA-256 of the C tables in
+  `ggml-common.h`, the scale decoders over all 256 inputs against ggml's C functions (`scripts/oracle/fp4_scales_pin.c`).
+  `scripts/oracle/gen_iq_grids.py` writes the package and its pin test and now requires `--ggml-common`. `embed`'s dequantization is unchanged.
+
+## [1.88.0] — 2026-12-05
+
+`perfgate` VERDICT: FAIL — 10 regression(s) vs v1.87.0 across 99 shapes, confirmed on a second measurement
+
+sensitivity: 77/99 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), c9ee6f4 vs v1.87.0, 2026-12-05 (11:36–11:56 PST), CPU boost off, under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+> **PERFGATE EXCEPTION: 10 shapes on code this release does not change.** `MatmulBTW8A8Batch_prefill` qkv/M4 +14.7%, qkv/M128 +7.9%, gateup/M8
+> +10.0%, M32 +10.2%, M128 +9.0%; `QuantizeRowInt8/scalar` K32 +4.8%, K1536 +4.9%, K8960 +3.0%; `W8A8SpanShapes` K1536_N8960 +2.4%, K2048_N2048
+> +3.5%; `W4A8_CanonicalVsSplitHalf/cold-canonical/dotW4A8FoldAVX2` +2.5%. The release adds the amd64 Q4_K/Q5_K tiles in new files and a four-line hook
+> each in `matmulQ4K` and `matmulQ5K`, and none of these paths calls them. In v1.87.0's and this release's linalg test binaries, all 25 functions behind
+> these benchmarks (`matmulBTW8A8Batch`, `w8a8Span`, `w8a8TileRect`, the `dotI8`, `dotI8Scaled32` and `dotW4A8Fold` kernels, `quantizeRowInt8Core`,
+> the AVX2 quantizer, `parallelSpawnCols`) have the same size and the same instruction sequence. Their bytes differ only in call and RIP-relative
+> displacements. What moved is placement: most changed between a 64-byte and a 32-byte start. The scalar quantizer gave back exactly the 4.7% that
+> v1.87.0 gained on unchanged code. **In a model it does not show:** `goinfer` at Qwen2.5-Coder-1.5B `int8` (qkv and gate-up through
+> `matmulBTW8A8Batch`), v1.87.0 vs this release, boost off, 10 pairs at 512 tokens: first token 5,491 → 5,451 ms, median ratio 0.989, 3 of 10 pairs
+> slower (registered before the run: "shows" needed a median ≥ 1.02 with 8 of 10 slower). Released on this exception by the owner's decision of
+> 2026-12-05 (option 1, chosen after option 2's A/B; the alternative was to hold the release and pin the kernels' alignment).
+
+RETRIEVAL: yes — vs v1.87.0, 5 of 12 changed files are in the retrieval zone (linalg/kq_tile_amd64.go, linalg/kq_tile_amd64.s, linalg/kq_tile_other.go, linalg/q4k.go, and 1 more)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at c9ee6f4 +dirty (2026-12-05T19:09:18Z) Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+
 ### Changed
 
 - `linalg` (amd64, AVX2): the batched (M ≥ 4) `Q4_K` and `Q5_K` products run four prompt rows per call of a new tile (`q4kTile4AVX2`,
@@ -6657,7 +6701,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.87.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.88.0...HEAD
+[1.88.0]: https://github.com/townsendmerino/aikit/compare/v1.87.0...v1.88.0
 [1.87.0]: https://github.com/townsendmerino/aikit/compare/v1.86.1...v1.87.0
 [1.86.1]: https://github.com/townsendmerino/aikit/compare/v1.86.0...v1.86.1
 [1.86.0]: https://github.com/townsendmerino/aikit/compare/v1.85.0...v1.86.0

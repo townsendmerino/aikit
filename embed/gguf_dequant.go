@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"math"
 
+	"github.com/townsendmerino/aikit/internal/ggmltab"
 	"github.com/townsendmerino/aikit/internal/half"
 )
 
@@ -258,31 +259,12 @@ func dequantIQ4NLBlock(raw []byte, blk int, out []float32) {
 	}
 }
 
-// mxfp4KValues is the e2m1 dequant table (the 16 representable FP4 values, doubled
-// so the lookup stays integer — paired with the HALF-scale e8m0 below, d·half ·
-// value·2 recovers the true product). ref: gguf/quants.py MXFP4.kvalues; OCP MX v1.0.
-var mxfp4KValues = [16]int8{0, 1, 2, 3, 4, 6, 8, 12, 0, -1, -2, -3, -4, -6, -8, -12}
+// mxfp4KValues is ggml's doubled e2m1 table (ggmltab.E2M1Doubled), copied at init into a package array so the
+// MXFP4 and NVFP4 kernels index an array, not a slice.
+var mxfp4KValues = ggmltab.E2M1Doubled
 
-// e8m0ToF32Half converts an 8-bit e8m0 block scale to float32, matching ggml's
-// ggml_e8m0_to_fp32_half (gguf/quants.py MXFP4.e8m0_to_fp32_half): x<2 is a
-// subnormal bit pattern, else the exponent field is x-1.
-//
-// The bit formula is used because it is exact by construction and needs no libm
-// call — NOT because 2^(x-128) would be wrong. This comment used to say the
-// subnormals at x∈{0,1} depend on it; measured 2026-09-06 over all 256 inputs,
-// float32(math.Pow(2, x-128)) is bit-identical everywhere, because 2^-128 and
-// 2^-127 are exactly representable as float32 subnormals (which reach 2^-149).
-// The old wording would have told anyone simplifying this that they had broken
-// something they had not, which is worse than saying nothing.
-func e8m0ToF32Half(x uint8) float32 {
-	var bits uint32
-	if x < 2 {
-		bits = uint32(0x00200000) << uint32(x)
-	} else {
-		bits = uint32(x-1) << 23
-	}
-	return math.Float32frombits(bits)
-}
+// e8m0ToF32Half is ggml's ggml_e8m0_to_fp32_half (ggmltab.E8M0ToF32Half).
+func e8m0ToF32Half(x uint8) float32 { return ggmltab.E8M0ToF32Half(x) }
 
 // dequantMXFP4Block dequantizes one 17-byte MXFP4 (OCP FP4, ggml type 39) block into
 // out[:32]: byte 0 is the e8m0 power-of-two block scale, bytes 1..16 each pack two
@@ -323,21 +305,8 @@ func dequantQ2_0Block(raw []byte, blk int, out []float32) {
 	}
 }
 
-// ue4m3ToF32Half decodes an NVFP4 sub-block scale as ggml's ggml_ue4m3_to_fp32 does: bits 6..3 are the
-// exponent (bias 7), bits 2..0 the mantissa, bit 7 is ignored, and 0x00 and 0x7F decode to zero. The result
-// is halved, pairing with the doubled e2m1 table mxfp4KValues as e8m0ToF32Half does for MXFP4. Every
-// nonzero result is a power of two times a 4-bit mantissa, so it and its product with a table entry are exact.
-func ue4m3ToF32Half(x uint8) float32 {
-	if x == 0 || x == 0x7F {
-		return 0
-	}
-	exp := int(x>>3) & 0xF
-	man := float32(x & 0x7)
-	if exp == 0 {
-		return float32(math.Ldexp(float64(man), -9)) * 0.5
-	}
-	return float32(math.Ldexp(float64(1+man/8), exp-7)) * 0.5
-}
+// ue4m3ToF32Half is ggml's ggml_ue4m3_to_fp32, which returns the scale halved (ggmltab.UE4M3ToF32Half).
+func ue4m3ToF32Half(x uint8) float32 { return ggmltab.UE4M3ToF32Half(x) }
 
 // dequantNVFP4Block dequantizes one 36-byte NVFP4 (ggml type 40) block into out[:64]. Bytes 0..3 are the
 // ue4m3 scales of the four 16-element sub-blocks; bytes 4..35 hold 8 bytes per sub-block, and within
@@ -382,9 +351,8 @@ func dequantIQ4XSBlock(raw []byte, sb int, out []float32) {
 	}
 }
 
-// iq1Delta is ggml's IQ1S_DELTA (and IQ1M_DELTA): the offset added to every IQ1 grid value, its sign
-// chosen per group.
-const iq1Delta = 0.125
+// iq1Delta is ggml's IQ1S_DELTA (and IQ1M_DELTA), ggmltab.IQ1Delta.
+const iq1Delta = ggmltab.IQ1Delta
 
 // dequantIQ1SBlock dequantizes one 256-element IQ1_S super-block (sb) into out[:256]. Layout (50 bytes):
 // d (f16), qs[32] (low 8 bits of each iq1sGrid index, 8 elements each), then one little-endian u16 per
