@@ -35,8 +35,11 @@ var extLang = map[string]string{
 	".lua": "lua",
 	".zig": "zig",
 
-	// Known data/markup formats (no chunker handles these yet — line fallback).
-	".md": "markdown", ".rst": "rst", ".txt": "text",
+	// Known data/markup formats. "markdown" goes to the markdown chunker when
+	// it is the one asked for; the rest fall back to the line chunker. The
+	// markdown extensions are the ones markdown.IsMarkdownPath recognizes.
+	".md": "markdown", ".mdx": "markdown", ".markdown": "markdown",
+	".rst": "rst", ".txt": "text",
 	".json": "json", ".yaml": "yaml", ".yml": "yaml", ".toml": "toml",
 	".xml": "xml", ".html": "html", ".css": "css", ".scss": "scss",
 	".sql": "sql", ".proto": "proto", ".graphql": "graphql",

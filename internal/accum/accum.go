@@ -63,7 +63,10 @@ func Get(n int) *Accum {
 	a.runs = a.runs[:0]
 	a.gen++
 	if a.gen == 0 { // wrapped: the only case where stamps must actually be cleared
-		clear(a.stamp)
+		// Clear the whole backing array, not just stamp[:n]: a later Get for a
+		// larger n reslices over stamps left by an earlier, larger index, and one
+		// surviving a wrap would read as "touched" once gen comes round to it.
+		clear(a.stamp[:cap(a.stamp)])
 		a.gen = 1
 	}
 	return a

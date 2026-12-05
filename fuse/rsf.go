@@ -1,6 +1,9 @@
 package fuse
 
-import "slices"
+import (
+	"math"
+	"slices"
+)
 
 // Scored is one ranked item with its raw score — the input to RSF, which fuses by
 // score magnitude rather than rank alone. The score-aware counterpart of the bare
@@ -25,7 +28,9 @@ type Scored[K comparable] struct {
 // Returns items by descending fused score, ties broken by first-appearance order
 // across the rankings (deterministic). An item absent from a ranking contributes
 // 0 from it. A ranking whose scores are all equal (or has one item) normalizes
-// every member to 1.0 — it carries order but no within-list signal.
+// every member to 1.0 — it carries order but no within-list signal. A NaN score
+// takes no part in its ranking's min-max and contributes 0 from that ranking, the
+// same as an absent item, so it cannot disturb the order of the others.
 //
 // Like RRF, cost is O(shortlist), not O(corpus) — it touches only the ranked lists
 // passed in. Fusion is rarely on a query's critical path; profile before optimising it.
@@ -58,7 +63,9 @@ func RSFWeighted[K comparable](weights []float64, rankings ...[]Scored[K]) []Res
 		if weights != nil {
 			w = weights[r]
 		}
-		lo, hi := ranking[0].Score, ranking[0].Score
+		// lo and hi skip NaN scores: a NaN never compares, so one in ranking[0]
+		// would otherwise pin both bounds to NaN for the whole list.
+		lo, hi := math.Inf(1), math.Inf(-1)
 		for _, s := range ranking {
 			if s.Score < lo {
 				lo = s.Score
@@ -68,6 +75,13 @@ func RSFWeighted[K comparable](weights []float64, rankings ...[]Scored[K]) []Res
 			}
 		}
 		span := hi - lo
+		// Finite scores whose spread exceeds MaxFloat64 overflow span to +Inf,
+		// and the normalized top item would become Inf/Inf = NaN. Halving both
+		// sides keeps the spread finite and leaves the ratio unchanged.
+		half := math.IsInf(span, 1) && !math.IsInf(lo, 0) && !math.IsInf(hi, 0)
+		if half {
+			span = hi/2 - lo/2
+		}
 		for _, s := range ranking {
 			i, ok := pos[s.Key]
 			if !ok {
@@ -75,8 +89,14 @@ func RSFWeighted[K comparable](weights []float64, rankings ...[]Scored[K]) []Res
 				pos[s.Key] = i
 				out = append(out, Result[K]{Key: s.Key})
 			}
+			if s.Score != s.Score {
+				continue // a NaN score carries no signal: the item gets 0 from this ranking
+			}
 			norm := 1.0 // all-equal (or single-item) list: no within-list signal
-			if span > 0 {
+			switch {
+			case half:
+				norm = (s.Score/2 - lo/2) / span
+			case span > 0:
 				norm = (s.Score - lo) / span
 			}
 			out[i].Score += w * norm

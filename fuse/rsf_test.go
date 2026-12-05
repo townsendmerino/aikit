@@ -104,3 +104,55 @@ func equalK[K comparable](a, b []K) bool {
 	}
 	return true
 }
+
+// TestRSF_extremeSpread: finite scores whose spread exceeds MaxFloat64 must still
+// normalize into [0,1], not to NaN.
+func TestRSF_extremeSpread(t *testing.T) {
+	cases := []struct {
+		in   []Scored[string]
+		want map[string]float64
+	}{
+		{[]Scored[string]{{"a", math.MaxFloat64}, {"b", 0}, {"c", -math.MaxFloat64}}, map[string]float64{"a": 1, "b": 0.5, "c": 0}},
+		{[]Scored[string]{{"a", 1e308}, {"b", -1e308}}, map[string]float64{"a": 1, "b": 0}},
+	}
+	for _, c := range cases {
+		for _, r := range RSF(c.in) {
+			if r.Score != c.want[r.Key] {
+				t.Errorf("RSF(%v): %q normalized to %v, want %v", c.in, r.Key, r.Score, c.want[r.Key])
+			}
+		}
+	}
+}
+
+// TestRSF_nanScore: a NaN-scored item (a cosine against a zero vector) takes no
+// part in its ranking's min-max and contributes 0 from it, so every fused score
+// stays a number and the other items keep their order — including when the NaN
+// is the ranking's first item.
+func TestRSF_nanScore(t *testing.T) {
+	lexical := []Scored[string]{{"d3", 12}, {"d2", 3}, {"d1", 1}}
+	for _, dense := range [][]Scored[string]{
+		{{"d1", 0.9}, {"zero-vec", math.NaN()}, {"d2", 0.8}, {"d3", 0.1}},
+		{{"zero-vec", math.NaN()}, {"d1", 0.9}, {"d2", 0.8}, {"d3", 0.1}},
+	} {
+		out := RSF(dense, lexical)
+		want := RSF([]Scored[string]{{"d1", 0.9}, {"d2", 0.8}, {"d3", 0.1}}, lexical)
+		got := map[string]float64{}
+		for i, r := range out {
+			if math.IsNaN(r.Score) {
+				t.Fatalf("RSF(%v, lexical) gave %q a NaN score: %v", dense, r.Key, out)
+			}
+			if i > 0 && r.Score > out[i-1].Score {
+				t.Fatalf("RSF(%v, lexical) is not descending: %v", dense, out)
+			}
+			got[r.Key] = r.Score
+		}
+		if got["zero-vec"] != 0 {
+			t.Errorf("zero-vec fused to %v, want 0", got["zero-vec"])
+		}
+		for _, r := range want {
+			if got[r.Key] != r.Score {
+				t.Errorf("RSF(%v, lexical): %q = %v, want %v (as if the NaN item were absent)", dense, r.Key, got[r.Key], r.Score)
+			}
+		}
+	}
+}
