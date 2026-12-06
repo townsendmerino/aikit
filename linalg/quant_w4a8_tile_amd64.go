@@ -59,6 +59,9 @@ func w4a8TileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst []f
 	if !cpufeat.HasAVX2 || cpufeat.HasAVX512VNNIVL || M < 4 || group != 32 || K < 32 {
 		return 0
 	}
+	if !w4a8ByteTileOff {
+		return w4a8ByteTileRowsPanel(aq, aScales, w4, wScales, dst, M, K, N, nGroups, bpr, j0, j1, max(4, (panelBytes/K)&^3))
+	}
 	mFull := M &^ 3
 	nFull := K / 32
 	done := nFull * 32
