@@ -8,7 +8,7 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-102 entry points: 47 amd64, 55 arm64.
+103 entry points: 48 amd64, 55 arm64.
 
 ## linalg (71)
 
@@ -105,12 +105,13 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `qkAcc64NEON8G6` | attn_acc64_group_arm64.s | `qkAcc64GroupKeys` | `TestQKAcc64NEON8G6_matchesGo` |
 | arm64 | `softmaxExpNEON` | softmax_exp_acc64_arm64.s | `softmaxExpBlocks` | `TestSoftmaxExpAcc64_matchesMathExp` |
 
-## linalg/elem (9)
+## linalg/elem (10)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
 | amd64 | `erfF32ContractAVX2` | exp_avx2_amd64.s | `geluContractImpl` | `TestErfF32AVX2_bitIdenticalToContract` |
 | amd64 | `expF32ContractAVX2` | exp_avx2_amd64.s | `expContractImpl` | `TestExpF32AVX2_bitIdenticalToContract` |
+| amd64 | `swigluAcc64AVX2` | swiglu_acc64_amd64.s | `swigluAcc64Blocks` | `TestSwiGLUAcc64_matchesMathExp` |
 | amd64 | `tanhF32ContractAVX2` | exp_avx2_amd64.s | `geluTanhContractImpl` | `TestTanhF32AVX2_bitIdenticalToContract` |
 | arm64 | `erfF32ContractNEON` | exp_neon_arm64.s | `geluContractImpl` | `TestErfContractNEON_bitIdenticalToScalar` |
 | arm64 | `expBiasSumF32NEON` | exp_neon_arm64.s | `softmaxRowContractNEONWithMax` | `TestSoftmaxContractNEON_bitIdenticalToScalar` |
