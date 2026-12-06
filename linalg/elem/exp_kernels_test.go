@@ -12,6 +12,7 @@ var expRows = []kernreg.Row{
 	{Symbol: "tanhF32ContractNEON", Arch: "arm64", Dispatch: "geluTanhContractImpl", Oracle: "TestTanhContractNEON_bitIdenticalToScalar"},
 	{Symbol: "erfF32ContractNEON", Arch: "arm64", Dispatch: "geluContractImpl", Oracle: "TestErfContractNEON_bitIdenticalToScalar"},
 	{Symbol: "swigluAcc64NEON", Arch: "arm64", Dispatch: "swigluAcc64Blocks", Oracle: "TestSwiGLUAcc64_matchesMathExp"},
+	{Symbol: "swigluAcc64AVX2", Arch: "amd64", Dispatch: "swigluAcc64Blocks", Oracle: "TestSwiGLUAcc64_matchesMathExp"},
 }
 
 // unaryF32 is the adapter of a dst/src elementwise kernel over n elements, n a positive

@@ -6,8 +6,9 @@ import "math"
 // place over gate. len(up) must be at least len(gate). Every element is bit-identical to that scalar expression
 // (TestSwiGLUAcc64_matchesMathExp and _float32Band).
 //
-// On arm64 four elements run at once, replaying math.Exp's own operations (swiglu_acc64_arm64.s). A block holding a value with |x| outside
-// [2**-28, 708], where math.Exp leaves its main path, goes through math.Exp itself. Other architectures run the scalar loop.
+// On arm64 and amd64 (AVX2+FMA) four elements run at once, replaying math.Exp's own operations
+// (swiglu_acc64_arm64.s, swiglu_acc64_amd64.s). A block holding a value outside the kernel's main-path
+// range goes through math.Exp itself. Other architectures run the scalar loop.
 func SwiGLUAcc64(gate, up []float32) {
 	up = up[:len(gate)]
 	for i := 0; i < len(gate); {
