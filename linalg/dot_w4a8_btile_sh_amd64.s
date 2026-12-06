@@ -1,0 +1,302 @@
+// KS18 screen variants of dotW4A8Tile4RowB8AVX2 (dot_w4a8_btile_amd64.s): the same loop, with the pair sums of
+// the rows listed widened to int32 by VPSLLD $16, VPADDD, VPSRAD $16 instead of VPMADDWD by ones. A lane's two
+// pair sums total at most 8,160 in magnitude, so the high word of x + (x << 16) is their exact sum and the
+// arithmetic shift sign-extends it: the same int32 lane as VPMADDWD by ones, so the same bits.
+
+#include "textflag.h"
+
+DATA sh8ones16<>+0(SB)/8, $0x0001000100010001
+DATA sh8ones16<>+8(SB)/8, $0x0001000100010001
+DATA sh8ones16<>+16(SB)/8, $0x0001000100010001
+DATA sh8ones16<>+24(SB)/8, $0x0001000100010001
+GLOBL sh8ones16<>(SB), RODATA|NOPTR, $32
+
+// func dotW4A8Tile4RowB8Sh4AVX2(act *uint8, actStride int, w8 *int8, corr *int32, scales *float32, dst *float32, nGroups int)
+TEXT ·dotW4A8Tile4RowB8Sh4AVX2(SB), NOSPLIT, $0-56
+	MOVQ act+0(FP), SI
+	MOVQ actStride+8(FP), R11
+	MOVQ w8+16(FP), DI
+	MOVQ corr+24(FP), R12
+	MOVQ scales+32(FP), BX
+	MOVQ dst+40(FP), DX
+	MOVQ nGroups+48(FP), CX
+
+	LEAQ (SI)(R11*1), R8
+	LEAQ (R8)(R11*1), R9
+	LEAQ (R9)(R11*1), R10
+
+	LEAQ    sh8ones16<>(SB), AX
+	VMOVDQU (AX), Y15
+
+	VXORPS Y8, Y8, Y8
+	VXORPS Y9, Y9, Y9
+	VXORPS Y10, Y10, Y10
+	VXORPS Y13, Y13, Y13
+
+dotW4A8Tile4RowB8Sh4AVX2loop:
+	VMOVDQU      (DI), Y3
+	VMOVDQU      (R12), Y14
+	VBROADCASTSS (BX), Y11
+
+	VMOVDQU     (SI), Y5
+	VPMADDUBSW  Y3, Y5, Y5
+	VPSLLD      $16, Y5, Y0
+	VPADDD      Y0, Y5, Y5
+	VPSRAD      $16, Y5, Y5
+	VPSUBD      Y14, Y5, Y5
+	VCVTDQ2PS   Y5, Y5
+	VFMADD231PS Y11, Y5, Y8
+
+	VMOVDQU     (R8), Y6
+	VPMADDUBSW  Y3, Y6, Y6
+	VPSLLD      $16, Y6, Y1
+	VPADDD      Y1, Y6, Y6
+	VPSRAD      $16, Y6, Y6
+	VPSUBD      Y14, Y6, Y6
+	VCVTDQ2PS   Y6, Y6
+	VFMADD231PS Y11, Y6, Y9
+
+	VMOVDQU     (R9), Y7
+	VPMADDUBSW  Y3, Y7, Y7
+	VPSLLD      $16, Y7, Y2
+	VPADDD      Y2, Y7, Y7
+	VPSRAD      $16, Y7, Y7
+	VPSUBD      Y14, Y7, Y7
+	VCVTDQ2PS   Y7, Y7
+	VFMADD231PS Y11, Y7, Y10
+
+	VMOVDQU     (R10), Y12
+	VPMADDUBSW  Y3, Y12, Y12
+	VPSLLD      $16, Y12, Y4
+	VPADDD      Y4, Y12, Y12
+	VPSRAD      $16, Y12, Y12
+	VPSUBD      Y14, Y12, Y12
+	VCVTDQ2PS   Y12, Y12
+	VFMADD231PS Y11, Y12, Y13
+
+	ADDQ $32, DI
+	ADDQ $32, R12
+	ADDQ $4, BX
+	ADDQ $32, SI
+	ADDQ $32, R8
+	ADDQ $32, R9
+	ADDQ $32, R10
+	SUBQ $1, CX
+	JNZ  dotW4A8Tile4RowB8Sh4AVX2loop
+
+	VEXTRACTF128 $1, Y8, X11
+	VADDPS       X11, X8, X8
+	VHADDPS      X8, X8, X8
+	VHADDPS      X8, X8, X8
+	MOVSS        X8, (DX)
+
+	VEXTRACTF128 $1, Y9, X11
+	VADDPS       X11, X9, X9
+	VHADDPS      X9, X9, X9
+	VHADDPS      X9, X9, X9
+	MOVSS        X9, 4(DX)
+
+	VEXTRACTF128 $1, Y10, X11
+	VADDPS       X11, X10, X10
+	VHADDPS      X10, X10, X10
+	VHADDPS      X10, X10, X10
+	MOVSS        X10, 8(DX)
+
+	VEXTRACTF128 $1, Y13, X11
+	VADDPS       X11, X13, X13
+	VHADDPS      X13, X13, X13
+	VHADDPS      X13, X13, X13
+	MOVSS        X13, 12(DX)
+
+	VZEROUPPER
+	RET
+
+// func dotW4A8Tile4RowB8Sh2AVX2(act *uint8, actStride int, w8 *int8, corr *int32, scales *float32, dst *float32, nGroups int)
+TEXT ·dotW4A8Tile4RowB8Sh2AVX2(SB), NOSPLIT, $0-56
+	MOVQ act+0(FP), SI
+	MOVQ actStride+8(FP), R11
+	MOVQ w8+16(FP), DI
+	MOVQ corr+24(FP), R12
+	MOVQ scales+32(FP), BX
+	MOVQ dst+40(FP), DX
+	MOVQ nGroups+48(FP), CX
+
+	LEAQ (SI)(R11*1), R8
+	LEAQ (R8)(R11*1), R9
+	LEAQ (R9)(R11*1), R10
+
+	LEAQ    sh8ones16<>(SB), AX
+	VMOVDQU (AX), Y15
+
+	VXORPS Y8, Y8, Y8
+	VXORPS Y9, Y9, Y9
+	VXORPS Y10, Y10, Y10
+	VXORPS Y13, Y13, Y13
+
+dotW4A8Tile4RowB8Sh2AVX2loop:
+	VMOVDQU      (DI), Y3
+	VMOVDQU      (R12), Y14
+	VBROADCASTSS (BX), Y11
+
+	VMOVDQU     (SI), Y5
+	VPMADDUBSW  Y3, Y5, Y5
+	VPMADDWD    Y15, Y5, Y5
+	VPSUBD      Y14, Y5, Y5
+	VCVTDQ2PS   Y5, Y5
+	VFMADD231PS Y11, Y5, Y8
+
+	VMOVDQU     (R8), Y6
+	VPMADDUBSW  Y3, Y6, Y6
+	VPSLLD      $16, Y6, Y1
+	VPADDD      Y1, Y6, Y6
+	VPSRAD      $16, Y6, Y6
+	VPSUBD      Y14, Y6, Y6
+	VCVTDQ2PS   Y6, Y6
+	VFMADD231PS Y11, Y6, Y9
+
+	VMOVDQU     (R9), Y7
+	VPMADDUBSW  Y3, Y7, Y7
+	VPMADDWD    Y15, Y7, Y7
+	VPSUBD      Y14, Y7, Y7
+	VCVTDQ2PS   Y7, Y7
+	VFMADD231PS Y11, Y7, Y10
+
+	VMOVDQU     (R10), Y12
+	VPMADDUBSW  Y3, Y12, Y12
+	VPSLLD      $16, Y12, Y4
+	VPADDD      Y4, Y12, Y12
+	VPSRAD      $16, Y12, Y12
+	VPSUBD      Y14, Y12, Y12
+	VCVTDQ2PS   Y12, Y12
+	VFMADD231PS Y11, Y12, Y13
+
+	ADDQ $32, DI
+	ADDQ $32, R12
+	ADDQ $4, BX
+	ADDQ $32, SI
+	ADDQ $32, R8
+	ADDQ $32, R9
+	ADDQ $32, R10
+	SUBQ $1, CX
+	JNZ  dotW4A8Tile4RowB8Sh2AVX2loop
+
+	VEXTRACTF128 $1, Y8, X11
+	VADDPS       X11, X8, X8
+	VHADDPS      X8, X8, X8
+	VHADDPS      X8, X8, X8
+	MOVSS        X8, (DX)
+
+	VEXTRACTF128 $1, Y9, X11
+	VADDPS       X11, X9, X9
+	VHADDPS      X9, X9, X9
+	VHADDPS      X9, X9, X9
+	MOVSS        X9, 4(DX)
+
+	VEXTRACTF128 $1, Y10, X11
+	VADDPS       X11, X10, X10
+	VHADDPS      X10, X10, X10
+	VHADDPS      X10, X10, X10
+	MOVSS        X10, 8(DX)
+
+	VEXTRACTF128 $1, Y13, X11
+	VADDPS       X11, X13, X13
+	VHADDPS      X13, X13, X13
+	VHADDPS      X13, X13, X13
+	MOVSS        X13, 12(DX)
+
+	VZEROUPPER
+	RET
+
+// func dotW4A8Tile4RowB8Sh1AVX2(act *uint8, actStride int, w8 *int8, corr *int32, scales *float32, dst *float32, nGroups int)
+TEXT ·dotW4A8Tile4RowB8Sh1AVX2(SB), NOSPLIT, $0-56
+	MOVQ act+0(FP), SI
+	MOVQ actStride+8(FP), R11
+	MOVQ w8+16(FP), DI
+	MOVQ corr+24(FP), R12
+	MOVQ scales+32(FP), BX
+	MOVQ dst+40(FP), DX
+	MOVQ nGroups+48(FP), CX
+
+	LEAQ (SI)(R11*1), R8
+	LEAQ (R8)(R11*1), R9
+	LEAQ (R9)(R11*1), R10
+
+	LEAQ    sh8ones16<>(SB), AX
+	VMOVDQU (AX), Y15
+
+	VXORPS Y8, Y8, Y8
+	VXORPS Y9, Y9, Y9
+	VXORPS Y10, Y10, Y10
+	VXORPS Y13, Y13, Y13
+
+dotW4A8Tile4RowB8Sh1AVX2loop:
+	VMOVDQU      (DI), Y3
+	VMOVDQU      (R12), Y14
+	VBROADCASTSS (BX), Y11
+
+	VMOVDQU     (SI), Y5
+	VPMADDUBSW  Y3, Y5, Y5
+	VPMADDWD    Y15, Y5, Y5
+	VPSUBD      Y14, Y5, Y5
+	VCVTDQ2PS   Y5, Y5
+	VFMADD231PS Y11, Y5, Y8
+
+	VMOVDQU     (R8), Y6
+	VPMADDUBSW  Y3, Y6, Y6
+	VPMADDWD    Y15, Y6, Y6
+	VPSUBD      Y14, Y6, Y6
+	VCVTDQ2PS   Y6, Y6
+	VFMADD231PS Y11, Y6, Y9
+
+	VMOVDQU     (R9), Y7
+	VPMADDUBSW  Y3, Y7, Y7
+	VPMADDWD    Y15, Y7, Y7
+	VPSUBD      Y14, Y7, Y7
+	VCVTDQ2PS   Y7, Y7
+	VFMADD231PS Y11, Y7, Y10
+
+	VMOVDQU     (R10), Y12
+	VPMADDUBSW  Y3, Y12, Y12
+	VPSLLD      $16, Y12, Y4
+	VPADDD      Y4, Y12, Y12
+	VPSRAD      $16, Y12, Y12
+	VPSUBD      Y14, Y12, Y12
+	VCVTDQ2PS   Y12, Y12
+	VFMADD231PS Y11, Y12, Y13
+
+	ADDQ $32, DI
+	ADDQ $32, R12
+	ADDQ $4, BX
+	ADDQ $32, SI
+	ADDQ $32, R8
+	ADDQ $32, R9
+	ADDQ $32, R10
+	SUBQ $1, CX
+	JNZ  dotW4A8Tile4RowB8Sh1AVX2loop
+
+	VEXTRACTF128 $1, Y8, X11
+	VADDPS       X11, X8, X8
+	VHADDPS      X8, X8, X8
+	VHADDPS      X8, X8, X8
+	MOVSS        X8, (DX)
+
+	VEXTRACTF128 $1, Y9, X11
+	VADDPS       X11, X9, X9
+	VHADDPS      X9, X9, X9
+	VHADDPS      X9, X9, X9
+	MOVSS        X9, 4(DX)
+
+	VEXTRACTF128 $1, Y10, X11
+	VADDPS       X11, X10, X10
+	VHADDPS      X10, X10, X10
+	VHADDPS      X10, X10, X10
+	MOVSS        X10, 8(DX)
+
+	VEXTRACTF128 $1, Y13, X11
+	VADDPS       X11, X13, X13
+	VHADDPS      X13, X13, X13
+	VHADDPS      X13, X13, X13
+	MOVSS        X13, 12(DX)
+
+	VZEROUPPER
+	RET

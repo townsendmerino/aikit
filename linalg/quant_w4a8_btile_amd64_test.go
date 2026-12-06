@@ -10,6 +10,11 @@ import (
 	"github.com/townsendmerino/aikit/internal/cpufeat"
 )
 
+var ks18Kernels = []struct {
+	name string
+	fn   func(act *uint8, actStride int, w8 *int8, corr *int32, scales *float32, dst *float32, nGroups int)
+}{{"b8", dotW4A8Tile4RowB8AVX2}, {"sh4", dotW4A8Tile4RowB8Sh4AVX2}, {"sh2", dotW4A8Tile4RowB8Sh2AVX2}, {"sh1", dotW4A8Tile4RowB8Sh1AVX2}}
+
 // TestW4A8ByteTile_bitIdentical asserts that the byte tile gives every output bit the int16 tile gives, and the
 // M = 1 dot (dotW4A8) gives, on random rows and at the saturating ends: activations at -128 and 127 against
 // nibbles 0 and 15 (weights -8 and 7), on a ragged K and over several panels.
@@ -63,10 +68,16 @@ func TestW4A8ByteTile_bitIdentical(t *testing.T) {
 				}
 				return out
 			}
-			b8, w16 := run(false), run(true)
-			for i := range b8 {
-				if math.Float32bits(b8[i]) != math.Float32bits(w16[i]) {
-					t.Fatalf("%s M=%d K=%d N=%d: dst[%d] byte tile %v, int16 tile %v", f.name, M, K, N, i, b8[i], w16[i])
+			w16 := run(true)
+			var b8 []float32
+			for _, kern := range ks18Kernels {
+				w4a8ByteKernel = kern.fn
+				b8 = run(false)
+				w4a8ByteKernel = dotW4A8Tile4RowB8AVX2
+				for i := range b8 {
+					if math.Float32bits(b8[i]) != math.Float32bits(w16[i]) {
+						t.Fatalf("%s %s M=%d K=%d N=%d: dst[%d] byte tile %v, int16 tile %v", kern.name, f.name, M, K, N, i, b8[i], w16[i])
+					}
 				}
 			}
 			for i := range M &^ 3 {

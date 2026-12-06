@@ -67,7 +67,7 @@ func w4a8ByteTileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst
 			srow := wScales[j*nGroups : j*nGroups+nGroups]
 			unpackW4A8RowS8PermAVX2(&prow[0], &w8[0], &corr[0], nFull)
 			for i := i0; i < i1; i += 4 {
-				dotW4A8Tile4RowB8AVX2(&act[(i-i0)*done], done, &w8[0], &corr[0], &srow[0], &out[0], nFull)
+				w4a8ByteKernel(&act[(i-i0)*done], done, &w8[0], &corr[0], &srow[0], &out[0], nFull)
 				for m := range 4 {
 					aScale := aScales[i+m]
 					if aScale == 0 {
