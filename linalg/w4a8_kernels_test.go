@@ -16,6 +16,9 @@ var w4a8Rows = []kernreg.Row{
 	{Symbol: "dotW4A8SplitHalfTile4RowAVX2", Arch: "amd64", Dispatch: "w4a8SplitHalfTileRows", Oracle: "TestMatmulBTW4A8SplitHalfTile_bitIdenticalToCanonical"},
 	{Symbol: "unpackW4A8RowI16AVX2", Arch: "amd64", Dispatch: "w4a8TileRowsPanel", Oracle: "TestDotW4A8Tile4RowW16_bitIdenticalToFold"},
 	{Symbol: "dotW4A8Tile4RowW16AVX2", Arch: "amd64", Dispatch: "w4a8TileRowsPanel", Oracle: "TestW4A8TileRowsIndexHoisted_isBitIdentical"},
+	{Symbol: "dotW4A8Row4FoldAVX2", Arch: "amd64", Dispatch: "w4a8BatchRow4Span", Oracle: "TestDotW4A8Row4FoldAVX2_bitIdenticalToCanonical"},
+	{Symbol: "dotW4A8Row4FoldF16AVX2", Arch: "amd64", Dispatch: "w4a8Row4SpanF16", Oracle: "TestDotW4A8Row4FoldAVX2_bitIdenticalToCanonical"},
+	{Symbol: "unpackW4A8Row4QuadI16AVX2", Arch: "amd64", Dispatch: "w4a8Row4TileRowsPanel", Oracle: "TestW4A8F16_everyPathMatchesF32"},
 
 	{Symbol: "dotW4A8FoldSDOT", Arch: "arm64", Dispatch: "dotW4A8", Oracle: "TestW4A8_dotMatchesScalar"},
 	{Symbol: "dotW4A8FoldSDOTv2", Arch: "arm64", Undispatched: "a measurement arm kept beside dotW4A8FoldSDOT for comparison", Oracle: "TestDotW4A8FoldSDOTv2_matchesOracle"},

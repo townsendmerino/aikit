@@ -101,5 +101,36 @@ func w4a8Adapters() []kernreg.Adapter {
 				return dst
 			},
 		},
+		{
+			Symbol: "dotW4A8Row4FoldAVX2", Needs: avx2, Lengths: w4a8Groups(1, 1),
+			Call: func(p *kernreg.Placer, g int) any {
+				act := kernreg.Put(p, "act", seqI8(32*g, 1))
+				packed := kernreg.Put(p, "packed4", seqU8(64*g, 2))
+				scales := kernreg.Put(p, "scales4", seqF32(4*g, 3))
+				dst := kernreg.Put(p, "dst", make([]float32, 4))
+				dotW4A8Row4FoldAVX2(ptr(act), ptr(packed), ptr(scales), ptr(dst), g)
+				return dst
+			},
+		},
+		{
+			Symbol: "dotW4A8Row4FoldF16AVX2", Needs: func() bool { return cpufeat.HasAVX2 && cpufeat.HasF16C }, Lengths: w4a8Groups(1, 1),
+			Call: func(p *kernreg.Placer, g int) any {
+				act := kernreg.Put(p, "act", seqI8(32*g, 1))
+				packed := kernreg.Put(p, "packed4", seqU8(64*g, 2))
+				scales := kernreg.Put(p, "scales4", w4a8SeqU16(4*g, 3))
+				dst := kernreg.Put(p, "dst", make([]float32, 4))
+				dotW4A8Row4FoldF16AVX2(ptr(act), ptr(packed), ptr(scales), ptr(dst), g)
+				return dst
+			},
+		},
+		{
+			Symbol: "unpackW4A8Row4QuadI16AVX2", Needs: avx2, Lengths: w4a8Groups(1, 1),
+			Call: func(p *kernreg.Placer, g int) any {
+				packed := kernreg.Put(p, "packed4", seqU8(64*g, 2))
+				dst := kernreg.Put(p, "dst", make([]int16, 4*32*g))
+				unpackW4A8Row4QuadI16AVX2(ptr(packed), ptr(dst), g)
+				return dst
+			},
+		},
 	}
 }

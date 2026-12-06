@@ -97,6 +97,10 @@ func (w *WeightMat) w4a8ActGroup(ws *Workspace, _ int) int { return w.groupFor(w
 // matmulBTW4A8Q is matmulBTW4A8Into after its activation quantization: the dispatch it and MatmulBTW4A8PreInto
 // share (R-13).
 func (w *WeightMat) matmulBTW4A8Q(ws *Workspace, q *ActQ, dst []float32, M int) {
+	if w.q4Row4 != nil {
+		matmulBTW4A8Row4F16Q(ws, q, w.q4Row4, w.q4Row4Scales16, dst, M, w.cols, w.rows, w.group)
+		return
+	}
 	if q.Group > 0 {
 		matmulW4A8GroupedQ(ws, q, w.int4Layout(), dst, M, w.rows) // actgroup.go
 		return
