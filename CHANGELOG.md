@@ -9,6 +9,44 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.91.0] — 2026-12-06
+
+`perfgate` VERDICT: FAIL — 4 regression(s) vs v1.90.0 across 103 shapes, confirmed on a second measurement
+
+sensitivity: 67/103 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 383166f vs v1.90.0, 2026-12-06 (14:34–14:54 PST), under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+> **PERFGATE EXCEPTION: 4 shapes on code this release does not change.** `BenchmarkSiLUAMD64/goinfer_f64` +4.06%;
+> `BenchmarkW4A8_CanonicalVsSplitHalf/canonical/dotW4A8FoldAVX2` +3.27% and `cold-canonical/dotW4A8FoldAVX2` +2.58%;
+> `BenchmarkW8A8SpanShapes/K1536_N8960` +2.57%. None of these paths is modified by this release (`#121` is arm64-only
+> `Q4_K` decode, `#122` changes `AttendTileFused`, `#123` adds `SwiGLUAcc64` on amd64). In v1.90.0's and this release's
+> test binaries, `dotW4A8FoldAVX2.abi0` (190 B), `w8a8Span` (882 B), and `BenchmarkSiLUAMD64.func2` (337 B) have the
+> exact same byte size, and each shifted from a 64-byte boundary (`mod 64 == 0`) to a 32-byte boundary (`mod 64 == 32`).
+> Released on this exception by the owner's decision of 2026-12-06.
+
+RETRIEVAL: yes — vs v1.90.0, 5 of 16 changed files are in the retrieval zone (linalg/q4k.go, linalg/q4k_dot.go, linalg/q4k_dot4_arm64.s, linalg/q4k_dot_amd64.go, and 1 more)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 383166f (2026-12-06T22:34:15Z) Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+
+### Changed
+
+- `linalg` (arm64, DotProd): one-row `Q4_K` decode (`matmulQ4K` at M = 1) runs a four-row SDOT kernel (`q4kDot4RowsSDOT`,
+  `linalg/q4k_dot4_arm64.s`) that holds one weight row per 32-bit lane and amortizes activation loads across four output
+  rows, bit-identical to `dotQ4KSDOT` (`TestQ4KDot4RowsSDOT_bitIdenticalToSingleRow`). On an Apple M1 Pro (16 GB, AC,
+  2026-12-06), `BenchmarkQ4KDecode4` is 3.89× faster resident and 2.58× streamed (`19.04 → 7.37 ms`); in `goinfer`,
+  phi3-mini at `Q4_K` (depth 128, 10 interleaved pairs) decodes 1.429× faster (`74.57 → 51.66 ms/tok`, 10 of 10 pairs,
+  peak memory level).
+- `linalg/attn`: `AttendTileFused` default exp path subtracts `mNew` in `float32` and calls `SoftmaxExpAcc64(seg, 0)`
+  (four-wide AVX2+FMA and NEON bit-identical `math.Exp`) instead of a scalar `math.Exp` loop, bit-identical to the
+  reference (`TestAttendTileFused_bitIdenticalToGoinferRef`). In `goinfer` on an AMD Ryzen 9 5900XT (`GOMAXPROCS=12`,
+  2026-12-06), Qwen2.5-Coder-0.5B at 3,900 tokens reads the prompt 1.404× faster (`12,768 → 9,094 ms`, 10 of 10 pairs,
+  no added memory).
+- `linalg/elem` (amd64, AVX2+FMA): `SwiGLUAcc64` uses a four-lane AVX2+FMA kernel (`swigluAcc64AVX2`,
+  `linalg/elem/swiglu_acc64_amd64.s`) that is bit-identical to scalar `math.Exp` over the entire float32 band
+  (`TestSwiGLUAcc64_matchesMathExp`, `TestSwiGLUAcc64_float32Band`, 10,616,832 gates). On an AMD Ryzen 9 5900XT
+  (2026-12-06), `BenchmarkSwiGLUAcc64` is 4.53× faster (`8.35 → 1.84 ns/elem`); in `goinfer` (`GOMAXPROCS=12`),
+  512-token prompt time drops 1.090× on Qwen2.5-Coder-0.5B (`833.8 → 764.8 ms`, 10 of 10 pairs) and 1.074× on
+  Qwen2.5-Coder-1.5B (`2,334 → 2,174 ms`, 9 of 10 pairs).
+
 ## [1.90.0] — 2026-12-05
 
 `perfgate` VERDICT: PASS — no regression vs v1.89.0 above each shape's floor — 79/101 shapes resolve the 5.0% class
@@ -6741,7 +6779,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.90.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.91.0...HEAD
+[1.91.0]: https://github.com/townsendmerino/aikit/compare/v1.90.0...v1.91.0
 [1.90.0]: https://github.com/townsendmerino/aikit/compare/v1.89.0...v1.90.0
 [1.89.0]: https://github.com/townsendmerino/aikit/compare/v1.88.0...v1.89.0
 [1.88.0]: https://github.com/townsendmerino/aikit/compare/v1.87.0...v1.88.0
