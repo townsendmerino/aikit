@@ -220,11 +220,13 @@ func attendTileFused(
 					sum += float64(e)
 				}
 			} else {
-				for j := j0; j <= j1; j++ {
-					e := math.Exp(float64(row[j] - mNew))
-					row[j] = float32(e)
-					sum += e
+				// Subtract in float32 first so SoftmaxExpAcc64 sees float64(row[j]-mNew)
+				// bit-for-bit, matching the scalar loop while replaying math.Exp four lanes at once.
+				seg := row[j0 : j1+1]
+				for j := range seg {
+					seg[j] -= mNew
 				}
+				sum = SoftmaxExpAcc64(seg, 0)
 			}
 			clear(row[j1+1 : n])
 			lRun[i] = lRun[i]*corr + float32(sum)
