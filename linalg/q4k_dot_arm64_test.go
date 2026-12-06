@@ -90,3 +90,58 @@ func TestQ4K_arm64MatmulBitIdentical(t *testing.T) {
 		}
 	}
 }
+
+// TestQ4KDot4Rows_bitIdentical asserts that the four-rows-a-lane kernel gives each row dotQ4KGo's bits, called directly over 1 to 70
+// super-blocks with random and saturated rows (each of the four rows different, so a lane mix-up changes bits), and through matmulQ4K
+// at M = 1 and 3 for N with and without a remainder of four, on one worker and on several.
+func TestQ4KDot4Rows_bitIdentical(t *testing.T) {
+	if !cpufeat.HasDotProd {
+		t.Skip("no DotProd: every column runs dotQ4KGo here")
+	}
+	r := rand.New(rand.NewPCG(91, 92))
+	for _, nSB := range []int{1, 2, 3, 7, 12, 31, 32, 33, 70} {
+		for _, sat := range []bool{false, true} {
+			K := nSB * qkK
+			raw := q4kTestRows(r, 4, K, sat)
+			aq, aS, sums, _ := q4kOracleInputs(r, K, sat)
+			var got [4]float32
+			q4kDot4RowsSDOT(&raw[0], Q4KRowBytes(K), &aq[0], &aS[0], &sums[0], &got[0], nSB)
+			for row := range 4 {
+				want := dotQ4KGo(raw[row*Q4KRowBytes(K):(row+1)*Q4KRowBytes(K)], aq, aS, sums, K)
+				if math.Float32bits(got[row]) != math.Float32bits(want) {
+					t.Fatalf("nSB=%d sat=%v row %d: kernel %v (%#x), Go %v (%#x)", nSB, sat, row, got[row], math.Float32bits(got[row]), want, math.Float32bits(want))
+				}
+			}
+		}
+	}
+	for _, N := range []int{1, 3, 4, 5, 8, 37} {
+		for _, M := range []int{1, 3} {
+			const K = 12 * qkK
+			raw := q4kTestRows(r, N, K, false)
+			a := make([]float32, M*K)
+			for i := range a {
+				a[i] = float32(r.NormFloat64()) * float32(1+i%7)
+			}
+			nG := K / q4kGroup
+			aq, aS, sums := make([]int8, M*K), make([]float32, M*nG), make([]int32, M*nG)
+			QuantizeActivationsGroupedInto(aq, aS, a, M, K, q4kGroup)
+			q4kActSums(aq, sums, M, K)
+			rb := Q4KRowBytes(K)
+			for _, workers := range []int{1, 3} {
+				var ws Workspace
+				ws.SetWorkers(workers)
+				ws.SetThreshold(0)
+				got := make([]float32, M*N)
+				matmulQ4K(&ws, a, raw, got, M, K, N)
+				for m := range M {
+					for n := range N {
+						want := dotQ4KGo(raw[n*rb:(n+1)*rb], aq[m*K:(m+1)*K], aS[m*nG:(m+1)*nG], sums[m*nG:(m+1)*nG], K)
+						if math.Float32bits(got[m*N+n]) != math.Float32bits(want) {
+							t.Fatalf("N=%d M=%d workers=%d m=%d n=%d: matmul %v, oracle %v", N, M, workers, m, n, got[m*N+n], want)
+						}
+					}
+				}
+			}
+		}
+	}
+}

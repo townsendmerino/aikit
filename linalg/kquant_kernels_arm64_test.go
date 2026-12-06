@@ -21,6 +21,20 @@ func kquantAdapters() []kernreg.Adapter {
 			},
 		},
 		{
+			Symbol: "q4kDot4RowsSDOT", Needs: func() bool { return cpufeat.HasDotProd },
+			// n is nSB, the super-blocks of a row; q4kDot4Cols passes K/256, so any count from 1.
+			Lengths: upTo(1, 9, 16, 17, 32, 33),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				w := kernreg.Put(p, "w", q4kFiniteRow(4*nSB))
+				aq := kernreg.Put(p, "aq", seqI8(nSB*qkK, 2))
+				aS := kernreg.Put(p, "aS", seqF32(8*nSB, 3))
+				sums := kernreg.Put(p, "sums", seqI32(8*nSB, 4))
+				out := kernreg.Put(p, "out", make([]float32, 4))
+				q4kDot4RowsSDOT(ptr(w), nSB*q4kBlockB, ptr(aq), ptr(aS), ptr(sums), ptr(out), nSB)
+				return out
+			},
+		},
+		{
 			Symbol: "q4kRowConstsNEON",
 			// n is nSB; q4kTileSpan passes 1 to q4kDotChunk.
 			Lengths: upTo(1, 9, 16, 17, 32),
@@ -81,4 +95,13 @@ func q4kFiniteRow(nSB int) []byte {
 		row[b*q4kBlockB+3] &^= 0x40
 	}
 	return row
+}
+
+// seqI32 is n int32s of a deterministic pattern seeded by seed, small enough to sum like a group's activations.
+func seqI32(n, seed int) []int32 {
+	s := make([]int32, n)
+	for i := range s {
+		s[i] = int32((i*37+seed*11)%2001 - 1000)
+	}
+	return s
 }

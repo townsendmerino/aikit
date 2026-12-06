@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-101 entry points: 47 amd64, 54 arm64.
+102 entry points: 47 amd64, 55 arm64.
 
-## linalg (70)
+## linalg (71)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -76,6 +76,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `i8Tile4x2SDOT` | act32_tile_arm64.s | `w8a8GroupedSpan` | `TestI8Tile_matmulBitIdentical` |
 | arm64 | `interleave4RowsNEON` | act32_tile_arm64.s | `act32Interleave` | `TestI8Tile_matmulBitIdentical` |
 | arm64 | `maxAbsF32NEON` | quant_act_arm64.s | `maxAbsF32` | `TestQuantActNEONKernels_matchScalar` |
+| arm64 | `q4kDot4RowsSDOT` | q4k_dot4_arm64.s | `q4kDot4Cols` | `TestQ4KDot4Rows_bitIdentical` |
 | arm64 | `q4kIntDotsSDOT` | q4k_dot_arm64.s | `dotQ4K` | `TestQ4K_arm64BitIdentical` |
 | arm64 | `q4kRowConstsNEON` | act32_tile_arm64.s | `q4kTileSpan` | `TestQ4KRowConsts_matchesGo` |
 | arm64 | `q4kTile4x2SDOT` | act32_tile_arm64.s | `q4kTileSpan` | `TestQ4KTile_matmulBitIdentical` |

@@ -48,3 +48,24 @@ func dotQ4K(row []byte, aq []int8, aS []float32, sums []int32, asumf []float32, 
 	}
 	return acc
 }
+
+// q4kDot4RowsSDOT is in q4k_dot4_arm64.s: four weight rows, rowBytes apart, against one activation row; out[r] is dotQ4KGo's bits for row r.
+//
+//go:noescape
+func q4kDot4RowsSDOT(w *byte, rowBytes int, aq *int8, aS *float32, sums *int32, out *float32, nSB int)
+
+// q4kDot4Cols computes columns n..n+3 of the one-row dots for activation rows [m0, M), four weight rows a call, and returns 4; it returns 0
+// (the caller's one-row dots run) without DotProd or with fewer than four columns left before n1.
+func q4kDot4Cols(raw []byte, aq []int8, aS []float32, sums []int32, dst []float32, m0, M, K, N, nG, n, n1 int) int {
+	if !cpufeat.HasDotProd || n+4 > n1 {
+		return 0
+	}
+	rb := Q4KRowBytes(K)
+	var out [4]float32
+	for m := m0; m < M; m++ {
+		g := m * nG
+		q4kDot4RowsSDOT(&raw[n*rb], rb, &aq[m*K], &aS[g], &sums[g], &out[0], K/qkK)
+		copy(dst[m*N+n:m*N+n+4], out[:])
+	}
+	return 4
+}
