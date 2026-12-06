@@ -15,3 +15,8 @@ func dotQ4K(row []byte, aq []int8, aS []float32, sums []int32, asumf []float32, 
 	}
 	return dotQ4KGo(row, aq, aS, sums, K)
 }
+
+// q4kDot4Cols takes no columns on amd64: every one runs dotQ4K.
+func q4kDot4Cols(raw []byte, aq []int8, aS []float32, sums []int32, dst []float32, m0, M, K, N, nG, n, n1 int) int {
+	return 0
+}

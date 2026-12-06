@@ -150,6 +150,10 @@ func matmulQ4K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 			q4kTileSpan(raw, aq, aS, asumf, dst, M, K, N, nG, n0, n1)
 		}
 		for n := n0; n < n1 && mt < M; n++ {
+			if k := q4kDot4Cols(raw, aq, aS, sums, dst, mt, M, K, N, nG, n, n1); k > 0 {
+				n += k - 1
+				continue
+			}
 			row := raw[n*rb : (n+1)*rb]
 			for m := mt; m < M; m++ {
 				g := m * nG
