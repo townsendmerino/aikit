@@ -7,7 +7,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // TestW4A8OpsPerByte measures dotW4A8FoldAVX2's achieved throughput, hot

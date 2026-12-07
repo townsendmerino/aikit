@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 //go:noescape
 func dotI8Scaled32AVX2(a, b *int8, aS *float32, nGroups int) float32

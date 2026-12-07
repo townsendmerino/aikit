@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // S-05 (docs/task-simd-audit.md): gates and harness for the centering fold.

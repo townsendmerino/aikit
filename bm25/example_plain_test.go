@@ -3,7 +3,7 @@ package bm25_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/bm25"
+	"github.com/townsendmerino/aikit/v2/bm25"
 )
 
 // A general-text BM25 index: tokenize prose with TokenizePlain (no identifier

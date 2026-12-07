@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // forkJoinLayer is one distinct weight matrix in the row4 layout, sized and

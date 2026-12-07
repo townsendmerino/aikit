@@ -18,7 +18,7 @@ const rootPath = "github.com/townsendmerino/aikit"
 // path is in neither map is unclassified and fails the gate, which is the mechanism that
 // stops a newly-added module from skipping this check unnoticed.
 var published = map[string]bool{
-	rootPath:                       true,
+	rootPath + "/v2":               true,
 	rootPath + "/gpu":              true,
 	rootPath + "/gpu/anncuda":      true,
 	rootPath + "/gpu/annmetal":     true,
@@ -123,12 +123,17 @@ func mapTagToPair(ref string) (Pair, error) {
 		mod = rootPath + "/" + ref[:i]
 		ver = ref[i+1:]
 	case reRootTag.MatchString(ref):
-		mod, ver = rootPath, ref
+		ver = ref
+		if strings.HasPrefix(ref, "v2.") {
+			mod = rootPath + "/v2"
+		} else {
+			mod = rootPath
+		}
 	default:
 		return Pair{}, fmt.Errorf("tag %q is not a recognized release tag "+
 			"(vX.Y.Z, gpu/vX.Y.Z, gpu/<name>/vX.Y.Z, chunk/treesitter/vX.Y.Z)", ref)
 	}
-	if !published[mod] {
+	if !published[mod] && mod != rootPath {
 		return Pair{}, fmt.Errorf("tag %q maps to %q, which is not a published module the gate covers", ref, mod)
 	}
 	return Pair{Module: mod, Version: ver}, nil

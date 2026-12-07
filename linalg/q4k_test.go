@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/half"
+	"github.com/townsendmerino/aikit/v2/internal/half"
 )
 
 // q4kTestRows builds rows×cols of valid Q4_K super-blocks: d and dmin are normal f16 values in

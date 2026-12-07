@@ -3,8 +3,8 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/internal/half"
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/internal/half"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // Q5_K and Q6_K weights, kept in GGUF's own super-block layout: the Q4_K kind's siblings (q4k.go). A

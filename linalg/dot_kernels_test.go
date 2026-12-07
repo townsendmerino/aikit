@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 var dotRows = []kernreg.Row{
 	{Symbol: "dotFMA", Arch: "amd64", Dispatch: "dotNEON", Oracle: "TestAVX2_dotFMA_matchesGeneric"},

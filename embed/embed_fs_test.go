@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+
+	"github.com/townsendmerino/aikit/v2/safetensors"
 )
 
 // readTestdataModelFiles reads the three Model2Vec snapshot files from
@@ -122,7 +124,7 @@ func TestLoad_ParityWithLoadFromFS(t *testing.T) {
 func TestOpenSafetensorsFromFS_RealModel(t *testing.T) {
 	_, _, stBytes := readTestdataModelFiles(t)
 	mfs := fstest.MapFS{"model.safetensors": {Data: stBytes}}
-	st, err := OpenSafetensorsFromFS(mfs, "model.safetensors")
+	st, err := safetensors.OpenSafetensorsFromFS(mfs, "model.safetensors")
 	if err != nil {
 		t.Fatalf("OpenSafetensorsFromFS: %v", err)
 	}

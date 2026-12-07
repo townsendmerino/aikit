@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // Runtime self-check of the CPU kernels the dispatcher selected (goinfer's hardware-coverage H2, CPU-ISA part).

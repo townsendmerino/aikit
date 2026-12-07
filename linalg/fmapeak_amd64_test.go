@@ -5,7 +5,7 @@ package linalg
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // TestFMAPeakAMD64_empirical measures this core's achievable f32 AVX2 FMA ceiling —

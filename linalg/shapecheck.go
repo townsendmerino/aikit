@@ -3,7 +3,7 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // Public matmul + WeightMat shape validation (code review M2).

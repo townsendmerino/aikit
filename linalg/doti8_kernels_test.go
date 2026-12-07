@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 // doti8Rows are the int8 dot kernels: the 1×1 dots, the per-32-scaled dots, the
 // activation tiles and the eight-column dot.

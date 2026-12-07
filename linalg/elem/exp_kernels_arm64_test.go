@@ -1,6 +1,6 @@
 package elem
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 func expAdapters() []kernreg.Adapter {
 	// n a multiple of 4.

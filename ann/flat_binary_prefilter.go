@@ -1,8 +1,8 @@
 package ann
 
 import (
-	"github.com/townsendmerino/aikit/linalg/bitvec"
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/linalg/bitvec"
+	"github.com/townsendmerino/aikit/v2/topk"
 	"runtime"
 	"slices"
 	"sync"

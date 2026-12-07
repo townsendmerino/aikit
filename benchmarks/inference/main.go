@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/townsendmerino/aikit/encoder"
+	"github.com/townsendmerino/aikit/v2/encoder"
 )
 
 var sentences = []string{

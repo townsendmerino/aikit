@@ -3,8 +3,8 @@ package ann_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/fuse"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/fuse"
 )
 
 // Serving a changing corpus WITHOUT mutating an index (design rule 4): keep a big

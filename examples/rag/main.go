@@ -26,14 +26,14 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/chunk"
-	_ "github.com/townsendmerino/aikit/chunk/regex" // registers the "regex" chunker via init()
-	"github.com/townsendmerino/aikit/embed"
-	"github.com/townsendmerino/aikit/encoder"
-	"github.com/townsendmerino/aikit/fuse"
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	_ "github.com/townsendmerino/aikit/v2/chunk/regex" // registers the "regex" chunker via init()
+	"github.com/townsendmerino/aikit/v2/embed"
+	"github.com/townsendmerino/aikit/v2/encoder"
+	"github.com/townsendmerino/aikit/v2/fuse"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // A small, deliberately varied corpus. Each entry is a "file"; the chunker

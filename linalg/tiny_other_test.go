@@ -6,7 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 // toShape is one call's dimensions: R rows (M, N or n), C columns (K, cols or n) and G

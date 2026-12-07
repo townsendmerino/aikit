@@ -2,7 +2,7 @@
 
 package elem
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // amd64 impls. The AVX2 kernels require FMA3, which cpufeat.HasAVX2 already checks (see
 // cpufeat.DetectAVX2), because the contract needs a TRUE fused multiply-add and AVX2

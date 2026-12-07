@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 // w4a8Rows: every W4A8 kernel reads, per 32-wide group, 32 int8 activations and 16
 // packed weight bytes per weight row, plus one scale per weight row. The rows without a

@@ -9,8 +9,8 @@ import (
 	"slices"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/internal/cursor"
-	"github.com/townsendmerino/aikit/mmap"
+	"github.com/townsendmerino/aikit/v2/internal/cursor"
+	"github.com/townsendmerino/aikit/v2/mmap"
 )
 
 // The saved Index (memory campaign item 6, roadmap N4). WriteTo writes it; ReadIndex reads it into the heap;

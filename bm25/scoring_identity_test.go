@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/accum"
+	"github.com/townsendmerino/aikit/v2/internal/accum"
 )
 
 // scoreReference is the pre-item-10/29 scoring expression, character for

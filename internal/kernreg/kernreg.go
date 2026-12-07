@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/internal/guardmem"
+	"github.com/townsendmerino/aikit/v2/internal/guardmem"
 )
 
 // Row is one assembly entry point, on every architecture: what the inventory knows of it.

@@ -96,28 +96,24 @@ func TestSpladeVocabProj_colParallelIsBitIdentical(t *testing.T) {
 	if _, err := os.Stat(dir); err != nil {
 		t.Skip("testdata/splade-model/ not present; see scripts/README.md")
 	}
-	s, err := LoadSPLADE(dir)
+	b, err := LoadBERTWithOptions(dir, LoadOptions{WordEmb: WordEmbF32})
 	if err != nil {
-		t.Fatalf("LoadSPLADE: %v", err)
+		t.Fatalf("LoadBERTWithOptions: %v", err)
 	}
-	defer func() { _ = s.Close() }()
+	defer func() { _ = b.Close() }()
 
-	D, V := s.bert.cfg.Hidden, s.vocab
-	ids, err := s.bert.tok.EncodeWithSpecials("how do i parse json in go", s.bert.maxSeq)
+	D, V := b.cfg.Hidden, b.cfg.VocabSize
+	ids, err := b.tok.EncodeWithSpecials("how do i parse json in go", b.maxSeq)
 	if err != nil {
 		t.Fatal(err)
 	}
 	L := len(ids)
-	h := s.bert.hiddenStates(ids, nil)
-	trunk := matmulBT(h, s.transformW, L, D, D)
-	addBias(trunk, s.transformB, L, D)
-	gelu(trunk)
-	layerNorm(trunk, s.transLNW, s.transLNB, L, D, s.bert.cfg.LNEps)
+	trunk := b.hiddenStates(ids, nil)
 
 	want := make([]float32, L*V)
-	matmulBTBlockedInto(trunk, s.decoderW, want, L, D, V)
+	matmulBTBlockedInto(trunk, b.wordEmb, want, L, D, V)
 	got := make([]float32, L*V)
-	matmulBTColsInto(trunk, s.decoderW, got, L, D, V)
+	matmulBTColsInto(trunk, b.wordEmb, got, L, D, V)
 
 	for i := range want {
 		if got[i] != want[i] {

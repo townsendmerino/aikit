@@ -1,7 +1,7 @@
 package ann
 
 import (
-	"github.com/townsendmerino/aikit/linalg/bitvec"
+	"github.com/townsendmerino/aikit/v2/linalg/bitvec"
 	"math"
 	"math/rand"
 	"testing"

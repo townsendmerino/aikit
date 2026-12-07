@@ -3,8 +3,8 @@ package ann_test
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // dequantize round-trips vectors through int8: quantize to int8 + per-vector

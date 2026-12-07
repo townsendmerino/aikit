@@ -5,7 +5,7 @@ import (
 	"math"
 	"sync"
 
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // Per-row symmetric int8 weight quantization.

@@ -5,7 +5,7 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // dotW4A8SplitHalfTile4RowAVX2 computes four W4A8 outputs in one call — four

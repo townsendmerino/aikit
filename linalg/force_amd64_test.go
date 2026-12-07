@@ -5,7 +5,7 @@ package linalg
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // Under a forced-fallback tag the flags behind the dispatchers read false, including the ones derived from another flag at variable-initialisation time

@@ -1,3 +1,5 @@
+// Package embed implements Model2Vec static-embedding inference, L2 normalization,
+// and Matryoshka truncation.
 package embed
 
 import (
@@ -10,13 +12,16 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+
+	"github.com/townsendmerino/aikit/v2/safetensors"
+	"github.com/townsendmerino/aikit/v2/tokenizer"
 )
 
 // StaticModel is a Model2Vec static-embedding model. Goroutine-safe for
 // concurrent Encode calls after Load returns — all internal state is
 // immutable.
 type StaticModel struct {
-	tokenizer  *Tokenizer
+	tokenizer  *tokenizer.Tokenizer
 	embeddings []float32 // [vocab × dim] flat, row-major
 	mapping    []int64   // [vocab]
 	weights    []float64 // [vocab]
@@ -25,7 +30,7 @@ type StaticModel struct {
 	normalize  bool
 
 	// Keep the file alive so the unsafe-slice tensor data stays valid.
-	st     *SafetensorsFile
+	st     *safetensors.SafetensorsFile
 	closed bool
 }
 
@@ -81,7 +86,7 @@ func parseModelConfig(cfgBytes []byte) (modelConfig, error) {
 func LoadFromFS(fsys fs.FS, dir string) (*StaticModel, error) {
 	join := func(name string) string { return path.Join(dir, name) }
 
-	tok, err := LoadTokenizerFromFS(fsys, join("tokenizer.json"))
+	tok, err := tokenizer.LoadTokenizerFromFS(fsys, join("tokenizer.json"))
 	if err != nil {
 		return nil, fmt.Errorf("load tokenizer: %w", err)
 	}
@@ -108,7 +113,7 @@ func LoadFromFS(fsys fs.FS, dir string) (*StaticModel, error) {
 // table's page faults to the first Encode (see LoadMmap for both numbers).
 func LoadFromFSHeap(fsys fs.FS, dir string) (*StaticModel, error) {
 	join := func(name string) string { return path.Join(dir, name) }
-	tok, err := LoadTokenizerFromFS(fsys, join("tokenizer.json"))
+	tok, err := tokenizer.LoadTokenizerFromFS(fsys, join("tokenizer.json"))
 	if err != nil {
 		return nil, fmt.Errorf("load tokenizer: %w", err)
 	}
@@ -131,7 +136,7 @@ func LoadFromFSHeap(fsys fs.FS, dir string) (*StaticModel, error) {
 // fsys hands back a real *os.File for it — as os.DirFS does, which is how a model
 // directory on disk reaches LoadFromFS. Any other fs.FS (embed.FS, fstest.MapFS)
 // cannot be mapped and is read onto the heap.
-func openModelWeights(fsys fs.FS, name string, mapped bool) (*SafetensorsFile, error) {
+func openModelWeights(fsys fs.FS, name string, mapped bool) (*safetensors.SafetensorsFile, error) {
 	if mapped {
 		if f, err := fsys.Open(name); err == nil {
 			osf, isOS := f.(*os.File)
@@ -141,11 +146,11 @@ func openModelWeights(fsys fs.FS, name string, mapped bool) (*SafetensorsFile, e
 			}
 			_ = f.Close() //nolint:errcheck // only probed for its path; the mapping opens the file itself
 			if isOS {
-				return OpenSafetensorsMmap(p)
+				return safetensors.OpenSafetensorsMmap(p)
 			}
 		}
 	}
-	return OpenSafetensorsFromFS(fsys, name)
+	return safetensors.OpenSafetensorsFromFS(fsys, name)
 }
 
 // LoadMmap is Load for a real directory, memory-mapping model.safetensors
@@ -185,7 +190,7 @@ func openModelWeights(fsys fs.FS, name string, mapped bool) (*SafetensorsFile, e
 // On non-unix targets mmap.MapReadOnly falls back to a heap read, so this is
 // identical to Load there rather than unavailable.
 func LoadMmap(dir string) (*StaticModel, error) {
-	tok, err := LoadTokenizerFromFS(os.DirFS(dir), "tokenizer.json")
+	tok, err := tokenizer.LoadTokenizerFromFS(os.DirFS(dir), "tokenizer.json")
 	if err != nil {
 		return nil, fmt.Errorf("load tokenizer: %w", err)
 	}
@@ -197,7 +202,7 @@ func LoadMmap(dir string) (*StaticModel, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := OpenSafetensorsMmap(filepath.Join(dir, "model.safetensors"))
+	st, err := safetensors.OpenSafetensorsMmap(filepath.Join(dir, "model.safetensors"))
 	if err != nil {
 		return nil, fmt.Errorf("open safetensors: %w", err)
 	}
@@ -207,7 +212,7 @@ func LoadMmap(dir string) (*StaticModel, error) {
 // buildStaticModel is the shared tail of LoadFromFS and LoadMmap: everything
 // after the three files are open, which differs between them only in how the
 // safetensors bytes were obtained.
-func buildStaticModel(tok *Tokenizer, st *SafetensorsFile, cfg modelConfig) (*StaticModel, error) {
+func buildStaticModel(tok *tokenizer.Tokenizer, st *safetensors.SafetensorsFile, cfg modelConfig) (*StaticModel, error) {
 
 	embT, err := st.Tensor("embeddings")
 	if err != nil {
@@ -303,7 +308,7 @@ func (m *StaticModel) VocabSize() int { return m.vocab }
 func (m *StaticModel) Dim() int { return m.dim }
 
 // Tokenizer returns the underlying tokenizer (useful for parity tests).
-func (m *StaticModel) Tokenizer() *Tokenizer { return m.tokenizer }
+func (m *StaticModel) Tokenizer() *tokenizer.Tokenizer { return m.tokenizer }
 
 // Encode tokenizes and embeds a single string.
 //

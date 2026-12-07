@@ -7,8 +7,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 // realCorpus loads the Model2Vec checkpoint and embeds a clustered corpus of

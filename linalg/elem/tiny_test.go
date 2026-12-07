@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 // The element-wise entry points over tiny lengths (OG3): every exported one, and the

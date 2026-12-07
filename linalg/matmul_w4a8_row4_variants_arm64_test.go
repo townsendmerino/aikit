@@ -6,7 +6,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // TestMatmulBTW4A8Row4PrefetchInto_bitIdenticalToRow4 proves the PRFM remedy

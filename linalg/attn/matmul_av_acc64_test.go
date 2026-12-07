@@ -4,7 +4,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // TestMatmulAVAcc64_exactMatchesStrided proves MatmulAVAcc64 (keys-outer/

@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 // toArchExempt names the arm64-only row4 repack entry points, which do not exist on this
 // architecture; tiny_other_arm64_test.go sweeps them on arm64.

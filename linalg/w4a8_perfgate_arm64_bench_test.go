@@ -6,7 +6,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // BenchmarkW4A8_CanonicalVsSplitHalf is the arm64 twin of the amd64 benchmark of the same

@@ -1,7 +1,7 @@
 package encoder
 
 import (
-	"github.com/townsendmerino/aikit/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/linalg/elem"
 	"testing"
 )
 

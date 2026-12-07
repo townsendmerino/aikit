@@ -3,7 +3,7 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/internal/half"
+	"github.com/townsendmerino/aikit/v2/internal/half"
 )
 
 // PER-GROUP ACTIVATION QUANTIZATION — the Go reference (goinfer

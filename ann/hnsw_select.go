@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/townsendmerino/aikit/linalg"
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/linalg"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // Neighbor selection: trimming a candidate set down to at most m edges, at both

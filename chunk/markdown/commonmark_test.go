@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 // CommonMark: a backtick fence's info string may not contain a backtick, so a

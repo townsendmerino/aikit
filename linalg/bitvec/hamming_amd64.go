@@ -2,7 +2,7 @@
 
 package bitvec
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // hammingPOPCNT is the POPCNTQ kernel in hamming_amd64.s.
 //

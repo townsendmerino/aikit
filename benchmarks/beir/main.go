@@ -13,8 +13,8 @@ import (
 	"os"
 	"sort"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 type dataset struct {

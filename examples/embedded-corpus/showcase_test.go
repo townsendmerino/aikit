@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/ann"
-	m2v "github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/ann"
+	m2v "github.com/townsendmerino/aikit/v2/embed"
 )
 
 // TestShowcase_query loads the embedded assets and checks a query returns sensible

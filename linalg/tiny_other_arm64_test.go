@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 // toArchExempt is empty on arm64: its arm64-only entry points have adapters here.
 var toArchExempt = map[string]string{}

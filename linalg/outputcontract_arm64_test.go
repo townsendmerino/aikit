@@ -3,9 +3,9 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
-	"github.com/townsendmerino/aikit/linalg/internal/outputcontract"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/outputcontract"
 )
 
 // archContractCases: the arm64-only writers (the 4-row-interleaved W4A8 family). The matmul kernels need DotProd; the repack helpers are plain Go and always run.

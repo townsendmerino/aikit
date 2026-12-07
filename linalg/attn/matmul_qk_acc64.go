@@ -1,6 +1,6 @@
 package attn
 
-import "github.com/townsendmerino/aikit/linalg/internal/shape"
+import "github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 
 // MatmulQKAcc64 computes dst[M,N] = a[M,K] · b[N,K]ᵀ, f64-accumulated, where b's
 // rows are contiguous K-wide slices of a row-major buffer spaced rowStride

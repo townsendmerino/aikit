@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // dequantI8AVX2 widens n int8 values (n a multiple of 8) into dst, scaling each
 // by scale: dst[i] = float32(q[i]) * scale. VPMOVSXBD → VCVTDQ2PS → VMULPS, 32

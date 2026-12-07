@@ -3,7 +3,7 @@ package bitvec
 import (
 	"math/bits"
 
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // Binary (1-bit) quantization: each float32 component becomes one sign bit, and

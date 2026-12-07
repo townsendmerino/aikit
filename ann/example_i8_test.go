@@ -3,7 +3,7 @@ package ann_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/ann"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // FlatI8 is a drop-in for Flat that stores vectors as int8 (¼ the memory) and

@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/half"
+	"github.com/townsendmerino/aikit/v2/internal/half"
 )
 
 // Correctness for the native K-quant integer-accumulation matmul (kquant.go). Order of trust:

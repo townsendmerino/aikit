@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // DotProd versus the base SMULL/SADALP kernels, interleaved in ONE process, on the production decode and prefill projections of Qwen2.5 0.5B / 1.5B / 7B

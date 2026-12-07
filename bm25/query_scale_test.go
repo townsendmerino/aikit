@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/accum"
+	"github.com/townsendmerino/aikit/v2/internal/accum"
 )
 
 // buildScaleIndex makes a corpus at the scale where finding A is visible. The existing

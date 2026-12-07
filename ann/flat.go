@@ -43,8 +43,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/townsendmerino/aikit/linalg"
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/linalg"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // Hit is one scored item, highest Score (cosine similarity) first.

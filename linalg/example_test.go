@@ -3,7 +3,7 @@ package linalg_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // MatmulBT computes dst[M,N] = a[M,K] · b[N,K]ᵀ — b is the PyTorch [out,in]

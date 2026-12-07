@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/townsendmerino/aikit/ann"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // record.go is the SOURCE-OF-TRUTH layer for the GPU benchmarking methodology

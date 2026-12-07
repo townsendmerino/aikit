@@ -3,8 +3,8 @@ package encoder
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/embed"
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
+	"github.com/townsendmerino/aikit/v2/safetensors"
 )
 
 // LayerWeightsQ8 is the M8 int8-quantized per-layer bundle. Only the
@@ -62,7 +62,7 @@ type WeightsQ8 struct {
 
 	// st is the checkpoint WordEmb is a view into (nil when the checkpoint was heap-read or widened). Held
 	// until Close; see the type doc.
-	st *embed.SafetensorsFile
+	st *safetensors.SafetensorsFile
 
 	// ropeCache holds the rotary table across forwards instead of rebuilding it
 	// per call (prefix-property cache; see Weights.ropeCache). Zero value ready.

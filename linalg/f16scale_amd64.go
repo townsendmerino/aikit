@@ -3,9 +3,9 @@
 package linalg
 
 import (
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
-	"github.com/townsendmerino/aikit/internal/half"
+	"github.com/townsendmerino/aikit/v2/internal/half"
 )
 
 //go:noescape

@@ -166,6 +166,10 @@ func checkAPIAdditions(root, ver string) gate.Cell {
 		fmt.Println("release-gate: no previous tag — skipping the API additions check")
 		return okCell(name)
 	}
+	if majorOf(prev) != majorOf(ver) {
+		fmt.Printf("release-gate: major version bump (%s → v%s) — skipping cross-major API additions check\n", prev, ver)
+		return okCell(name)
+	}
 	waivers, err := loadAPIWaivers(filepath.Join(root, "tools", "releasegate", "api-waivers.txt"))
 	if err != nil {
 		return failMsg(name, err.Error())

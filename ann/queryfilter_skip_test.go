@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // The filtered scans skip a disallowed row before scoring it. Two gates:

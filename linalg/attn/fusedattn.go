@@ -3,7 +3,7 @@ package attn
 import (
 	"math"
 
-	"github.com/townsendmerino/aikit/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/linalg/elem"
 )
 
 // Fused (FlashAttention-style) attention over one query tile, keeping the score block resident.

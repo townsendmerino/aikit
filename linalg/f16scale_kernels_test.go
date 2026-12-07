@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 // f16scaleRows holds f16scale_arm64.s; amd64's F16C widen lives in another assembly file
 // and is registered with it.

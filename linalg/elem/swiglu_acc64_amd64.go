@@ -2,7 +2,7 @@
 
 package elem
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // swigluAcc64AVX2 writes whole blocks of four and returns how many elements it wrote; see swiglu_acc64_amd64.s.
 // Only safe when cpufeat.HasAVX2.

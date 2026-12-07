@@ -42,19 +42,3 @@ func TestLoadCrossEncoder_noTokenizerErrors(t *testing.T) {
 	}
 	ce.Close()
 }
-
-// TestSPLADEExpand_noTokenizerErrors: LoadSPLADE succeeds without a tokenizer and
-// Expand returns an error.
-func TestSPLADEExpand_noTokenizerErrors(t *testing.T) {
-	dir := ckptBERTDir(t, ckptBERTOpts{D: 8, heads: 2, I: 8, layers: 1, maxPos: 16, splade: true})
-	s, err := LoadSPLADE(dir) // no tokenizer.json in dir
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	mustNotPanic(t, "SPLADE.Expand", func() {
-		if _, err := s.Expand("a b c"); err == nil {
-			t.Errorf("Expand succeeded with no tokenizer")
-		}
-	})
-}

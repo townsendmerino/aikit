@@ -5,7 +5,7 @@ package linalg
 import (
 	"time"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // int8PeakGMACs is the SDOT issue probe as an int8 MAC rate (one SDOT is 16 MACs), the best of

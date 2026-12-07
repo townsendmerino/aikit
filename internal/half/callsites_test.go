@@ -8,9 +8,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/townsendmerino/aikit/embed"
-	"github.com/townsendmerino/aikit/internal/half"
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/internal/half"
+	"github.com/townsendmerino/aikit/v2/linalg"
+	"github.com/townsendmerino/aikit/v2/safetensors"
 )
 
 // TestCallSitesAgree_allHalves: the decodes linalg and embed expose agree with half.ToF32, bit for bit, on all 65,536
@@ -66,11 +66,11 @@ func TestCallSitesAgree_allHalves(t *testing.T) {
 	}
 	for _, open := range []struct {
 		name string
-		f    func() (*embed.SafetensorsFile, error)
+		f    func() (*safetensors.SafetensorsFile, error)
 	}{
-		{"embed (heap)", func() (*embed.SafetensorsFile, error) { return embed.OpenSafetensors(path) }},
-		{"embed (FS)", func() (*embed.SafetensorsFile, error) {
-			return embed.OpenSafetensorsFromFS(fstest.MapFS{"h.safetensors": {Data: file}}, "h.safetensors")
+		{"safetensors (heap)", func() (*safetensors.SafetensorsFile, error) { return safetensors.OpenSafetensors(path) }},
+		{"safetensors (FS)", func() (*safetensors.SafetensorsFile, error) {
+			return safetensors.OpenSafetensorsFromFS(fstest.MapFS{"h.safetensors": {Data: file}}, "h.safetensors")
 		}},
 	} {
 		sf, err := open.f()

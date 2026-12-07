@@ -4,10 +4,10 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 
-	"github.com/townsendmerino/aikit/linalg/bitvec"
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/linalg/bitvec"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // FlatBinaryI8 is FlatBinary with FlatI8 standing in for the rerank stage

@@ -1,8 +1,8 @@
 package linalg
 
 import (
-	"github.com/townsendmerino/aikit/internal/cpufeat"
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 func quantactAdapters() []kernreg.Adapter {

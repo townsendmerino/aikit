@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/townsendmerino/aikit/internal/ggmltab"
-	"github.com/townsendmerino/aikit/internal/half"
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/internal/ggmltab"
+	"github.com/townsendmerino/aikit/v2/internal/half"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // Native GGUF kinds: low-bit ggml block formats (Q2_0, MXFP4, NVFP4, IQ1_S, IQ2_XXS, IQ2_XS, IQ2_S) kept as the

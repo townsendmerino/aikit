@@ -3,9 +3,9 @@ package attn
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 var attnRows = []kernreg.Row{

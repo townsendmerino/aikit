@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // row4Usable reports whether this amd64 CPU can safely dispatch the split-half +

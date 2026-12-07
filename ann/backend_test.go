@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // fakeBatchIndex is an I8BatchIndex that scores on the CPU, so the device

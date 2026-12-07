@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // AVX2 activation quantizer (task-simd-audit.md S-03's "open" amd64 half — the NEON form shipped
 // 2026-09-03; this is its amd64 twin).

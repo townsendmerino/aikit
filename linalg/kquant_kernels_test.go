@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 var kquantRows = []kernreg.Row{
 	{Symbol: "dotQ4KAVX2", Arch: "amd64", Dispatch: "dotQ4K", Oracle: "TestQ4K_kernelMatchesGo"},

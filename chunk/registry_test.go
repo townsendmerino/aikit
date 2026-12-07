@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/chunk"
-	_ "github.com/townsendmerino/aikit/chunk/regex" // registers "regex"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	_ "github.com/townsendmerino/aikit/v2/chunk/regex" // registers "regex"
 )
 
 func TestRegistry(t *testing.T) {

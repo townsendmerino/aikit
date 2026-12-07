@@ -6,7 +6,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/accum"
+	"github.com/townsendmerino/aikit/v2/internal/accum"
 )
 
 // wandCorpus builds a synthetic corpus with a realistic term distribution: a

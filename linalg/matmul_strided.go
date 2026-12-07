@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/linalg/internal/shape"
+import "github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 
 // Strided-second-operand matmul for attention, so a consumer can feed a KV-cache head-block
 // (or its transpose) to the f64-accumulated attention matmul WITHOUT first materialising a

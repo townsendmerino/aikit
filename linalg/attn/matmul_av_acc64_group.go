@@ -1,6 +1,6 @@
 package attn
 
-import "github.com/townsendmerino/aikit/linalg/internal/shape"
+import "github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 
 // MatmulAVAcc64Group computes dst[G,hd] = scores[G,nKeys] · V_head[nKeys,hd], f64-accumulated —
 // G query heads sharing ONE kv head's V data (headOff/rowStride select the shared kv head), each

@@ -3,7 +3,7 @@ package sparse_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/sparse"
+	"github.com/townsendmerino/aikit/v2/sparse"
 )
 
 // Learned-sparse (SPLADE-style) retrieval over pre-computed sparse vectors: an

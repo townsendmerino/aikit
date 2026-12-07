@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/tokenizer"
 )
 
 // Golden fixture produced by refforward, see refforward_goldens_test.go. Stored in
@@ -110,7 +110,7 @@ func TestGoldenFixture_tokenizerParity(t *testing.T) {
 	if _, err := os.Stat(tokenizerPath); errors.Is(err, fs.ErrNotExist) {
 		t.Skipf("no tokenizer at %s — symlink testdata/encoder-model -> HF snapshot", tokenizerPath)
 	}
-	tok, err := embed.LoadTokenizer(tokenizerPath)
+	tok, err := tokenizer.LoadTokenizer(tokenizerPath)
 	if err != nil {
 		t.Fatalf("LoadTokenizer: %v", err)
 	}

@@ -4,7 +4,7 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // matmulBTQ8 is the M8 int8-weight variant of matmulBT. Same shape:

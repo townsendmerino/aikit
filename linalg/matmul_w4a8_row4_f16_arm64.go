@@ -5,7 +5,7 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // The row4 paths over binary16 scales (f16scale.go). Each quad's interleaved scales are widened into a

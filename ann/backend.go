@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // Backend is a device accelerator for FlatI8 scoring. It is registered by an

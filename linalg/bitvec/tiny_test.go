@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 // The binary-vector entry points over tiny shapes (OG3): every exported one, and

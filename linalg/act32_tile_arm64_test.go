@@ -7,8 +7,8 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
-	"github.com/townsendmerino/aikit/internal/half"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/half"
 )
 
 // tileActs is M rows of K random activations with an outlier per row, and one constant row when M > 2, so the rows differ in scale

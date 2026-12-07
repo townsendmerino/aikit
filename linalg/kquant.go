@@ -28,8 +28,8 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/townsendmerino/aikit/internal/half"
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/internal/half"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // u16le reads a little-endian uint16 (linalg avoids encoding/binary for this one spot).

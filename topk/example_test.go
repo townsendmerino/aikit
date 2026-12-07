@@ -3,7 +3,7 @@ package topk_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // Keep the K highest-scoring items from a stream without sorting everything —

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/tokenizer"
 )
 
 // Encoder is the surface used by NeuralReranker. Both *Model (f32) and
@@ -29,7 +29,7 @@ type Encoder interface {
 // immutable after Load; per-call buffers are stack/heap-local).
 type Model struct {
 	weights *Weights
-	tok     *embed.Tokenizer
+	tok     *tokenizer.Tokenizer
 
 	// maxSeqLength caps the wrapped sequence (incl. [CLS]+[SEP]) the
 	// forward pass sees. Defaults to DefaultMaxSeqLength (512). Plan §5.
@@ -65,7 +65,7 @@ func Load(dir string) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	tok, err := embed.LoadTokenizer(filepath.Join(dir, "tokenizer.json"))
+	tok, err := tokenizer.LoadTokenizer(filepath.Join(dir, "tokenizer.json"))
 	if err != nil {
 		w.closeFile()
 		return nil, fmt.Errorf("encoder: load tokenizer: %w", err)
@@ -79,7 +79,7 @@ func LoadFromFS(fsys fs.FS, dir string) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	tok, err := embed.LoadTokenizerFromFS(fsys, path.Join(dir, "tokenizer.json"))
+	tok, err := tokenizer.LoadTokenizerFromFS(fsys, path.Join(dir, "tokenizer.json"))
 	if err != nil {
 		return nil, fmt.Errorf("encoder: load tokenizer: %w", err)
 	}
@@ -107,7 +107,7 @@ func (m *Model) HiddenDim() int { return m.weights.Cfg.HiddenDim }
 // Close releases the mmap-backed weights (the ~547 MB checkpoint lives in the OS
 // page cache until then). Call it once, after the last Encode, when a
 // long-running server swaps models — otherwise the mapping stays until the process
-// exits (Close is the only release; see embed.SafetensorsFile.Close). Idempotent; a
+// exits (Close is the only release; see safetensors.SafetensorsFile.Close). Idempotent; a
 // heap-loaded model has nothing to release.
 func (m *Model) Close() error {
 	if m.weights == nil || m.weights.st == nil {
@@ -227,7 +227,7 @@ func bucketByLength(order []int, lens []int, maxPerBucket int) [][]int {
 	return buckets
 }
 
-func encodeBatch(tok *embed.Tokenizer, maxSeq int, fwd func([][]int32) [][]float32, texts []string, isQueries []bool, concurrency int) ([][]float32, error) {
+func encodeBatch(tok *tokenizer.Tokenizer, maxSeq int, fwd func([][]int32) [][]float32, texts []string, isQueries []bool, concurrency int) ([][]float32, error) {
 	if len(texts) != len(isQueries) {
 		return nil, fmt.Errorf("encoder: EncodeBatch len(texts)=%d != len(isQueries)=%d", len(texts), len(isQueries))
 	}
@@ -333,7 +333,7 @@ func encodeBatch(tok *embed.Tokenizer, maxSeq int, fwd func([][]int32) [][]float
 // LayerNorms.
 type ModelQ8 struct {
 	weights      *WeightsQ8
-	tok          *embed.Tokenizer
+	tok          *tokenizer.Tokenizer
 	maxSeqLength int
 }
 
@@ -344,7 +344,7 @@ func LoadQ8(dir string) (*ModelQ8, error) {
 	if err != nil {
 		return nil, err
 	}
-	tok, err := embed.LoadTokenizerFromFS(os.DirFS(dir), "tokenizer.json")
+	tok, err := tokenizer.LoadTokenizerFromFS(os.DirFS(dir), "tokenizer.json")
 	if err != nil {
 		_ = w.Close() //nolint:errcheck // a failed load: the tokenizer error is the one to report
 		return nil, fmt.Errorf("encoder: load tokenizer: %w", err)

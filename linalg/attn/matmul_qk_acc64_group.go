@@ -1,6 +1,6 @@
 package attn
 
-import "github.com/townsendmerino/aikit/linalg/internal/shape"
+import "github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 
 // MatmulQKAcc64Group computes dst[G,N] = a[G,K] · bMat[N,K]ᵀ, f64-accumulated — G query heads
 // that share ONE kv head's K data (bOff/rowStride select the shared kv head, same convention as

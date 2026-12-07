@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // recoverPanic runs fn and returns the recovered panic value (nil if none). It

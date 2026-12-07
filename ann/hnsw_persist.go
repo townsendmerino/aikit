@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/internal/cursor"
+	"github.com/townsendmerino/aikit/v2/internal/cursor"
 )
 
 // HNSW serialization. The format is versioned from day one so the on-disk /

@@ -35,7 +35,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/townsendmerino/aikit/internal/cursor"
+	"github.com/townsendmerino/aikit/v2/internal/cursor"
 )
 
 // ErrFormat is returned (wrapped) by UnmarshalTokens, ReadIndex and

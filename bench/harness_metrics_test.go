@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/ann"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 func metricsCorpus(n, d int) ([][]float32, [][]float32) {

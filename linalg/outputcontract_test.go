@@ -6,7 +6,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg/internal/outputcontract"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/outputcontract"
 )
 
 // The output-contract gate over linalg's writers (the harness and its rules are linalg/internal/outputcontract's package

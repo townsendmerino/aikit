@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // dotPartials16SDOT is the DotProd (SDOT) implementation in kquant_dp_arm64.s; only safe on a
 // DotProd-capable core (gated by cpufeat.HasDotProd).

@@ -5,7 +5,7 @@ import (
 	"math"
 	"math/rand"
 
-	"github.com/townsendmerino/aikit/ann"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // ExampleFlatBinary shows the two-stage retriever: a Hamming prefilter over the

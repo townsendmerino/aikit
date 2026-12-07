@@ -3,7 +3,7 @@ package cpufeat
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 // kernelRows is the inventory of this package's assembly: the CPUID and XGETBV probes,

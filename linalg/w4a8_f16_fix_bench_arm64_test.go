@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
-	"github.com/townsendmerino/aikit/internal/half"
+	"github.com/townsendmerino/aikit/v2/internal/half"
 )
 
 // BenchmarkW4A8Row4F16Fix is the L1 arm64 fix's pre-registered A-or-B instrument (goinfer

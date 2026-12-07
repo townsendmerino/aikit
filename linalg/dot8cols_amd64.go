@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // dot8ColsInto computes the eight dot products of a against b0..b7 straight into
 // out, bypassing Dot8x4's [32]float32 partial-sum interface.

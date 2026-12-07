@@ -1,8 +1,8 @@
 package encoder
 
 import (
-	"github.com/townsendmerino/aikit/linalg"
-	"github.com/townsendmerino/aikit/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg/elem"
 )
 
 // matmulBT computes dst = a · bᵀ where:

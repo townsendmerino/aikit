@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/guardmem"
+	"github.com/townsendmerino/aikit/v2/internal/guardmem"
 )
 
 // TestOverReadHarnessCatchesAssembly proves that a read past a guard page inside one of

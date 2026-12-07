@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // Repair on arm64: a kernel that is wrong only while DotProd is on makes SelfCheck turn DotProd off, after which the base NEON kernels agree.

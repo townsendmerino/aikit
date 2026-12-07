@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 // quantactRows are the activation-quantization passes: abs-max, then round and clamp.
 var quantactRows = []kernreg.Row{

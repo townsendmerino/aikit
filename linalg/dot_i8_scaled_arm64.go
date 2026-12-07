@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // i8GroupDots32SDOT is in dot_i8_scaled_arm64.s: for each of nBlocks blocks of 256 elements, the eight 32-element int8 dots,
 // in group order. Integer-exact; DotProd cores only.

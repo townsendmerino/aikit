@@ -5,9 +5,9 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // RepackInt4Row4 attempts to populate w's optional split-half +

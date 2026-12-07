@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/half"
+import "github.com/townsendmerino/aikit/v2/internal/half"
 
 //go:noescape
 func cvtF16ToF32x8NEON(dst *float32, src *uint16, n8 int)

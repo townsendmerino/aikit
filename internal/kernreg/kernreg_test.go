@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/internal/guardmem"
+	"github.com/townsendmerino/aikit/v2/internal/guardmem"
 )
 
 var goodRows = []Row{

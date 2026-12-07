@@ -5,7 +5,7 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // repackInt4Row4Quad writes ONE quad's worth of canonical int4 nibbles (src,

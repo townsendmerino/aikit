@@ -3,7 +3,7 @@ package ann
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // TestScoreW8A8_allocatesNothing: scoring through a WeightMat costs the query no allocation once

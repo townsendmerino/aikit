@@ -69,10 +69,10 @@ func TestLoadFromFS_mappedByDefaultMatchesHeap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(mapped.st.mmapped) == 0 {
+	if !mapped.st.IsMapped() {
 		t.Error("LoadFromFS(os.DirFS) did not map the weights")
 	}
-	if len(heap.st.mmapped) != 0 || len(mfs.st.mmapped) != 0 {
+	if heap.st.IsMapped() || mfs.st.IsMapped() {
 		t.Error("LoadFromFSHeap or a MapFS load mapped the weights")
 	}
 	texts := mappedTestTexts(t)

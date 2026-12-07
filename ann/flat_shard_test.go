@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // TestFlatQuery_shardedMatchesSerial is the gate for perf-campaign item 16. The

@@ -3,9 +3,9 @@ package hybrid_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/hybrid"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/hybrid"
 )
 
 // Compose a dense index and a lexical index (built however you like — this

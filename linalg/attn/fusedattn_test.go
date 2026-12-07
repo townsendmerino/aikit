@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // refAttendTileFused is goinfer's decoder/fusedattn.go body, FROZEN at the move (M1). It is the

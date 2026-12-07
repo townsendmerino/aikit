@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // simPristine is the pre-item-15 per-neighbour score: one linalg.Dot per

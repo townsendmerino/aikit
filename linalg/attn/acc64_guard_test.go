@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/guardmem"
+	"github.com/townsendmerino/aikit/v2/internal/guardmem"
 )
 
 // TestAcc64Entries_guardedExactMinimum: the exported acc64 entries with the key / value cache sized to exactly the documented minimum

@@ -8,7 +8,7 @@ import (
 	randv2 "math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // The NEON kernels against the Go kernels they replace, called directly so no

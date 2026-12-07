@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 var widenRows = []kernreg.Row{
 	{Symbol: "cvtBF16ToF32x8AVX2", Arch: "amd64", Dispatch: "widenBF16", Oracle: "TestWidenBF16_everyLengthAndNoOverrun"},

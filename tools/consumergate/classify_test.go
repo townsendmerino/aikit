@@ -77,7 +77,7 @@ func TestEnumerate(t *testing.T) {
 // each map.
 func TestClassifyTree_realMaps(t *testing.T) {
 	root := t.TempDir()
-	writeGoMod(t, root, rootPath)
+	writeGoMod(t, root, rootPath+"/v2")
 	writeGoMod(t, filepath.Join(root, "gpu"), rootPath+"/gpu")
 	writeGoMod(t, filepath.Join(root, "tools"), rootPath+"/tools") // internal, must not appear in pub
 
@@ -88,7 +88,7 @@ func TestClassifyTree_realMaps(t *testing.T) {
 	if total != 3 {
 		t.Errorf("total = %d, want 3", total)
 	}
-	wantPub := []string{rootPath, rootPath + "/gpu"} // sorted; tools/ is internal, excluded
+	wantPub := []string{rootPath + "/gpu", rootPath + "/v2"} // sorted; tools/ is internal, excluded
 	if len(pub) != len(wantPub) {
 		t.Fatalf("pub = %v, want %v", pub, wantPub)
 	}
@@ -105,7 +105,7 @@ func TestClassifyTree_realMaps(t *testing.T) {
 // unnoticed.
 func TestClassifyTree_unclassifiedModuleFails(t *testing.T) {
 	root := t.TempDir()
-	writeGoMod(t, root, rootPath)
+	writeGoMod(t, root, rootPath+"/v2")
 	writeGoMod(t, filepath.Join(root, "somewhere", "new"), "github.com/townsendmerino/aikit/somewhere/new")
 
 	_, _, err := classifyTree(root)

@@ -2,7 +2,7 @@ package encoder
 
 import (
 	"fmt"
-	"github.com/townsendmerino/aikit/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/linalg/elem"
 	"runtime"
 	"sort"
 	"sync"

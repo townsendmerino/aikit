@@ -67,21 +67,21 @@ var rules = map[string]rule{
 	"linalg/internal/shape":          {},
 	"internal/kernreg":               {aikit: []string{"internal/guardmem"}},
 
-	// mmap is a leaf among aikit packages. Its one external import is madvise on darwin.
-	"mmap": {ext: []ext{{path: "golang.org/x/sys/unix", goos: "darwin"}}},
+	// mmap and tokenizer are leaves among aikit packages.
+	"mmap":      {ext: []ext{{path: "golang.org/x/sys/unix", goos: "darwin"}}},
+	"tokenizer": {ext: []ext{{path: "golang.org/x/text/unicode/norm"}}},
 
 	// Kernels and loaders.
 	"linalg":        {aikit: []string{"internal/cpufeat", "internal/ggmltab", "internal/half", "linalg/internal/shape", "mmap"}},
 	"linalg/bitvec": {aikit: []string{"linalg/internal/shape"}, aikitOn: []ext{{path: "internal/cpufeat", goarch: "amd64"}}},
 	"linalg/attn":   {aikit: []string{"internal/half", "linalg/elem", "linalg/internal/shape"}, aikitOn: []ext{{path: "internal/cpufeat", goarch: "amd64"}}},
 	"linalg/elem":   {aikitOn: []ext{{path: "internal/cpufeat", goarch: "amd64"}}},
-	"embed": {
+	"safetensors":   {aikit: []string{"internal/half", "mmap"}},
+	"gguf": {
 		aikit: []string{"internal/cursor", "internal/ggmltab", "internal/half", "mmap"},
-		ext: []ext{
-			{path: "golang.org/x/text/unicode/norm"},
-			{path: "golang.org/x/sys/cpu", goarch: "amd64"},
-		},
+		ext:   []ext{{path: "golang.org/x/sys/cpu", goarch: "amd64"}},
 	},
+	"embed": {aikit: []string{"safetensors", "tokenizer"}},
 
 	// Chunkers.
 	"chunk/markdown": {aikit: []string{"chunk"}},
@@ -95,14 +95,15 @@ var rules = map[string]rule{
 	"hybrid": {aikit: []string{"ann", "bm25", "fuse"}},
 
 	// Model towers.
-	"encoder": {aikit: []string{"embed", "linalg", "linalg/elem", "sparse"}},
+	"encoder":        {aikit: []string{"embed", "linalg", "linalg/elem", "safetensors", "tokenizer"}},
+	"encoder/splade": {aikit: []string{"encoder", "linalg", "linalg/elem", "safetensors", "sparse"}},
 
 	// Harness and programs.
 	"bench":                 {aikit: []string{"ann"}},
 	"bench/cmd/benchreport": {aikit: []string{"bench"}},
 	"examples/colbert":      {aikit: []string{"ann", "bm25", "chunk", "chunk/regex", "embed", "encoder", "fuse", "late"}},
 	"examples/rag":          {aikit: []string{"ann", "bm25", "chunk", "chunk/regex", "embed", "encoder", "fuse", "topk"}},
-	"examples/splade":       {aikit: []string{"chunk", "chunk/regex", "encoder", "sparse"}},
+	"examples/splade":       {aikit: []string{"chunk", "chunk/regex", "encoder/splade", "sparse"}},
 }
 
 // quarantined are the nested modules the core must never reach, directly or through

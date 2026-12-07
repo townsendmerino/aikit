@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/mmap"
+	"github.com/townsendmerino/aikit/v2/mmap"
 )
 
 // TestWeightMat_MappedSpan checks the three cases the pager relies on: a quantized

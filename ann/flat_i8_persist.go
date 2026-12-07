@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/internal/cursor"
+	"github.com/townsendmerino/aikit/v2/internal/cursor"
 )
 
 // FlatI8 serialization — the //go:embed-an-index entry point for the int8 index,

@@ -27,7 +27,7 @@ import (
 	"regexp"
 	"sort"
 
-	"github.com/townsendmerino/aikit/chunk"
+	"github.com/townsendmerino/aikit/v2/chunk"
 )
 
 type strategy int

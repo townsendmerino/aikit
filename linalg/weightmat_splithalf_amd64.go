@@ -5,7 +5,7 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // RepackInt4SplitHalf builds the amd64 split-half layout for this int4-resident WeightMat and

@@ -5,7 +5,7 @@ package linalg
 import (
 	"sync"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // unpackW4A8RowI16AVX2 writes a canonical int4 weight row's nGroups*32 weights, centred and sign-extended

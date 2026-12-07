@@ -1,8 +1,8 @@
 package linalg
 
 import (
-	"github.com/townsendmerino/aikit/internal/cpufeat"
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 // w4a8Quad places the interleaved inputs of the row4 kernels for g groups: per group

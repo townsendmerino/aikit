@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/townsendmerino/aikit/embed"
-	"github.com/townsendmerino/aikit/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/embed"
+	"github.com/townsendmerino/aikit/v2/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/safetensors"
+	"github.com/townsendmerino/aikit/v2/tokenizer"
 )
 
 // bert.go — a MiniLM-class BERT encoder (roadmap §2.2), separate from the
@@ -61,11 +63,11 @@ type BERT struct {
 	embLNW        []float32
 	embLNB        []float32
 	layers        []bertLayer
-	tok           *embed.Tokenizer       // WordPiece tokenizer (tokenizer.json)
-	maxSeq        int                    // sentence-transformers max_seq_length (right-truncation)
-	pool          pooling                // reduction read from 1_Pooling/config.json (mean default)
-	posOff        int                    // position-id offset (0 for BERT; pad_token_id+1 for the RoBERTa family, see positionOffset)
-	st            *embed.SafetensorsFile // retained so the aliased weights stay valid
+	tok           *tokenizer.Tokenizer         // WordPiece tokenizer (tokenizer.json)
+	maxSeq        int                          // sentence-transformers max_seq_length (right-truncation)
+	pool          pooling                      // reduction read from 1_Pooling/config.json (mean default)
+	posOff        int                          // position-id offset (0 for BERT; pad_token_id+1 for the RoBERTa family, see positionOffset)
+	st            *safetensors.SafetensorsFile // retained so the aliased weights stay valid
 }
 
 // positionOffset returns the learned-position-id offset for a BERT-family model.
@@ -96,6 +98,30 @@ func positionOffset(modelType string, padTokenID int) int {
 // precision, read from the mapping (WordEmbNative; see LoadBERTWithOptions).
 func LoadBERT(dir string) (*BERT, error) { return LoadBERTWithOptions(dir, LoadOptions{}) }
 
+// HiddenStates runs the BERT encoder trunk on ids and returns the flat [L, D] hidden states.
+func (b *BERT) HiddenStates(ids []int32) []float32 { return b.hiddenStates(ids, nil) }
+
+// Tokenizer returns the loaded tokenizer, or nil if no tokenizer.json was present.
+func (b *BERT) Tokenizer() *tokenizer.Tokenizer { return b.tok }
+
+// Safetensors returns the underlying safetensors file handle.
+func (b *BERT) Safetensors() *safetensors.SafetensorsFile { return b.st }
+
+// WordEmbeddings returns the float32 word-embedding table when loaded with WordEmbF32 (or an F32 checkpoint).
+func (b *BERT) WordEmbeddings() []float32 { return b.wordEmb }
+
+// MaxSeq returns the model's maximum sequence length.
+func (b *BERT) MaxSeq() int { return b.maxSeq }
+
+// HiddenSize returns the model's hidden dimension D.
+func (b *BERT) HiddenSize() int { return b.cfg.Hidden }
+
+// VocabSize returns the model's vocabulary size V.
+func (b *BERT) VocabSize() int { return b.cfg.VocabSize }
+
+// LayerNormEps returns the model's LayerNorm epsilon.
+func (b *BERT) LayerNormEps() float64 { return b.cfg.LNEps }
+
 // loadBERT is the load itself. native lets the word-embedding table be a mapped
 // 16-bit view (F16/BF16 checkpoints); without it the table is f32 (SPLADE).
 func loadBERT(dir string, native bool) (*BERT, error) {
@@ -121,7 +147,7 @@ func loadBERT(dir string, native bool) (*BERT, error) {
 		c.LNEps = 1e-12
 	}
 
-	st, err := embed.OpenSafetensorsMmap(filepath.Join(dir, "model.safetensors"))
+	st, err := safetensors.OpenSafetensorsMmap(filepath.Join(dir, "model.safetensors"))
 	if err != nil {
 		return nil, fmt.Errorf("encoder: open BERT safetensors: %w", err)
 	}
@@ -198,7 +224,7 @@ func loadBERT(dir string, native bool) (*BERT, error) {
 	// (XLM-R family), but a model with some other tokenizer.json can still run the
 	// forward on PRE-TOKENIZED ids via Embed. Encode(text), which needs the
 	// tokenizer, errors when it's absent.
-	if tok, terr := embed.LoadTokenizer(filepath.Join(dir, "tokenizer.json")); terr == nil {
+	if tok, terr := tokenizer.LoadTokenizer(filepath.Join(dir, "tokenizer.json")); terr == nil {
 		b.tok = tok
 	}
 	// Pooling is a declared per-model property (sentence-transformers

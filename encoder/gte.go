@@ -6,8 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/townsendmerino/aikit/embed"
-	"github.com/townsendmerino/aikit/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/safetensors"
+	"github.com/townsendmerino/aikit/v2/tokenizer"
 )
 
 // gte.go — the GTE encoder (Alibaba gte-multilingual-base; the base of
@@ -67,10 +68,10 @@ type GTE struct {
 	embLNW        []float32
 	embLNB        []float32
 	layers        []gteLayer
-	tok           *embed.Tokenizer
+	tok           *tokenizer.Tokenizer
 	maxSeq        int
 	pool          pooling
-	st            *embed.SafetensorsFile
+	st            *safetensors.SafetensorsFile
 	// ropeCache holds the rotary table across Encodes instead of rebuilding it
 	// per call. Grows to the longest sequence seen; zero value ready to use.
 	ropeCache ropeCache
@@ -111,7 +112,7 @@ func loadGTE(dir string, native bool) (*GTE, error) {
 		c.RopeTheta = 10000
 	}
 
-	st, err := embed.OpenSafetensorsMmap(filepath.Join(dir, "model.safetensors"))
+	st, err := safetensors.OpenSafetensorsMmap(filepath.Join(dir, "model.safetensors"))
 	if err != nil {
 		return nil, fmt.Errorf("encoder: open GTE safetensors: %w", err)
 	}
@@ -156,7 +157,7 @@ func loadGTE(dir string, native bool) (*GTE, error) {
 			g.maxSeq = min(v.MaxSeqLength, c.MaxPos)
 		}
 	}
-	if tok, terr := embed.LoadTokenizer(filepath.Join(dir, "tokenizer.json")); terr == nil {
+	if tok, terr := tokenizer.LoadTokenizer(filepath.Join(dir, "tokenizer.json")); terr == nil {
 		g.tok = tok
 	}
 	// GTE (arctic-embed-v2.0) pools CLS; read it from 1_Pooling rather than assume.

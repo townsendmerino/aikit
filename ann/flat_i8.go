@@ -5,9 +5,9 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/townsendmerino/aikit/linalg"
-	"github.com/townsendmerino/aikit/mmap"
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/linalg"
+	"github.com/townsendmerino/aikit/v2/mmap"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // FlatI8 is the int8-quantized sibling of Flat: it stores each indexed vector as

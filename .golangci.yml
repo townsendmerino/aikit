@@ -62,12 +62,12 @@ linters:
         # that defer it are releasing, not flushing. Where the error IS
         # load-bearing (double-close semantics) it's asserted explicitly —
         # see encoder/mmap_test.go.
-        - (*github.com/townsendmerino/aikit/embed.SafetensorsFile).Close
-        - (*github.com/townsendmerino/aikit/embed.GGUFFile).Close
-        - (*github.com/townsendmerino/aikit/ann.FlatI8).Close
+        - (*github.com/townsendmerino/aikit/v2/safetensors.SafetensorsFile).Close
+        - (*github.com/townsendmerino/aikit/v2/gguf.GGUFFile).Close
+        - (*github.com/townsendmerino/aikit/v2/ann.FlatI8).Close
         # mmap.Unmap is the same release-don't-flush shape as the Closes
         # above, just spelled as a free function on the mmap leaf.
-        - github.com/townsendmerino/aikit/mmap.Unmap
+        - github.com/townsendmerino/aikit/v2/mmap.Unmap
         # Logging writers — the writer's Write error is uninteresting for a
         # log line.
         - fmt.Fprintf

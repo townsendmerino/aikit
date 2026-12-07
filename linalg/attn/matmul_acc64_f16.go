@@ -1,6 +1,6 @@
 package attn
 
-import "github.com/townsendmerino/aikit/internal/half"
+import "github.com/townsendmerino/aikit/v2/internal/half"
 
 // MatmulQKAcc64F16 is MatmulQKAcc64 over a key cache stored as IEEE binary16 bits: dst[M,N] = a[M,K] · b[N,K]ᵀ, f64-accumulated,
 // b's rows K-wide at bOff within rows rowStride halves apart. Each half is widened exactly to f32, so the result equals

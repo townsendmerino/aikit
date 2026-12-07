@@ -3,8 +3,8 @@ package chunk_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/chunk"
-	_ "github.com/townsendmerino/aikit/chunk/regex" // registers the "regex" chunker via init()
+	"github.com/townsendmerino/aikit/v2/chunk"
+	_ "github.com/townsendmerino/aikit/v2/chunk/regex" // registers the "regex" chunker via init()
 )
 
 // Chunk a source file by name. The byte-fidelity invariant holds for every

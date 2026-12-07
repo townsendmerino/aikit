@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 func f16FusedKernelActive() bool {
 	return cpufeat.HasAVX2 && cpufeat.HasF16C && !cpufeat.HasAVX512VNNIVL

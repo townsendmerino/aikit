@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // TestDetectDotProd_windowsMatchesTheExpectation: the probe is an OS call, so the only test of it is on a Windows ARM machine, and on a runner it must be told what to expect or it checks nothing. CI's

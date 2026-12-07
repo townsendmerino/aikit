@@ -7,7 +7,7 @@ toolchain go1.27.4
 require (
 	github.com/coder/hnsw v0.6.1
 	github.com/philippgille/chromem-go v0.7.0
-	github.com/townsendmerino/aikit v1.2.1
+	github.com/townsendmerino/aikit/v2 v2.0.0
 )
 
 require (
@@ -20,4 +20,4 @@ require (
 	golang.org/x/text v0.40.0 // indirect
 )
 
-replace github.com/townsendmerino/aikit => ../
+replace github.com/townsendmerino/aikit/v2 => ../

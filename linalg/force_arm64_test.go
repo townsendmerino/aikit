@@ -5,7 +5,7 @@ package linalg
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // Under aikit_nodotprod the SDOT flag reads false; a normal build asserts nothing about the hardware.

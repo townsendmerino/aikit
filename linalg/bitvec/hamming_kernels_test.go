@@ -3,7 +3,7 @@ package bitvec
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 var hammingKernelRows = []kernreg.Row{

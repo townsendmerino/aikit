@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/linalg/attn"
-	"github.com/townsendmerino/aikit/linalg/bitvec"
-	"github.com/townsendmerino/aikit/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/linalg/attn"
+	"github.com/townsendmerino/aikit/v2/linalg/bitvec"
+	"github.com/townsendmerino/aikit/v2/linalg/elem"
 )
 
 // The roofline census: each kernel perfgate or goinfer's kernelprint names, at one cache-resident

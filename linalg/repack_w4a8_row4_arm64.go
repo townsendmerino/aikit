@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/linalg/internal/shape"
+import "github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 
 // docs/task-w4a8-neon-bandwidth.md's item-3+4 harness (GO, 2026-08-23/24) —
 // promoted from harness-only test code to production once the grid recorded

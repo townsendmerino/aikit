@@ -3,7 +3,7 @@ package ann_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/ann"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // Persist a built HNSW index and reload it — the //go:embed-an-index pattern:

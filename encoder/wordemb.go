@@ -3,8 +3,8 @@ package encoder
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/embed"
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
+	"github.com/townsendmerino/aikit/v2/safetensors"
 )
 
 // WordEmbPrecision is how a BERT or GTE model holds its word-embedding table (memory campaign items 9 and 9b). The
@@ -25,6 +25,8 @@ const (
 	// WordEmbInt8 copies the table onto the heap as symmetric int8 with one f32 scale per row
 	// (linalg.QuantizeRowInt8), about a quarter of the f32 bytes. Min cosine against f32 0.99993–0.999997 measured.
 	WordEmbInt8
+	// WordEmbF32 loads the word-embedding table widened to float32 (required when a downstream head ties to it, e.g. SPLADE).
+	WordEmbF32
 )
 
 func (p WordEmbPrecision) String() string {
@@ -35,6 +37,8 @@ func (p WordEmbPrecision) String() string {
 		return "f16"
 	case WordEmbInt8:
 		return "int8"
+	case WordEmbF32:
+		return "f32"
 	}
 	return fmt.Sprintf("WordEmbPrecision(%d)", uint8(p))
 }
@@ -48,7 +52,7 @@ type LoadOptions struct {
 }
 
 func (o LoadOptions) check() error {
-	if o.WordEmb > WordEmbInt8 {
+	if o.WordEmb > WordEmbF32 {
 		return fmt.Errorf("encoder: unknown word-embedding precision %v", o.WordEmb)
 	}
 	return nil
@@ -67,7 +71,7 @@ type wordTable struct {
 
 // mappedWordTable returns the table at name as a mapped 16-bit view when the checkpoint stores it as F16 or BF16 of
 // shape [vocab, dim] and its data is 2-byte aligned in the file; nil otherwise, and the caller loads it as f32.
-func mappedWordTable(st *embed.SafetensorsFile, name string, vocab, dim int) *wordTable {
+func mappedWordTable(st *safetensors.SafetensorsFile, name string, vocab, dim int) *wordTable {
 	t, err := st.Tensor(name)
 	if err != nil || (t.DType != "F16" && t.DType != "BF16") || len(t.Shape) != 2 || t.Shape[0] != vocab || t.Shape[1] != dim {
 		return nil
@@ -166,7 +170,7 @@ func (g *GTE) wordEmbHeapBytes() int {
 // loadWordEmb loads the table at name for a model's loader: a mapped 16-bit view when native is set and the
 // checkpoint allows it, else f32 through get (a view for an aligned F32 checkpoint, a widened heap copy otherwise).
 // mapped reports whether the f32 slice is a view into the mapping.
-func loadWordEmb(st *embed.SafetensorsFile, name string, vocab, dim int, native bool, get func(string, ...int) []float32) (f32 []float32, q *wordTable, mapped bool) {
+func loadWordEmb(st *safetensors.SafetensorsFile, name string, vocab, dim int, native bool, get func(string, ...int) []float32) (f32 []float32, q *wordTable, mapped bool) {
 	if native {
 		if q := mappedWordTable(st, name, vocab, dim); q != nil {
 			return nil, q, false
@@ -196,6 +200,9 @@ func narrow(f32 []float32, q *wordTable, vocab, dim int, p WordEmbPrecision) (*w
 func LoadBERTWithOptions(dir string, o LoadOptions) (*BERT, error) {
 	if err := o.check(); err != nil {
 		return nil, err
+	}
+	if o.WordEmb == WordEmbF32 {
+		return loadBERT(dir, false)
 	}
 	b, err := loadBERT(dir, true)
 	if err != nil || o.WordEmb == WordEmbNative {
@@ -237,7 +244,7 @@ func LoadGTEWithOptions(dir string, o LoadOptions) (*GTE, error) {
 
 // releaseWordEmbPages drops the mapped pages of the word-embedding table once it has been converted. Advisory
 // (see SafetensorsFile.ReleaseTensors): the name is whichever of the BERT-family spellings the checkpoint uses.
-func releaseWordEmbPages(st *embed.SafetensorsFile) {
+func releaseWordEmbPages(st *safetensors.SafetensorsFile) {
 	if st == nil {
 		return
 	}

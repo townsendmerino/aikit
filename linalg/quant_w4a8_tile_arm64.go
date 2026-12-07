@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // dotW4A8Tile4RowSDOT computes four W4A8 outputs — four activation rows,
 // actStride bytes apart, against ONE weight row — into dst[0..3], before the

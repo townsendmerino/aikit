@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // dotI8x8AVX2 computes eight int8 dot products of one a-row against eight b-rows,
 // sharing the a-side widening across all eight. n must be a multiple of 16.

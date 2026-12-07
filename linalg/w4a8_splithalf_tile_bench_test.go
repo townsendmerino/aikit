@@ -7,7 +7,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // BenchmarkMatmulBTW4A8SplitHalfTile is BenchmarkMatmulBTW4A8Canonical's

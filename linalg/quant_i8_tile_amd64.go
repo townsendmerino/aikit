@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // dotI8Tile4x1AVX2 computes 4 int8 dot products in one call — four activation
 // rows (actStride bytes apart) against ONE weight row — into dst[0..3] as int32.

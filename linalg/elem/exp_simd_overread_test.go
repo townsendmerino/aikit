@@ -3,7 +3,7 @@ package elem
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/guardmem"
+	"github.com/townsendmerino/aikit/v2/internal/guardmem"
 )
 
 // The element-wise and softmax entry points read src[:n] and write dst[:n] and touch

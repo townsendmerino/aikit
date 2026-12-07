@@ -4,9 +4,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/fuse"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/fuse"
 )
 
 func testCorpus() (*ann.Flat, *bm25.Index) {

@@ -3,8 +3,8 @@
 package linalg
 
 import (
-	"github.com/townsendmerino/aikit/internal/cpufeat"
-	"github.com/townsendmerino/aikit/internal/half"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/half"
 )
 
 // q4kIntDotsSDOT is in q4k_dot_arm64.s: for each of nSB Q4_K super-blocks of row (144 bytes each) against 256 int8 activations

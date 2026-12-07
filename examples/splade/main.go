@@ -37,10 +37,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/townsendmerino/aikit/chunk"
-	_ "github.com/townsendmerino/aikit/chunk/regex" // registers the "regex" chunker via init()
-	"github.com/townsendmerino/aikit/encoder"
-	"github.com/townsendmerino/aikit/sparse"
+	"github.com/townsendmerino/aikit/v2/chunk"
+	_ "github.com/townsendmerino/aikit/v2/chunk/regex" // registers the "regex" chunker via init()
+	"github.com/townsendmerino/aikit/v2/encoder/splade"
+	"github.com/townsendmerino/aikit/v2/sparse"
 )
 
 // The same small, deliberately varied corpus examples/rag uses — so the two
@@ -70,7 +70,7 @@ Without it this just prints guidance; the pipeline code below is the point.`)
 		return
 	}
 
-	s, err := encoder.LoadSPLADE(*spladeDir)
+	s, err := splade.Load(*spladeDir)
 	check(err, "load SPLADE model")
 
 	// 1) CHUNK — split each file into indexable units. One flat slice; its

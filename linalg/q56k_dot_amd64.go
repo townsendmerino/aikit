@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 //go:noescape
 func dotQ5KAVX2(row *byte, aq *int8, aS *float32, asumf *float32, nSB int) float32

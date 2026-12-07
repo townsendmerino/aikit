@@ -3,7 +3,7 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/linalg/internal/outputcontract"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/outputcontract"
 )
 
 // archContractCases: the amd64-only writers. The split-half W4A8 matmul is reached through WeightMat.RepackInt4SplitHalf, which declines (returns false) on an

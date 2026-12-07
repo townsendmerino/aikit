@@ -5,7 +5,7 @@ package linalg
 import (
 	"time"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // fmaPeakAMD64 runs a register-saturating f32 AVX2 FMA loop (no memory traffic) to

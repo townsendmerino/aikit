@@ -21,22 +21,22 @@ func TestBERTFamily_bracketsInFlight(t *testing.T) {
 	if _, err := os.Stat(dir); err != nil {
 		t.Skip("testdata/splade-model/ not present; see scripts/README.md")
 	}
-	s, err := LoadSPLADE(dir)
+	b, err := LoadBERT(dir)
 	if err != nil {
-		t.Fatalf("LoadSPLADE: %v", err)
+		t.Fatalf("LoadBERT: %v", err)
 	}
-	defer func() { _ = s.Close() }()
+	defer func() { _ = b.Close() }()
 
 	if got := inflightForwards.Load(); got != 0 {
 		t.Fatalf("counter not at rest before the test: %d", got)
 	}
 
-	// A single Expand must show exactly 1 in flight while the trunk runs — not 0
+	// A single Encode must show exactly 1 in flight while the trunk runs — not 0
 	// (bracket missing) and not 2 (double-counted).
 	var peak, samples int32
 	backend := &countingBackend{peak: &peak, samples: &samples}
-	s.bert.be = backend
-	if _, err := s.Expand("how do i parse json in go"); err != nil {
+	b.be = backend
+	if _, err := b.Encode("how do i parse json in go"); err != nil {
 		t.Fatal(err)
 	}
 	if samples == 0 {
@@ -50,16 +50,16 @@ func TestBERTFamily_bracketsInFlight(t *testing.T) {
 		t.Errorf("counter leaked after Expand: %d, want 0", got)
 	}
 
-	// Concurrent Expands must see each other, so the gate serializes them.
+	// Concurrent Encodes must see each other, so the gate serializes them.
 	const goroutines = 4
 	var conc int32
-	s.bert.be = &countingBackend{peak: &conc, samples: &samples}
+	b.be = &countingBackend{peak: &conc, samples: &samples}
 	var wg sync.WaitGroup
 	start := make(chan struct{})
 	for range goroutines {
 		wg.Go(func() {
 			<-start
-			if _, err := s.Expand("machine learning for semantic search"); err != nil {
+			if _, err := b.Encode("machine learning for semantic search"); err != nil {
 				t.Error(err)
 			}
 		})

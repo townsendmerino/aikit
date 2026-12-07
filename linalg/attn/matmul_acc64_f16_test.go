@@ -5,7 +5,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // f16Cache returns n halves drawn from N(0, 1) and their exact f32 widening: the f16 kernels must equal the f32 kernels run on the

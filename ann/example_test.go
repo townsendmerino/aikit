@@ -3,7 +3,7 @@ package ann_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/ann"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // Exact cosine search over a set of L2-normalized vectors (the normalization

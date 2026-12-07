@@ -7,7 +7,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // TestDotI8Scaled32_arm64BitIdentical: on a DotProd core, dotI8Scaled32 equals dotI8Scaled32Go bit for bit for K from one group

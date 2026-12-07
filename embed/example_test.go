@@ -3,7 +3,7 @@ package embed_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 // Load a Model2Vec checkpoint and embed text. The returned vector is

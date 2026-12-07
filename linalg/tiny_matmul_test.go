@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"maps"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 // tinyMatmulAdapters sweep the matmul entry points over tiny shapes (attention's are

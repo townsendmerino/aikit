@@ -8,17 +8,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/tokenizer"
 )
 
 const tokenizerPath = "../testdata/encoder-model/tokenizer.json"
 
-func loadCoderankTokenizer(t *testing.T) *embed.Tokenizer {
+func loadCoderankTokenizer(t *testing.T) *tokenizer.Tokenizer {
 	t.Helper()
 	if _, err := os.Stat(tokenizerPath); errors.Is(err, fs.ErrNotExist) {
 		t.Skipf("no tokenizer at %s — symlink testdata/encoder-model -> HF snapshot", tokenizerPath)
 	}
-	tok, err := embed.LoadTokenizer(tokenizerPath)
+	tok, err := tokenizer.LoadTokenizer(tokenizerPath)
 	if err != nil {
 		t.Fatalf("LoadTokenizer: %v", err)
 	}
@@ -184,7 +184,7 @@ func TestEncodeWithSpecials_missingSpecial(t *testing.T) {
 	if err := os.WriteFile(p, []byte(tokJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	tok, err := embed.LoadTokenizer(p)
+	tok, err := tokenizer.LoadTokenizer(p)
 	if err != nil {
 		t.Fatalf("LoadTokenizer: %v", err)
 	}

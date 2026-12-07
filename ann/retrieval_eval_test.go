@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 // §4.2 end-to-end retrieval-quality regression. The golden tests pin embedding

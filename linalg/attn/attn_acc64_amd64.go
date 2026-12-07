@@ -2,7 +2,7 @@
 
 package attn
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // AVX2 f64 lane-per-output ports of the acc64 attention kernels (audit M-11,
 // docs/task-simd-audit.md S-04's open amd64 half). The identity argument — and

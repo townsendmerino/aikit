@@ -6,7 +6,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 // TestKernelRegistry_complete fails on a TEXT symbol in this package with no row, a row whose symbol, dispatcher or

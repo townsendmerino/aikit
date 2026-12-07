@@ -5,7 +5,7 @@ package linalg
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // BenchmarkDotI8_AVX512VNNIvsAVX2 compares the two SIMD tiers directly (not

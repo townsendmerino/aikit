@@ -3,7 +3,7 @@ package encoder_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/encoder"
+	"github.com/townsendmerino/aikit/v2/encoder"
 )
 
 // Rerank candidates with the CodeRankEmbed transformer: encode the query (with

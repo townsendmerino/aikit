@@ -8,7 +8,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/ggmltab"
+	"github.com/townsendmerino/aikit/v2/internal/ggmltab"
 )
 
 // ggmlGoldenCase is one type's case in testdata/iq_dequant_golden.json: raw blocks and gguf-py's dequantization of

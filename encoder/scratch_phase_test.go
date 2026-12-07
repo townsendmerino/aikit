@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // The phase-boundary poison gate (A-2 of docs/internal/archive/task-encoder-scratch-aliasing.md).

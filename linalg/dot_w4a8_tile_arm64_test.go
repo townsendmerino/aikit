@@ -7,7 +7,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row asserts that unpacking a row4 quad once and running

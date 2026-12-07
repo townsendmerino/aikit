@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // Repair on amd64: a kernel that is wrong only while AVX2 is on makes SelfCheck turn AVX2 (and Q4K's flag, derived from it) off, after which the kernels agree, and the report

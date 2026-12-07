@@ -39,7 +39,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // visitTracker is searchLayer's visited set as a generation-stamped slice instead

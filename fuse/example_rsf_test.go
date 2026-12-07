@@ -3,7 +3,7 @@ package fuse_test
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/fuse"
+	"github.com/townsendmerino/aikit/v2/fuse"
 )
 
 // Relative Score Fusion blends a dense (cosine) and a lexical (BM25) ranking by

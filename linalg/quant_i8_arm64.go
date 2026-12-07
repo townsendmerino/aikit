@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // dotI8NEON returns Σ a[i]*b[i] as int32 over the first n int8 elements (n a
 // multiple of 16), via NEON SMULL/SADALP (base ARMv8 — no DotProd dependency).

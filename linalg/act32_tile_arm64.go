@@ -5,7 +5,7 @@ package linalg
 import (
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // The batched (M > 1) path of the matmuls that take per-32 activation scales: four activation rows against two weight rows a call.

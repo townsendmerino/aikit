@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 func quantactAdapters() []kernreg.Adapter {
 	// n a multiple of 16 and > 0: both loops run at least once.

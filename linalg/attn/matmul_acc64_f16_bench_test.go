@@ -3,7 +3,7 @@ package attn
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // BenchmarkMatmulQKAcc64F16 is BenchmarkMatmulQKAcc64 over a binary16 key cache: the same head dim,

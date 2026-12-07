@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/townsendmerino/aikit/bench"
+	"github.com/townsendmerino/aikit/v2/bench"
 )
 
 func main() {

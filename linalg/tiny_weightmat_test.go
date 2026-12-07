@@ -3,7 +3,7 @@ package linalg
 import (
 	"fmt"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 // twShape is one tiny WeightMat call: an M-row input against a rows×cols weight, with an

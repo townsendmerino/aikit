@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/linalg/internal/outputcontract"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/outputcontract"
 )
 
 // R-11 (goinfer docs/tasks/task-recompute-audit.md §5), the documentation half: every exported function that writes into a caller's buffer says, in its doc comment,
@@ -48,19 +48,24 @@ func TestOutputContract_everyWriterIsDocumented(t *testing.T) {
 			t.Errorf("nonDstWriters lists %s, which no longer exists in linalg", n)
 		}
 	}
-	// the three embed writers the name scan cannot see (dst is a parameter of a returned closure, or named differently)
-	for _, want := range []string{"DequantMXFP4Blocks", "DequantMXFP4Split", "L2Normalize", "(*GGUFFile).RowDequantizer"} {
+	// writers the name scan cannot see (dst is a parameter of a returned closure, or named differently)
+	for _, tc := range []struct{ dir, want string }{
+		{"../gguf", "DequantMXFP4Blocks"},
+		{"../gguf", "DequantMXFP4Split"},
+		{"../gguf", "(*GGUFFile).RowDequantizer"},
+		{"../embed", "L2Normalize"},
+	} {
 		found := false
-		for _, d := range outputcontract.ParseDecls(t, "../embed") {
-			if d.Key == want {
+		for _, d := range outputcontract.ParseDecls(t, tc.dir) {
+			if d.Key == tc.want {
 				found = true
 				if !outputcontract.ContractForm.MatchString(d.Doc) {
-					t.Errorf("embed %s has no 'Output contract:' line", want)
+					t.Errorf("%s %s has no 'Output contract:' line", tc.dir, tc.want)
 				}
 			}
 		}
 		if !found {
-			t.Errorf("embed %s no longer exists; update this test", want)
+			t.Errorf("%s %s no longer exists; update this test", tc.dir, tc.want)
 		}
 	}
 	if _, err := os.Stat("../embed"); err != nil {

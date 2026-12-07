@@ -5,7 +5,7 @@ package linalg
 import (
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // TestWrapInt4Row4_declinesBadShapeAtWrap covers task-simd-audit.md S-10's hardening item for the door a

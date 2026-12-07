@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/embed"
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
+	"github.com/townsendmerino/aikit/v2/safetensors"
 )
 
 // Item 9b (docs/internal/task-memory-campaign.md): the word-embedding table in the checkpoint's own precision, read
@@ -84,7 +84,7 @@ func TestWordTable_decodeMatchesEmbedExhaustively(t *testing.T) {
 		"f16":  {"F16", []int{256, 256}, all},
 		"bf16": {"BF16", []int{256, 256}, all},
 	}, false)
-	st, err := embed.OpenSafetensorsMmap(p)
+	st, err := safetensors.OpenSafetensorsMmap(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestNativeWordEmb_minilmConverted(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(src, "model.safetensors")); err != nil {
 		t.Skip("testdata/minilm-model/ not present")
 	}
-	st, err := embed.OpenSafetensorsMmap(filepath.Join(src, "model.safetensors"))
+	st, err := safetensors.OpenSafetensorsMmap(filepath.Join(src, "model.safetensors"))
 	if err != nil {
 		t.Fatal(err)
 	}

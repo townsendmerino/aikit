@@ -3,7 +3,7 @@ package linalg
 import (
 	"math"
 
-	"github.com/townsendmerino/aikit/internal/half"
+	"github.com/townsendmerino/aikit/v2/internal/half"
 )
 
 // Int4 group scales are stored as IEEE binary16 (goinfer docs/tasks/task-cpu-decode-peer-gap-2026-09.md, L1):

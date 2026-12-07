@@ -5,7 +5,7 @@ package linalg
 import (
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 //go:noescape

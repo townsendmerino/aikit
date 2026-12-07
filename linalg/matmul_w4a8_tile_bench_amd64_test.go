@@ -7,7 +7,7 @@ import (
 	"math/rand/v2"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // BenchmarkMatmulBTW4A8TilePrefill covers w4a8TileRows (unpackW4A8RowI16AVX2 +

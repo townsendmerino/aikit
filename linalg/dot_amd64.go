@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // amd64 kernel path. The three arch-neutral kernel names dispatch at
 // runtime: AVX2+FMA when the CPU supports it (dotFMA in dot_amd64.s),

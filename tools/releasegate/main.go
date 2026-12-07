@@ -39,7 +39,14 @@ import (
 	"github.com/townsendmerino/aikit/tools/gpumod"
 )
 
-const rootMod = "github.com/townsendmerino/aikit"
+const rootMod = "github.com/townsendmerino/aikit/v2"
+
+// majorOf returns the major version prefix (e.g. "v2" from "v2.0.0" or "2.0.0").
+func majorOf(v string) string {
+	v = strings.TrimPrefix(v, "v")
+	maj, _, _ := strings.Cut(v, ".")
+	return "v" + maj
+}
 
 // hardPkgs are the packages README § "Stability tiers" lists as Hard; TestReadmeTiers_matchGate holds the two equal.
 var hardPkgs = []string{"topk", "ann", "bm25", "fuse", "embed", "encoder", "chunk", "mmap"}
@@ -187,6 +194,10 @@ func checkAPIDiff(root, ver string) gate.Cell {
 	}
 	if prev == "" {
 		fmt.Println("release-gate: no previous tag — skipping apidiff")
+		return okCell("apidiff")
+	}
+	if majorOf(prev) != majorOf(ver) {
+		fmt.Printf("release-gate: major version bump (%s → v%s) — skipping cross-major apidiff\n", prev, ver)
 		return okCell("apidiff")
 	}
 	fmt.Printf("release-gate: apidiff Hard tier %s → current tree\n", prev)

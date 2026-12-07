@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"slices"
 
-	"github.com/townsendmerino/aikit/internal/accum"
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/internal/accum"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // Result is one scored document, highest Score first.

@@ -20,7 +20,7 @@ import (
 	"path"
 	"path/filepath"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/safetensors"
 )
 
 // DefaultMaxSeqLength caps query+candidate token length per plan §5.
@@ -192,7 +192,7 @@ type Weights struct {
 
 	// Retained so the alias-backed []float32 fields stay valid for the
 	// lifetime of Weights. Same lifetime contract as embed.StaticModel.
-	st *embed.SafetensorsFile
+	st *safetensors.SafetensorsFile
 
 	// ropeCache holds the rotary table across forwards instead of rebuilding it
 	// per call — the same prefix-property cache GTE already uses (a longer table
@@ -225,7 +225,7 @@ func LoadWeights(dir string) (*Weights, error) {
 	if cfg.pooling, err = poolingFromConfig(dir, poolCLS); err != nil {
 		return nil, err
 	}
-	st, err := embed.OpenSafetensorsMmap(filepath.Join(dir, "model.safetensors"))
+	st, err := safetensors.OpenSafetensorsMmap(filepath.Join(dir, "model.safetensors"))
 	if err != nil {
 		return nil, fmt.Errorf("encoder: open safetensors: %w", err)
 	}
@@ -259,7 +259,7 @@ func LoadWeightsFromFS(fsys fs.FS, dir string) (*Weights, error) {
 	if cfg.pooling, err = poolingFromFS(fsys, dir, poolCLS); err != nil {
 		return nil, err
 	}
-	st, err := embed.OpenSafetensorsFromFS(fsys, path.Join(dir, "model.safetensors"))
+	st, err := safetensors.OpenSafetensorsFromFS(fsys, path.Join(dir, "model.safetensors"))
 	if err != nil {
 		return nil, fmt.Errorf("encoder: open safetensors: %w", err)
 	}
@@ -293,7 +293,7 @@ func LoadWeightsFromFS(fsys fs.FS, dir string) (*Weights, error) {
 // consumer (transposeExpertsW2) and drains the accumulator immediately before it.
 // Any future consumer of a loaded value inside this run needs the same guard.
 type tensorLoader struct {
-	st  *embed.SafetensorsFile
+	st  *safetensors.SafetensorsFile
 	err error
 }
 
@@ -311,7 +311,7 @@ func (l *tensorLoader) f32(name string, want ...int) []float32 {
 	return v
 }
 
-func buildWeightsFromSafetensors(cfg *Config, st *embed.SafetensorsFile) (*Weights, error) {
+func buildWeightsFromSafetensors(cfg *Config, st *safetensors.SafetensorsFile) (*Weights, error) {
 	w := &Weights{Cfg: *cfg, st: st, Layers: make([]LayerWeights, cfg.NumLayers)}
 	ld := &tensorLoader{st: st}
 
@@ -430,10 +430,10 @@ func loadConfig(fsys fs.FS, p string) (*Config, error) {
 }
 
 // loadF32 reads a shape-checked f32 weight. It delegates to the shared
-// embed.SafetensorsFile.TensorF32 (which also widens BF16/F16 — CodeRankEmbed's
+// safetensors.SafetensorsFile.TensorF32 (which also widens BF16/F16 — CodeRankEmbed's
 // weights are F32, so the F32 path is taken); kept as a thin alias so the call sites
 // don't churn.
-func loadF32(st *embed.SafetensorsFile, name string, want []int) ([]float32, error) {
+func loadF32(st *safetensors.SafetensorsFile, name string, want []int) ([]float32, error) {
 	return st.TensorF32(name, want...)
 }
 

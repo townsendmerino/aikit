@@ -6,7 +6,7 @@ import (
 	"time"
 
 	cohnsw "github.com/coder/hnsw"
-	ann "github.com/townsendmerino/aikit/ann"
+	ann "github.com/townsendmerino/aikit/v2/ann"
 )
 
 // These sweeps document why coder/hnsw's recall row in the published table is

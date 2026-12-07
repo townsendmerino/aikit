@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // blockRows3x4 sweeps whole GROUPS OF THREE rows through the 12-accumulator kernel
 // and returns the first row index it did not consume, so the caller finishes the

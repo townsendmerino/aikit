@@ -1,6 +1,6 @@
 package bitvec
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 func hammingAdapters() []kernreg.Adapter {
 	// hammingRows dispatches only the two specialised word counts; the general entry in

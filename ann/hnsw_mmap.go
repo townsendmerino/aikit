@@ -3,7 +3,7 @@ package ann
 import (
 	"runtime"
 
-	"github.com/townsendmerino/aikit/mmap"
+	"github.com/townsendmerino/aikit/v2/mmap"
 )
 
 // LoadHNSWMmap loads an HNSW index by memory-mapping path and ALIASING the

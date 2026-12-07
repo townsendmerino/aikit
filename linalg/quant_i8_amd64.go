@@ -2,7 +2,7 @@
 
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // dotI8 is the SIMD-dispatched int8×int8→int32 inner product used by the W8A8
 // matmul. Three tiers, each peeling its own multiple off the front and

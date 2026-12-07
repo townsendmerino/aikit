@@ -5,7 +5,7 @@ import (
 	"math"
 	"sync"
 
-	"github.com/townsendmerino/aikit/linalg/internal/shape"
+	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
 // 16-bit weight storage: a WeightMat holding its [rows, cols] weights as bf16 or IEEE binary16 bit patterns, half the bytes of f32.

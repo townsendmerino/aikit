@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 // dotmicroRows are the f32 register microkernels with more than one a-row.
 var dotmicroRows = []kernreg.Row{

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/townsendmerino/aikit/embed"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 // realVecs embeds a clustered code-ish corpus with the Model2Vec checkpoint —

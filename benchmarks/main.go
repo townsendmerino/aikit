@@ -20,8 +20,8 @@ import (
 
 	cohnsw "github.com/coder/hnsw"
 	chromem "github.com/philippgille/chromem-go"
-	ann "github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/embed"
+	ann "github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 const modelDir = "../testdata/model" // Model2Vec potion-code-16M, for real embeddings

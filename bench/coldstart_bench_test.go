@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/bm25"
-	"github.com/townsendmerino/aikit/embed"
-	"github.com/townsendmerino/aikit/fuse"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/bm25"
+	"github.com/townsendmerino/aikit/v2/embed"
+	"github.com/townsendmerino/aikit/v2/fuse"
 )
 
 // W3 — cold start, and the peak-heap instrument the footprint findings need.

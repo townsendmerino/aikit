@@ -3,9 +3,9 @@ package encoder
 import (
 	"math"
 
-	"github.com/townsendmerino/aikit/linalg"
+	"github.com/townsendmerino/aikit/v2/linalg"
 
-	"github.com/townsendmerino/aikit/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/linalg/elem"
 )
 
 // (*WeightsQ8).forward runs the int8 forward pass on a single sequence. It mirrors

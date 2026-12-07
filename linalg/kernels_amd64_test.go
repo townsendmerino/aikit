@@ -3,7 +3,7 @@ package linalg
 import (
 	"slices"
 
-	"github.com/townsendmerino/aikit/internal/kernreg"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
 )
 
 // kernelAdapters gathers the amd64 over-read adapters each kernel family declares

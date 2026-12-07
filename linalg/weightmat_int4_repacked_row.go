@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/half"
+import "github.com/townsendmerino/aikit/v2/internal/half"
 
 // This file has no build tag: q4Row4/q4Row4Scales/q4SplitHalf are ordinary
 // WeightMat fields on every architecture (nil where the platform has no

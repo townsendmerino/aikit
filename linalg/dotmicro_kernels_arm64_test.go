@@ -1,6 +1,6 @@
 package linalg
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 func dotmicroAdapters() []kernreg.Adapter {
 	return []kernreg.Adapter{{

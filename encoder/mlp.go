@@ -1,7 +1,7 @@
 package encoder
 
 import (
-	"github.com/townsendmerino/aikit/linalg/elem"
+	"github.com/townsendmerino/aikit/v2/linalg/elem"
 )
 
 // swigluMLP runs one block's SwiGLU MLP and adds the output to the

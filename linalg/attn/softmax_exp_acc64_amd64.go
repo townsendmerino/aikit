@@ -2,7 +2,7 @@
 
 package attn
 
-import "github.com/townsendmerino/aikit/internal/cpufeat"
+import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 
 // softmaxExpAVX2 runs whole blocks of four values from row (n4 blocks) through math.Exp's FMA path four lanes at a time, storing
 // float32(exp(x - shift)) in place and adding each exp to sum in ascending order. It stops before the first block holding a value

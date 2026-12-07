@@ -1,6 +1,6 @@
 package elem
 
-import "github.com/townsendmerino/aikit/internal/kernreg"
+import "github.com/townsendmerino/aikit/v2/internal/kernreg"
 
 var expRows = []kernreg.Row{
 	{Symbol: "expF32ContractAVX2", Arch: "amd64", Dispatch: "expContractImpl", Oracle: "TestExpF32AVX2_bitIdenticalToContract"},

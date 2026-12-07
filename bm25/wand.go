@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/townsendmerino/aikit/topk"
+	"github.com/townsendmerino/aikit/v2/topk"
 )
 
 // WAND (Weak AND) dynamic pruning — perf-campaign item 39.

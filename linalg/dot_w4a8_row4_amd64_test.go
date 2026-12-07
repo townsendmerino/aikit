@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 func repackCanonToRow4ForTest(canon []byte, N, K int) []byte {

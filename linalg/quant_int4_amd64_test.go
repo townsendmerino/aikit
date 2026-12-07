@@ -6,7 +6,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/townsendmerino/aikit/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
 // TestQuantizeGroupInt4Row_withoutAVX2 holds the amd64 path to the CPU check: with cpufeat.HasAVX2 false no group is offered

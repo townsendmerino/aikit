@@ -1,6 +1,6 @@
 package attn
 
-import "github.com/townsendmerino/aikit/linalg/internal/shape"
+import "github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 
 // MatmulAVAcc64 computes dst[M,hd] = scores[M,nKeys] · V_head[nKeys,hd], where
 // V_head is one KV head's slice of a row-major [nKeys, rowStride] buffer
