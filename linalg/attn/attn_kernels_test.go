@@ -23,6 +23,14 @@ var attnRows = []kernreg.Row{
 	{Symbol: "softmaxExpNEON", Arch: "arm64", Dispatch: "softmaxExpBlocks", Oracle: "TestSoftmaxExpAcc64_matchesMathExp"},
 	{Symbol: "avAcc64NEON8G6", Arch: "arm64", Dispatch: "avAcc64GroupBlocks", Oracle: "TestAVAcc64NEON8G6_matchesGo"},
 	{Symbol: "qkAcc64NEON8G6", Arch: "arm64", Dispatch: "qkAcc64GroupKeys", Oracle: "TestQKAcc64NEON8G6_matchesGo"},
+	{Symbol: "qkAcc64Group6AVX4", Arch: "amd64", Dispatch: "qkAcc64GroupKeys", Oracle: "TestMatmulQKAcc64GroupAVX_matchesUngrouped"},
+	{Symbol: "qkAcc64Group7AVX4", Arch: "amd64", Dispatch: "qkAcc64GroupKeys", Oracle: "TestMatmulQKAcc64GroupAVX_matchesUngrouped"},
+	{Symbol: "avAcc64Group6AVX8", Arch: "amd64", Dispatch: "avAcc64GroupBlocks", Oracle: "TestMatmulAVAcc64GroupAVX_matchesUngrouped"},
+	{Symbol: "avAcc64Group7AVX8", Arch: "amd64", Dispatch: "avAcc64GroupBlocks", Oracle: "TestMatmulAVAcc64GroupAVX_matchesUngrouped"},
+	{Symbol: "qkAcc64Group6AVX4F16", Arch: "amd64", Dispatch: "qkAcc64GroupKeysF16", Oracle: "TestMatmulQKAcc64GroupF16_matchesUngrouped"},
+	{Symbol: "qkAcc64Group7AVX4F16", Arch: "amd64", Dispatch: "qkAcc64GroupKeysF16", Oracle: "TestMatmulQKAcc64GroupF16_matchesUngrouped"},
+	{Symbol: "avAcc64Group6AVX8F16", Arch: "amd64", Dispatch: "avAcc64GroupBlocksF16", Oracle: "TestMatmulAVAcc64GroupF16_matchesUngrouped"},
+	{Symbol: "avAcc64Group7AVX8F16", Arch: "amd64", Dispatch: "avAcc64GroupBlocksF16", Oracle: "TestMatmulAVAcc64GroupF16_matchesUngrouped"},
 }
 
 // avShape is one call of an AV kernel: nKeys keys of a block of width dims, value rows
