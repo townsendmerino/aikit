@@ -15,8 +15,6 @@ require (
 	golang.org/x/sys v0.47.0 // indirect
 )
 
-replace github.com/townsendmerino/aikit => ../..
-
 replace github.com/townsendmerino/aikit/gpu => ../../gpu
 
 replace github.com/townsendmerino/aikit/gpu/annmetal => ../../gpu/annmetal

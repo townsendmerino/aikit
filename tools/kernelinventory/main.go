@@ -33,7 +33,7 @@ import (
 )
 
 // packages are the packages that hold assembly, in the order the inventory lists them.
-var packages = []string{"linalg", "linalg/attn", "linalg/elem", "linalg/bitvec", "embed", "internal/cpufeat"}
+var packages = []string{"linalg", "linalg/attn", "linalg/elem", "linalg/bitvec", "gguf", "internal/cpufeat"}
 
 // InventoryPath is the committed inventory, relative to the repository root.
 const InventoryPath = "docs/internal/kernel-inventory.md"

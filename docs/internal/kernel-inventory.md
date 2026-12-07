@@ -130,7 +130,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `hammingPOPCNT` | hamming_amd64.s | `hammingRows` | `TestHammingRows_matchesScalar` |
 | arm64 | `hammingNEON` | hamming_arm64.s | `hammingRows` | `TestHammingRows_matchesScalar` |
 
-## embed (4)
+## gguf (4)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
