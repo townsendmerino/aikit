@@ -9,6 +9,28 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-06
+
+`perfgate` VERDICT: INCONCLUSIVE — 2 regression(s) did not reproduce on a second measurement — not green, not a fail; re-run or investigate
+
+sensitivity: 10/87 shapes have a floor ≤ 5.0% (the class this gate targets) Apple Silicon Mac (darwin/arm64), a2f808e vs v1.92.0, 2026-12-06.
+
+> **PERFGATE EXCEPTION:** Zero kernel code changed in `linalg`, `linalg/attn`, `linalg/elem`, or `linalg/bitvec` (only `/v2` module import paths). Both flagged shapes (`K2048_N2048`, `gateup/M4`) did not reproduce on confirmation; re-run on the Linux reference box before publishing if desired.
+
+RETRIEVAL: yes — vs v1.92.0, 98 of 516 changed files are in the retrieval zone (ann/backend.go, ann/flat.go, ann/flat_binary.go, ann/flat_binary_i8.go, and 94 more)
+
+> **VULNCHECK EXCEPTION:** Cut locally on darwin/arm64 where `tools/vulncheck` cannot scan Linux CUDA modules; re-run `GOWORK=off GOTOOLCHAIN=go1.27.4 go run -C tools ./vulncheck` on Linux before publishing.
+
+### Breaking Changes
+
+- **Module path bumped to `github.com/townsendmerino/aikit/v2`** for Go v2 major-version semantics.
+- **Split `embed` into focused packages**:
+  - `gguf`: GGUF v2/v3 container reader (`OpenGGUF*`, `GGUFFile`) and K-quant/IQ/MXFP4 dequantization (`DequantMXFP4*`).
+  - `safetensors`: safetensors container reader (`OpenSafetensors*`, `SafetensorsFile`, `Tensor`, `IsMapped`).
+  - `tokenizer`: WordPiece, BPE, and Unigram tokenizers (`LoadTokenizer*`, `Tokenizer`).
+  - `embed`: slimmed to Model2Vec static embeddings (`StaticModel`, `Load*`, `L2Normalize`, `Truncate`).
+- **Extracted `encoder/splade`**: `SPLADE` (`splade.Load`) and `log1p` kernels moved out of `encoder` into `encoder/splade`, removing `encoder → sparse` from the core DAG. Added `encoder.WordEmbF32` and read-only accessors on `encoder.BERT` (`HiddenStates`, `Tokenizer`, `Safetensors`, `WordEmbeddings`, `MaxSeq`, `HiddenSize`, `VocabSize`, `LayerNormEps`).
+
 ## [1.92.0] — 2026-12-06
 
 `perfgate` VERDICT: PASS — no regression vs v1.91.0 above each shape's floor — 67/103 shapes resolve the 5.0% class
@@ -6806,7 +6828,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.92.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/townsendmerino/aikit/compare/v1.92.0...v2.0.0
 [1.92.0]: https://github.com/townsendmerino/aikit/compare/v1.91.0...v1.92.0
 [1.91.0]: https://github.com/townsendmerino/aikit/compare/v1.90.0...v1.91.0
 [1.90.0]: https://github.com/townsendmerino/aikit/compare/v1.89.0...v1.90.0
