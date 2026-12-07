@@ -24,7 +24,7 @@ var published = map[string]bool{
 	rootPath + "/gpu/annmetal":     true,
 	rootPath + "/gpu/enccuda":      true,
 	rootPath + "/gpu/encmetal":     true,
-	rootPath + "/chunk/treesitter": true,
+	rootPath + "/chunk/treesitter/v2": true,
 }
 
 var internal = map[string]bool{
@@ -122,6 +122,9 @@ func mapTagToPair(ref string) (Pair, error) {
 		i := strings.LastIndex(ref, "/v")
 		mod = rootPath + "/" + ref[:i]
 		ver = ref[i+1:]
+		if strings.HasPrefix(ver, "v2.") {
+			mod += "/v2"
+		}
 	case reRootTag.MatchString(ref):
 		ver = ref
 		if strings.HasPrefix(ref, "v2.") {
@@ -133,7 +136,7 @@ func mapTagToPair(ref string) (Pair, error) {
 		return Pair{}, fmt.Errorf("tag %q is not a recognized release tag "+
 			"(vX.Y.Z, gpu/vX.Y.Z, gpu/<name>/vX.Y.Z, chunk/treesitter/vX.Y.Z)", ref)
 	}
-	if !published[mod] && mod != rootPath {
+	if !published[mod] && mod != rootPath && mod != rootPath+"/chunk/treesitter" {
 		return Pair{}, fmt.Errorf("tag %q maps to %q, which is not a published module the gate covers", ref, mod)
 	}
 	return Pair{Module: mod, Version: ver}, nil
