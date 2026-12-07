@@ -9,6 +9,24 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-06
+
+`perfgate` VERDICT: PASS — no regression vs v2.0.0 above each shape's floor — 69/103 shapes resolve the 5.0% class
+
+sensitivity: 69/103 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 13169e8 vs v2.0.0, 2026-12-06 (20:47–21:00 PST), under the exclusive timing lock, Go 1.27.4.
+
+RETRIEVAL: no — vs v2.0.0, 0 of 18 changed files are in the retrieval zone
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 13169e8 (2026-12-07T05:01:28Z) Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+
+### Added
+
+- `linalg/attn`: adds `MatmulQKAcc64GroupF16` and `MatmulAVAcc64GroupF16` (f16 KV grouped acc64 QK and AV, bit-identical to ungrouped `MatmulQKAcc64F16` / `MatmulAVAcc64F16`) and amd64 AVX2+F16C grouped kernels for `G=6` and `G=7` (both f16 and f32) (`#127`).
+
+### Changed
+
+- `linalg/attn` (amd64, AVX2+F16C): replaces the 16 scalar `VPINSRW`/`VINSERTPS` gathers per dim in `qkAcc64AVX16F16` and `qkAcc64AVX16` with 4 vector loads plus an in-register 4×4 f32 transpose (bit-identical ascending-d f64 accumulation; 1.31× faster f16 QK and 1.14× faster f32 QK on an AMD Ryzen 9 5900XT) (`#127`).
+
 ## [2.0.0] — 2026-12-06
 
 `perfgate` VERDICT: INCONCLUSIVE — 2 regression(s) did not reproduce on a second measurement — not green, not a fail; re-run or investigate
@@ -6829,6 +6847,7 @@ broad slice of the open-weights ecosystem.
   [README.md](README.md) for stability tiers.
 
 [Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.0.0...HEAD
+[2.1.0]: https://github.com/townsendmerino/aikit/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/townsendmerino/aikit/compare/v1.92.0...v2.0.0
 [1.92.0]: https://github.com/townsendmerino/aikit/compare/v1.91.0...v1.92.0
 [1.91.0]: https://github.com/townsendmerino/aikit/compare/v1.90.0...v1.91.0
