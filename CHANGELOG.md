@@ -9,6 +9,33 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [1.92.0] — 2026-12-06
+
+`perfgate` VERDICT: PASS — no regression vs v1.91.0 above each shape's floor — 67/103 shapes resolve the 5.0% class
+
+sensitivity: 67/103 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 0dfa986 vs v1.91.0, 2026-12-06 (17:03–17:17 PST), under the exclusive timing lock, Go 1.27.4 (the root go.mod's toolchain).
+
+RETRIEVAL: yes — vs v1.91.0, 7 of 14 changed files are in the retrieval zone (linalg/dot_w4a8_row4_amd64.go, linalg/dot_w4a8_row4_amd64.s, linalg/repack_w4a8_row4.go, linalg/repack_w4a8_row4_arm64.go, and 3 more)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 0dfa986 (2026-12-07T00:04:10Z) Ryzen 9 5900XT (linux/amd64), Go 1.27.4 (GOTOOLCHAIN=go1.27.4).
+
+### Changed
+
+- `linalg` (amd64, AVX2 + F16C without AVX-512 VNNI+VL): extends `LayoutRow4` (four rows interleaved per 32-weight
+  group, split-half nibbles, contiguous scales) to amd64 (`dotW4A8Row4FoldAVX2`, `dotW4A8Row4FoldF16AVX2`,
+  `unpackW4A8Row4QuadI16AVX2`). `dotW4A8Row4FoldF16AVX2` widens 32 int8 activations once for four output rows, unpacks
+  two rows at a time in 256-bit AVX2 (no `VPUNPCK`), widens four binary16 scales in-kernel with one `VCVTPH2PS`, and
+  accumulates into four independent YMM chains bit-identical to `dotW4A8FoldAVX2`
+  (`TestDotW4A8Row4FoldAVX2_bitIdenticalToCanonical`, `TestW4A8F16_everyPathMatchesF32`). `M ≥ 4` prefill unpacks each
+  quad into four `int16` rows and reuses `dotW4A8Tile4RowW16AVX2` with 128 KB L2 panels. Wired into `WeightMat`
+  (`RepackInt4Row4`, `RepackInt4InPlace(LayoutRow4)`, `WrapInt4(LayoutRow4)`, `MatmulBTW4A8Into`, `MatmulBTW4A8Batch`)
+  with zero extra memory when repacked in place. On an AMD Ryzen 9 5900XT (`GOMAXPROCS=12`, 2026-12-06):
+  `BenchmarkDotW4A8Row4VsCanonical` is 1.34–1.41× faster on one core and reaches 75.7 GB/s on `1.5B_gate` (1.35×),
+  74.7 GB/s on `1.5B_down` (1.29×), and 54.1 GB/s on `1.5B_lmhead` (1.09×, 99.4% of DRAM ceiling) on 12 cores; in
+  `goinfer` (`--direct-load`, 10 interleaved pairs, bit-identical), Qwen2.5-Coder-0.5B `int4` decode drops
+  `10.23 → 8.93 ms/tok` (1.146×, 10 of 10 pairs, HWM `432.6 → 434.8 MiB`) and Qwen2.5-Coder-1.5B `int4` decode drops
+  `25.46 → 24.36 ms/tok` (1.045×, 10 of 10 pairs, HWM `1281.5 → 1281.4 MiB`).
+
 ## [1.91.0] — 2026-12-06
 
 `perfgate` VERDICT: FAIL — 4 regression(s) vs v1.90.0 across 103 shapes, confirmed on a second measurement
@@ -6779,7 +6806,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.91.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v1.92.0...HEAD
+[1.92.0]: https://github.com/townsendmerino/aikit/compare/v1.91.0...v1.92.0
 [1.91.0]: https://github.com/townsendmerino/aikit/compare/v1.90.0...v1.91.0
 [1.90.0]: https://github.com/townsendmerino/aikit/compare/v1.89.0...v1.90.0
 [1.89.0]: https://github.com/townsendmerino/aikit/compare/v1.88.0...v1.89.0
