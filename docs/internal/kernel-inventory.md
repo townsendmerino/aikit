@@ -8,7 +8,7 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-106 entry points: 51 amd64, 55 arm64.
+114 entry points: 59 amd64, 55 arm64.
 
 ## linalg (74)
 
@@ -89,16 +89,24 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `unpackW4A8Row4QuadI8` | dot_w4a8_tile_arm64.s | `w4a8Row4TileSpan` | `TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row` |
 | arm64 | `w4a8LaneCorrNeg8` | dot_w4a8_fold_arm64.s | `matmulBTW4A8Row4Into` | `TestW4A8LaneCorrNeg8_matchesScalar` |
 
-## linalg/attn (14)
+## linalg/attn (22)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
 | amd64 | `avAcc64AVX32` | attn_acc64_amd64.s | `avAcc64Blocks` | `TestAvAcc64AVX32_matchesGo` |
 | amd64 | `avAcc64AVX32F16` | attn_acc64_amd64.s | `avAcc64BlocksF16` | `TestAcc64F16AVX_isLoadBearing` |
+| amd64 | `avAcc64Group6AVX8` | attn_acc64_group_amd64.s | `avAcc64GroupBlocks` | `TestMatmulAVAcc64GroupAVX_matchesUngrouped` |
+| amd64 | `avAcc64Group6AVX8F16` | attn_acc64_group_amd64.s | `avAcc64GroupBlocksF16` | `TestMatmulAVAcc64GroupF16_matchesUngrouped` |
+| amd64 | `avAcc64Group7AVX8` | attn_acc64_group_amd64.s | `avAcc64GroupBlocks` | `TestMatmulAVAcc64GroupAVX_matchesUngrouped` |
+| amd64 | `avAcc64Group7AVX8F16` | attn_acc64_group_amd64.s | `avAcc64GroupBlocksF16` | `TestMatmulAVAcc64GroupF16_matchesUngrouped` |
 | amd64 | `qkAcc64AVX16` | attn_acc64_amd64.s | `qkAcc64Keys16` | `TestQkAcc64AVX16_matchesAVX4AndGo` |
 | amd64 | `qkAcc64AVX16F16` | attn_acc64_amd64.s | `qkAcc64Keys16F16` | `TestQkAcc64KeysF16_strideGuard` |
 | amd64 | `qkAcc64AVX4` | attn_acc64_amd64.s | `qkAcc64KeysSplit` | `TestQkAcc64AVX16_matchesAVX4AndGo` |
 | amd64 | `qkAcc64AVX4F16` | attn_acc64_amd64.s | `qkAcc64KeysSplitF16` | `TestQkAcc64AVX4F16_matchesAVX4OnWidened` |
+| amd64 | `qkAcc64Group6AVX4` | attn_acc64_group_amd64.s | `qkAcc64GroupKeys` | `TestMatmulQKAcc64GroupAVX_matchesUngrouped` |
+| amd64 | `qkAcc64Group6AVX4F16` | attn_acc64_group_amd64.s | `qkAcc64GroupKeysF16` | `TestMatmulQKAcc64GroupF16_matchesUngrouped` |
+| amd64 | `qkAcc64Group7AVX4` | attn_acc64_group_amd64.s | `qkAcc64GroupKeys` | `TestMatmulQKAcc64GroupAVX_matchesUngrouped` |
+| amd64 | `qkAcc64Group7AVX4F16` | attn_acc64_group_amd64.s | `qkAcc64GroupKeysF16` | `TestMatmulQKAcc64GroupF16_matchesUngrouped` |
 | amd64 | `softmaxExpAVX2` | softmax_exp_acc64_amd64.s | `softmaxExpBlocks` | `TestSoftmaxExpAcc64_matchesMathExp` |
 | arm64 | `avAcc64NEON32` | attn_acc64_arm64.s | `avAcc64Blocks` | `TestAVAcc64NEON32_matchesGo` |
 | arm64 | `avAcc64NEON32F16` | attn_acc64_arm64.s | `avAcc64BlocksF16` | `TestAcc64F16NEON_isLoadBearing` |

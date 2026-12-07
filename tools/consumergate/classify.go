@@ -18,12 +18,12 @@ const rootPath = "github.com/townsendmerino/aikit"
 // path is in neither map is unclassified and fails the gate, which is the mechanism that
 // stops a newly-added module from skipping this check unnoticed.
 var published = map[string]bool{
-	rootPath + "/v2":               true,
-	rootPath + "/gpu":              true,
-	rootPath + "/gpu/anncuda":      true,
-	rootPath + "/gpu/annmetal":     true,
-	rootPath + "/gpu/enccuda":      true,
-	rootPath + "/gpu/encmetal":     true,
+	rootPath + "/v2":                  true,
+	rootPath + "/gpu":                 true,
+	rootPath + "/gpu/anncuda":         true,
+	rootPath + "/gpu/annmetal":        true,
+	rootPath + "/gpu/enccuda":         true,
+	rootPath + "/gpu/encmetal":        true,
 	rootPath + "/chunk/treesitter/v2": true,
 }
 

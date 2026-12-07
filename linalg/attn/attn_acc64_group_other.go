@@ -1,15 +1,19 @@
-//go:build !arm64
+//go:build !arm64 && !amd64
 
 package attn
-
-// No vector port of the grouped acc64 attention kernels outside arm64: the Go
-// kernels (matmul_av_acc64_group.go, matmul_qk_acc64_group.go) run every dim,
-// key and query. arm64 has the G=6 NEON port (attn_acc64_group_arm64.s).
 
 func avAcc64GroupBlocks(scores, vals, dst []float32, G, nKeys, hd, headOff, rowStride int) int {
 	return 0
 }
 
 func qkAcc64GroupKeys(a, bMat, dst []float32, G, K, N, bOff, rowStride int) int {
+	return 0
+}
+
+func avAcc64GroupBlocksF16(scores []float32, vals []uint16, dst []float32, G, nKeys, hd, headOff, rowStride int) int {
+	return 0
+}
+
+func qkAcc64GroupKeysF16(a []float32, bMat []uint16, dst []float32, G, K, N, bOff, rowStride int) int {
 	return 0
 }

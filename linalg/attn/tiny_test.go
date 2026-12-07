@@ -93,6 +93,9 @@ func tmAttnAdapters() []kernreg.Adapter {
 				n := cache(s.off, s.out, s.stride, s.red)
 				var r string
 				switch {
+				case f16 && group:
+					b := kernreg.Put(p, "bMat", linalg.F32ToF16Scales(seqF32(n, 2)))
+					r = kernreg.Refused(func() { MatmulQKAcc64GroupF16(a, b, dst, s.rows, s.red, s.out, s.off, s.stride) })
 				case f16:
 					b := kernreg.Put(p, "bMat", linalg.F32ToF16Scales(seqF32(n, 2)))
 					r = kernreg.Refused(func() { MatmulQKAcc64F16(a, b, dst, s.rows, s.red, s.out, s.off, s.stride) })
@@ -122,6 +125,9 @@ func tmAttnAdapters() []kernreg.Adapter {
 				n := cache(s.off, s.red, s.stride, s.out)
 				var r string
 				switch {
+				case f16 && group:
+					v := kernreg.Put(p, "vals", linalg.F32ToF16Scales(seqF32(n, 2)))
+					r = kernreg.Refused(func() { MatmulAVAcc64GroupF16(scores, v, dst, acc, s.rows, s.red, s.out, s.off, s.stride) })
 				case f16:
 					v := kernreg.Put(p, "vals", linalg.F32ToF16Scales(seqF32(n, 2)))
 					r = kernreg.Refused(func() { MatmulAVAcc64F16(scores, v, dst, acc, s.rows, s.red, s.out, s.off, s.stride) })
@@ -232,6 +238,7 @@ func tmAttnAdapters() []kernreg.Adapter {
 		qkAd("MatmulQKAcc64", false, false),
 		qkAd("MatmulQKAcc64F16", true, false),
 		qkAd("MatmulQKAcc64Group", false, true),
+		qkAd("MatmulQKAcc64GroupF16", true, true),
 		{
 			// SoftmaxExpAcc64 over rows of every tiny length, values a falling ramp from zero.
 			Symbol: "SoftmaxExpAcc64", Lengths: tinyDims,
@@ -248,6 +255,7 @@ func tmAttnAdapters() []kernreg.Adapter {
 		avAd("MatmulAVAcc64", false, false),
 		avAd("MatmulAVAcc64F16", true, false),
 		avAd("MatmulAVAcc64Group", false, true),
+		avAd("MatmulAVAcc64GroupF16", true, true),
 		tileAd("AttendTileFused", AttendTileFused),
 		tileAd("AttendTileFusedContractExp", AttendTileFusedContractExp),
 		{
