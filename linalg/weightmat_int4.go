@@ -61,6 +61,9 @@ func WrapInt4(q []byte, scales16 []uint16, rows, cols, group int, layout Layout)
 	case LayoutRow4:
 		return wrapInt4Row4Only(q, scales16, rows, cols, group)
 	case LayoutSplitHalf:
+		if PreferredInt4Layout(rows, cols, group) != LayoutSplitHalf {
+			return WeightMat{}, false
+		}
 		return wrapInt4SplitHalfOnly(q, scales16, rows, cols, group)
 	}
 	panic(fmt.Sprintf("linalg: WrapInt4: unknown layout %v", layout))
@@ -83,6 +86,9 @@ func RepackInt4InPlace(q []byte, scales16 []uint16, rows, cols, group int, layou
 	case LayoutRow4:
 		return repackInt4Row4InPlace(q, scales16, rows, cols, group)
 	case LayoutSplitHalf:
+		if PreferredInt4Layout(rows, cols, group) != LayoutSplitHalf {
+			return WeightMat{}, false
+		}
 		return repackInt4SplitHalfInPlace(q, scales16, rows, cols, group)
 	}
 	panic(fmt.Sprintf("linalg: RepackInt4InPlace: unknown layout %v", layout))

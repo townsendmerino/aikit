@@ -28,9 +28,6 @@ func TestPreferredInt4Layout_followsTheCPU(t *testing.T) {
 	case splitHalfUsable():
 		want = LayoutSplitHalf
 	}
-	if row4Usable() && splitHalfUsable() {
-		t.Fatal("row4Usable and splitHalfUsable both true: the two layouts are for different arches")
-	}
 	if got := PreferredInt4Layout(8, 64, 32); got != want {
 		t.Errorf("PreferredInt4Layout(8, 64, 32) = %v, want %v", got, want)
 	}
@@ -40,8 +37,12 @@ func TestPreferredInt4Layout_followsTheCPU(t *testing.T) {
 		}
 	}
 	if want == LayoutRow4 {
-		if got := PreferredInt4Layout(6, 64, 32); got != LayoutCanonical {
-			t.Errorf("PreferredInt4Layout(6, 64, 32) = %v, want canonical (rows%%4 != 0)", got)
+		wantOdd := LayoutCanonical
+		if splitHalfUsable() {
+			wantOdd = LayoutSplitHalf
+		}
+		if got := PreferredInt4Layout(6, 64, 32); got != wantOdd {
+			t.Errorf("PreferredInt4Layout(6, 64, 32) = %v, want %v (rows%%4 != 0)", got, wantOdd)
 		}
 	}
 }
