@@ -131,6 +131,22 @@ type fusedCase struct {
 	scale         float64
 	window        int // 0 = causal to the row; >0 = sliding window
 	fill          func(r *rand.Rand, i int) float32
+	tail          int // keys after the tile's last row: 0 puts the tile at the end of the prefix
+}
+
+// bounds is the case's per-row key range: row i sits at position nKeys-tail-kt+i (clamped to 0) and reads keys up to
+// itself, from the window's start when there is one.
+func (c fusedCase) bounds() (lo, hi []int) {
+	lo = make([]int, c.kt)
+	hi = make([]int, c.kt)
+	for i := range c.kt {
+		pos := max(c.nKeys-c.tail-c.kt+i, 0)
+		hi[i] = pos
+		if c.window > 0 && pos-c.window+1 > 0 {
+			lo[i] = pos - c.window + 1
+		}
+	}
+	return lo, hi
 }
 
 // fusedGateCases spans the shapes goinfer actually calls with AND the ones that break a key-blocked
@@ -153,15 +169,92 @@ func fusedGateCases() []fusedCase {
 	for _, hd := range []int{64, 128, 256} {
 		for _, nk := range []int{1, 7, 33, 64, 511, 512, 513, 1024, 1025, 1536} {
 			cs = append(cs,
-				fusedCase{"causal/wide", 8, hd, nk, 1, 2 * hd, 1 / math.Sqrt(float64(hd)), 0, wide},
-				fusedCase{"causal/small", 8, hd, nk, 0, hd, 1 / math.Sqrt(float64(hd)), 0, small},
+				fusedCase{"causal/wide", 8, hd, nk, 1, 2 * hd, 1 / math.Sqrt(float64(hd)), 0, wide, 0},
+				fusedCase{"causal/small", 8, hd, nk, 0, hd, 1 / math.Sqrt(float64(hd)), 0, small, 0},
 			)
 			if nk > 64 {
-				cs = append(cs, fusedCase{"window/denorm", 8, hd, nk, 1, 2 * hd, 0.125, 48, denorm})
+				cs = append(cs, fusedCase{"window/denorm", 8, hd, nk, 1, 2 * hd, 0.125, 48, denorm, 0})
+			}
+		}
+	}
+	// Row tiling and key-block trimming: tiles shorter than, equal to and taller than fusedRowTile, odd heights, and tiles that
+	// end mid-prefix, so the last key block their rows read is cut (a tail of 150 trims it; a tail of 9 leaves less than
+	// fusedTrimMin to cut and the block stays whole). Head dims with a 4- and a 2-remainder take MatmulBT's k and column tails.
+	// One data fill a case, in rotation: the frozen reference is a scalar loop, and the full cross product costs minutes
+	// under the race detector for no shape it does not already have.
+	tiled := []func(kt, hd, nKeys, tail int) fusedCase{
+		func(kt, hd, nKeys, tail int) fusedCase {
+			return fusedCase{"tiled/wide", kt, hd, nKeys, 1, 2 * hd, 1 / math.Sqrt(float64(hd)), 0, wide, tail}
+		},
+		func(kt, hd, nKeys, tail int) fusedCase {
+			return fusedCase{"tiled/small", kt, hd, nKeys, 0, hd, 1 / math.Sqrt(float64(hd)), 0, small, tail}
+		},
+		func(kt, hd, nKeys, tail int) fusedCase {
+			return fusedCase{"tiled/window", kt, hd, nKeys, 1, 2 * hd, 0.125, 300, denorm, tail}
+		},
+	}
+	n := 0
+	for _, s := range []struct {
+		hd  int
+		kts []int
+	}{
+		{60, []int{1, 3, 33}},
+		{64, []int{1, 2, 3, 31, 32, 33, 100}},
+		{66, []int{2, 33, 100}},
+		{96, []int{33}},
+		{128, []int{32, 33}},
+	} {
+		for _, kt := range s.kts {
+			for _, g := range []struct{ nKeys, tail int }{{700, 0}, {700, 150}, {530, 500}, {1300, 513}, {1300, 9}, {2100, 1000}} {
+				cs = append(cs, tiled[n%len(tiled)](kt, s.hd, g.nKeys, g.tail))
+				n++
 			}
 		}
 	}
 	return cs
+}
+
+// fusedInputs is one case's operands: the gathered K and block-major V, the tile's Q and its per-row bounds.
+type fusedInputs struct {
+	qh, kh, vBlk []float32
+	lo, hi       []int
+}
+
+func (c fusedCase) inputs() fusedInputs {
+	r := rand.New(rand.NewSource(int64(c.kt*1_000_003 + c.hd*10_007 + c.nKeys)))
+	keys := make([]float32, c.nKeys*c.kvDim)
+	vals := make([]float32, c.nKeys*c.kvDim)
+	for i := range keys {
+		keys[i] = c.fill(r, i)
+		vals[i] = c.fill(r, i+1)
+	}
+	in := fusedInputs{qh: make([]float32, c.kt*c.hd), kh: make([]float32, c.nKeys*c.hd), vBlk: make([]float32, c.hd*c.nKeys)}
+	for i := range in.qh {
+		in.qh[i] = c.fill(r, i+2)
+	}
+	in.lo, in.hi = c.bounds()
+	GatherVBlockMajor(in.kh, in.vBlk, keys, vals, c.kvh, c.hd, c.kvDim, c.nKeys)
+	return in
+}
+
+// reference runs the frozen body on the case, with the full-height scratch it was written for.
+func (c fusedCase) reference(in fusedInputs) []float32 {
+	ch := make([]float32, c.kt*c.hd)
+	refAttendTileFused(linalg.MatmulBT, in.qh, in.kh, in.vBlk, ch,
+		make([]float32, c.kt*512), make([]float32, c.kt*c.hd), make([]float32, c.kt*c.hd),
+		make([]float32, c.kt), make([]float32, c.kt),
+		c.kt, c.hd, c.nKeys, c.scale, in.lo, in.hi)
+	return ch
+}
+
+// firstBitDiff is the index of the first element whose bits differ, or -1.
+func firstBitDiff(a, b []float32) int {
+	for i := range a {
+		if math.Float32bits(a[i]) != math.Float32bits(b[i]) {
+			return i
+		}
+	}
+	return -1
 }
 
 // TestAttendTileFused_bitIdenticalToGoinferRef is M1's gate: RAW BITS against the frozen goinfer
@@ -181,16 +274,7 @@ func TestAttendTileFused_bitIdenticalToGoinferRef(t *testing.T) {
 		for i := range qh {
 			qh[i] = c.fill(r, i+2)
 		}
-		lo := make([]int, c.kt)
-		hi := make([]int, c.kt)
-		for i := range c.kt {
-			// this tile sits at the end of the prefix
-			pos := max(c.nKeys-c.kt+i, 0)
-			hi[i] = pos
-			if c.window > 0 && pos-c.window+1 > 0 {
-				lo[i] = pos - c.window + 1
-			}
-		}
+		lo, hi := c.bounds()
 
 		khA := make([]float32, c.nKeys*c.hd)
 		vBlkA := make([]float32, c.hd*c.nKeys)
@@ -230,6 +314,182 @@ func TestAttendTileFused_bitIdenticalToGoinferRef(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestFusedAttnScratch_sizedByTheRowTile holds the scratch's size contract: NewFusedAttnScratch allocates what
+// FusedAttnScratchLen says, that is enough for any tile height (it is sized by the rows folded at a time), and a tile
+// taller than fusedRowTile costs no more scratch than one of fusedRowTile rows.
+func TestFusedAttnScratch_sizedByTheRowTile(t *testing.T) {
+	for _, hd := range []int{1, 60, 64, 128} {
+		for _, kt := range []int{1, 2, fusedRowTile - 1, fusedRowTile, fusedRowTile + 1, 537, 4096} {
+			f := NewFusedAttnScratch(kt, hd)
+			if got, want := len(f.SBlk)+len(f.Tmp)+len(f.Acc)+len(f.MRun)+len(f.LRun)+len(f.VPart), FusedAttnScratchLen(kt, hd); got != want {
+				t.Errorf("kt=%d hd=%d: NewFusedAttnScratch holds %d floats, FusedAttnScratchLen says %d", kt, hd, got, want)
+			}
+			if !f.Fits(kt, hd) || !f.Fits(1, hd) {
+				t.Errorf("kt=%d hd=%d: a fresh scratch does not fit its own shape", kt, hd)
+			}
+			if kt >= fusedRowTile {
+				if !f.Fits(1<<20, hd) {
+					t.Errorf("kt=%d hd=%d: a scratch for a full row tile must fit any taller tile", kt, hd)
+				}
+				if FusedAttnScratchLen(kt, hd) != FusedAttnScratchLen(fusedRowTile, hd) {
+					t.Errorf("kt=%d hd=%d: scratch grows past the row tile", kt, hd)
+				}
+			} else if f.Fits(kt+1, hd) {
+				t.Errorf("kt=%d hd=%d: a scratch for %d rows claims to fit %d", kt, hd, kt, kt+1)
+			}
+			if f.Fits(kt, hd+1) {
+				t.Errorf("kt=%d hd=%d: a scratch claims to fit a wider head", kt, hd)
+			}
+		}
+	}
+	if (*FusedAttnScratch)(nil).Fits(1, 1) || (*FusedAttnScratch)(nil).CanTrim(1) {
+		t.Error("a nil scratch fits a shape")
+	}
+	f := NewFusedAttnScratch(64, 64)
+	if !f.CanTrim(64) || f.CanTrim(65) {
+		t.Errorf("a fresh scratch for hd=64: CanTrim(64)=%t CanTrim(65)=%t, want true and false", f.CanTrim(64), f.CanTrim(65))
+	}
+	f.VPart = nil
+	if !f.Fits(64, 64) || f.CanTrim(64) {
+		t.Errorf("a scratch without VPart: Fits=%t CanTrim=%t, want true and false", f.Fits(64, 64), f.CanTrim(64))
+	}
+}
+
+// countingMM is the matmul a head worker hands the tile (a Workspace that never fans out) behind a count of the outputs
+// it was asked for. It allocates nothing, so it serves both the allocation check and the trim check below.
+type countingMM struct {
+	ws      linalg.Workspace
+	outputs int
+}
+
+func newCountingMM() *countingMM {
+	c := &countingMM{}
+	c.ws.SetThreshold(1 << 62)
+	return c
+}
+
+func (c *countingMM) mm(a, b, dst []float32, M, K, N int) {
+	c.outputs += M * N
+	c.ws.MatmulBT(a, b, dst, M, K, N)
+}
+
+// TestAttendTileFused_trimNeedsVPartAndNeverAllocates holds the scratch contract's two halves. A scratch without VPart
+// is accepted and gives the bits a scratch with one gives, by computing its key blocks at full width: the matmul is
+// asked for more outputs. And the kernel allocates nothing either way, so a caller that builds the scratch as a struct
+// literal on every call pays no garbage for it.
+func TestAttendTileFused_trimNeedsVPartAndNeverAllocates(t *testing.T) {
+	trimmedCases := 0
+	for _, c := range fusedGateCases() {
+		if c.tail < fusedTrimMin {
+			continue
+		}
+		in := c.inputs()
+		full := NewFusedAttnScratch(c.kt, c.hd)
+		bare := &FusedAttnScratch{SBlk: full.SBlk, Tmp: full.Tmp, Acc: full.Acc, MRun: full.MRun, LRun: full.LRun}
+		run := func(sc *FusedAttnScratch) ([]float32, int) {
+			m := newCountingMM()
+			ch := make([]float32, c.kt*c.hd)
+			if !AttendTileFused(m.mm, in.qh, in.kh, in.vBlk, ch, sc, c.kt, c.hd, c.nKeys, c.scale, in.lo, in.hi) {
+				t.Fatalf("%s kt=%d hd=%d nKeys=%d: declined", c.name, c.kt, c.hd, c.nKeys)
+			}
+			return ch, m.outputs
+		}
+		withV, nWith := run(full)
+		without, nWithout := run(bare)
+		if i := firstBitDiff(withV, without); i >= 0 {
+			t.Fatalf("%s kt=%d hd=%d nKeys=%d tail=%d: a scratch without VPart differs at ch[%d]", c.name, c.kt, c.hd, c.nKeys, c.tail, i)
+		}
+		if nWith > nWithout {
+			t.Fatalf("%s kt=%d hd=%d nKeys=%d tail=%d: the trimming scratch asked the matmul for more outputs (%d) than the bare one (%d)",
+				c.name, c.kt, c.hd, c.nKeys, c.tail, nWith, nWithout)
+		}
+		if nWith < nWithout {
+			trimmedCases++
+		}
+		for name, sc := range map[string]*FusedAttnScratch{"with VPart": full, "without VPart": bare} {
+			mm := newCountingMM().mm
+			ch := make([]float32, c.kt*c.hd)
+			if n := testing.AllocsPerRun(3, func() {
+				AttendTileFused(mm, in.qh, in.kh, in.vBlk, ch, sc, c.kt, c.hd, c.nKeys, c.scale, in.lo, in.hi)
+			}); n != 0 {
+				t.Fatalf("%s kt=%d hd=%d nKeys=%d, scratch %s: %v allocations a call, want none", c.name, c.kt, c.hd, c.nKeys, name, n)
+			}
+		}
+	}
+	if trimmedCases == 0 {
+		t.Fatal("no case asked the matmul for fewer outputs with VPart: the trim is not being taken")
+	}
+}
+
+// TestAttendTileFused_rowSplitInvariant holds the property the row tiling rests on: a tile's rows computed together, one
+// at a time, or in any other split give the same bits. It runs each split through the exported entry, so it covers
+// whatever tiling the kernel does inside as well.
+func TestAttendTileFused_rowSplitInvariant(t *testing.T) {
+	for _, c := range fusedGateCases() {
+		if c.kt < 31 {
+			continue
+		}
+		in := c.inputs()
+		whole := make([]float32, c.kt*c.hd)
+		if !AttendTileFused(linalg.MatmulBT, in.qh, in.kh, in.vBlk, whole, NewFusedAttnScratch(c.kt, c.hd), c.kt, c.hd, c.nKeys, c.scale, in.lo, in.hi) {
+			t.Fatalf("%s kt=%d hd=%d nKeys=%d: declined", c.name, c.kt, c.hd, c.nKeys)
+		}
+		for _, step := range []int{1, 5, 32, 47} {
+			split := make([]float32, c.kt*c.hd)
+			sc := NewFusedAttnScratch(step, c.hd)
+			for r0 := 0; r0 < c.kt; r0 += step {
+				r1 := min(r0+step, c.kt)
+				if !AttendTileFused(linalg.MatmulBT, in.qh[r0*c.hd:r1*c.hd], in.kh, in.vBlk, split[r0*c.hd:r1*c.hd], sc,
+					r1-r0, c.hd, c.nKeys, c.scale, in.lo[r0:r1], in.hi[r0:r1]) {
+					t.Fatalf("%s kt=%d hd=%d nKeys=%d: declined rows [%d,%d)", c.name, c.kt, c.hd, c.nKeys, r0, r1)
+				}
+			}
+			if i := firstBitDiff(whole, split); i >= 0 {
+				t.Fatalf("%s kt=%d hd=%d nKeys=%d tail=%d: rows %d at a time differ from the whole tile at ch[%d]: %08x != %08x",
+					c.name, c.kt, c.hd, c.nKeys, c.tail, step, i, math.Float32bits(split[i]), math.Float32bits(whole[i]))
+			}
+		}
+	}
+}
+
+// TestAttendTileFused_gateSeesAnUnalignedTrim is the break-it-first for the key-block trim (CONTRIBUTING.md): with the trim
+// cut at the last visible key instead of a multiple of fusedKeyAlign, a kept column leaves MatmulBT's vector body and a kept
+// AV term leaves its lane, and the bit gate must see it. It also holds the production settings equal to the reference on the
+// same cases, so the two halves fail together if the cases stop reaching a trimmed block.
+func TestAttendTileFused_gateSeesAnUnalignedTrim(t *testing.T) {
+	trimmed, caught := 0, 0
+	for _, c := range fusedGateCases() {
+		if c.tail < fusedTrimMin {
+			continue
+		}
+		trimmed++
+		in := c.inputs()
+		want := c.reference(in)
+		run := func(o fusedOpts) []float32 {
+			ch := make([]float32, c.kt*c.hd)
+			if !attendTileFused(linalg.MatmulBT, in.qh, in.kh, in.vBlk, ch, NewFusedAttnScratch(c.kt, c.hd), c.kt, c.hd, c.nKeys, c.scale, in.lo, in.hi, o) {
+				t.Fatalf("%s kt=%d hd=%d nKeys=%d: declined", c.name, c.kt, c.hd, c.nKeys)
+			}
+			return ch
+		}
+		if i := firstBitDiff(want, run(fusedDefaults(false))); i >= 0 {
+			t.Fatalf("%s kt=%d hd=%d nKeys=%d tail=%d: production settings differ from the reference at ch[%d]", c.name, c.kt, c.hd, c.nKeys, c.tail, i)
+		}
+		broken := fusedDefaults(false)
+		broken.keyAlign, broken.trimMin = 1, 1
+		if firstBitDiff(want, run(broken)) >= 0 {
+			caught++
+		}
+	}
+	if trimmed == 0 {
+		t.Fatal("no gate case ends mid-prefix, so no key block is trimmed")
+	}
+	if caught == 0 {
+		t.Fatalf("an unaligned trim matched the reference on all %d trimmed cases: the bit gate cannot see the alignment", trimmed)
+	}
+	t.Logf("unaligned trim caught on %d of %d trimmed cases", caught, trimmed)
 }
 
 // TestAttendTileFused_matchesAcc64WithinCosine is the SANITY BOUND, not a bit gate. 0.9982 is P19's

@@ -21,6 +21,8 @@ var attnRows = []kernreg.Row{
 	{Symbol: "avAcc64NEON32F16", Arch: "arm64", Dispatch: "avAcc64BlocksF16", Oracle: "TestAcc64F16NEON_isLoadBearing"},
 	{Symbol: "softmaxExpAVX2", Arch: "amd64", Dispatch: "softmaxExpBlocks", Oracle: "TestSoftmaxExpAcc64_matchesMathExp"},
 	{Symbol: "softmaxExpNEON", Arch: "arm64", Dispatch: "softmaxExpBlocks", Oracle: "TestSoftmaxExpAcc64_matchesMathExp"},
+	{Symbol: "fusedScaleMaxNEON", Arch: "arm64", Dispatch: "scaleMaxBlocks", Oracle: "TestFusedScaleMax_matchesScalarLoop"},
+	{Symbol: "fusedSubNEON", Arch: "arm64", Dispatch: "subBlocks", Oracle: "TestFusedSub_matchesScalarLoop"},
 	{Symbol: "avAcc64NEON8G6", Arch: "arm64", Dispatch: "avAcc64GroupBlocks", Oracle: "TestAVAcc64NEON8G6_matchesGo"},
 	{Symbol: "qkAcc64NEON8G6", Arch: "arm64", Dispatch: "qkAcc64GroupKeys", Oracle: "TestQKAcc64NEON8G6_matchesGo"},
 	{Symbol: "qkAcc64Group6AVX4", Arch: "amd64", Dispatch: "qkAcc64GroupKeys", Oracle: "TestMatmulQKAcc64GroupAVX_matchesUngrouped"},
