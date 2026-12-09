@@ -10,8 +10,10 @@ import (
 // (docs/task-simd-audit.md S-01) processes activation rows four at a time and
 // hands the remainder to a narrower kernel, so 4 and 8 exercise the pure tile,
 // 1/5/9 the 1-row remainder, 2/6 the 2-row, 3/7 the 3-row. M=1 is also the
-// value the whole contract is anchored to.
-var mconsistentMs = []int{1, 2, 3, 4, 5, 7, 8, 9}
+// value the whole contract is anchored to. 15, 16, 17, 24 and 25 straddle the
+// AVX-512 VNNI W4A8 tiles (w4a8TileRowsVNNI): sixteen rows, then eight, then the
+// per-row remainder.
+var mconsistentMs = []int{1, 2, 3, 4, 5, 7, 8, 9, 15, 16, 17, 24, 25}
 
 // quantMConsistentCase is one weight shape, quantized once and swept over
 // mconsistentMs — the quantization is the expensive part and is M-independent

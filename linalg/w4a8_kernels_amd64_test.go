@@ -7,6 +7,7 @@ import (
 
 func w4a8Adapters() []kernreg.Adapter {
 	avx2 := func() bool { return cpufeat.HasAVX2 }
+	vnni := func() bool { return cpufeat.HasAVX512VNNIVL }
 	// row is the adapter of a single-row kernel taking (act, packed, scales, nGroups).
 	row := func(sym string, needs func() bool, groups []int, k func(act *int8, packed *byte, scales *float32, nGroups int) float32) kernreg.Adapter {
 		return kernreg.Adapter{
@@ -41,7 +42,7 @@ func w4a8Adapters() []kernreg.Adapter {
 		row("dotW4A8Fold2AccAVX2", avx2, w4a8Groups(2, 2), dotW4A8Fold2AccAVX2),
 		row("dotW4A8SplitHalfAVX2", avx2, w4a8Groups(1, 1), dotW4A8SplitHalfAVX2),
 		// Tests nGroups for zero itself.
-		row("dotW4A8FoldAVX512VNNI", func() bool { return cpufeat.HasAVX512VNNIVL }, w4a8Groups(0, 1), dotW4A8FoldAVX512VNNI),
+		row("dotW4A8FoldAVX512VNNI", vnni, w4a8Groups(0, 1), dotW4A8FoldAVX512VNNI),
 		{
 			// Two groups per pass, then a one-group tail; zero is handled.
 			Symbol: "dotW4A8SplitHalfScaledAVX2", Needs: avx2, Lengths: w4a8Groups(0, 1),
@@ -98,6 +99,33 @@ func w4a8Adapters() []kernreg.Adapter {
 				scales := kernreg.Put(p, "scales", seqF32(s.nGroups, 3))
 				dst := kernreg.Put(p, "dst", make([]float32, 4))
 				dotW4A8Tile4RowW16AVX2(ptr(act), stride, ptr(w16), ptr(scales), ptr(dst), s.nGroups)
+				return dst
+			},
+		},
+		{
+			// Eight activation rows against one canonical int4 weight row: 8 outputs. Tests
+			// nGroups for zero itself.
+			Symbol: "dotW4A8Tile8RowVNNI", Needs: vnni, Lengths: w4a8Indices(len(w4a8TileShapes(0))),
+			Call: func(p *kernreg.Placer, i int) any {
+				s := w4a8TileShapes(0)[i]
+				K := 32 * s.nGroups
+				stride := K + s.actPad
+				act := kernreg.Put(p, "act", seqI8(7*stride+K, 1))
+				packed, scales := kernreg.Put(p, "packed", seqU8(16*s.nGroups, 2)), kernreg.Put(p, "scales", seqF32(s.nGroups, 3))
+				dst := kernreg.Put(p, "dst", make([]float32, 8))
+				dotW4A8Tile8RowVNNI(ptr(act), stride, ptr(packed), ptr(scales), ptr(dst), s.nGroups)
+				return dst
+			},
+		},
+		{
+			// A packed sixteen-row tile (512 bytes per group) against one canonical int4 weight
+			// row: 16 outputs. Tests nGroups for zero itself.
+			Symbol: "dotW4A8Tile16PairVNNI", Needs: vnni, Lengths: w4a8Groups(0, 1),
+			Call: func(p *kernreg.Placer, g int) any {
+				tile := kernreg.Put(p, "tile", seqU8(w4a8VNNITileBytes*g, 1))
+				packed, scales := kernreg.Put(p, "packed", seqU8(16*g, 2)), kernreg.Put(p, "scales", seqF32(g, 3))
+				dst := kernreg.Put(p, "dst", make([]float32, 16))
+				dotW4A8Tile16PairVNNI(ptr(tile), ptr(packed), ptr(scales), ptr(dst), g)
 				return dst
 			},
 		},

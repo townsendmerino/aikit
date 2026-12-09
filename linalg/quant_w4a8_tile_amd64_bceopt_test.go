@@ -122,8 +122,8 @@ func (c w4a8TileRowsCase) run(fn func(aq []int8, aScales []float32, w4 []byte, w
 }
 
 func TestW4A8TileRowsIndexHoisted_isBitIdentical(t *testing.T) {
-	if !cpufeat.HasAVX2 {
-		t.Skip("no AVX2 on this core; w4a8TileRows never dispatches")
+	if !cpufeat.HasAVX2 || cpufeat.HasAVX512VNNIVL {
+		t.Skip("the index-hoisted variant is the AVX2 tile's; it claims no rows without AVX2 or on an AVX-512 VNNI core")
 	}
 	rng := rand.New(rand.NewPCG(48, 8))
 	// K values include both 32-aligned (no ragged tail) and ragged (K%32 != 0,

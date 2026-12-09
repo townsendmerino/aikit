@@ -660,14 +660,18 @@ analysis kept predicting load-reduction wins that do not exist on arm64.
   `MatmulBTW4A8` variant used to be the example here; it SHIPPED on 2026-08-26 —
   `dot_w4a8_avx512vnni_amd64.s`, +1.23-1.28x on a cloud Xeon — so it belongs in
   (c), hardware-gated for VERIFICATION rather than for existence. Corrected per
-  audit §4. Note also that `w4a8TileRows` deliberately DECLINES on a VNNI host:
-  the VNNI kernel folds through two f32 accumulators where the AVX2 one uses
-  one, so letting the M>1 tile run there would make the result depend on M.)
+  audit §4. Note also that the AVX2 tile deliberately DECLINES on a VNNI host:
+  the VNNI fold's int32 lane partials are grouped differently from the AVX2
+  fold's, so letting the AVX2 tile run there at M>1 would make the result
+  depend on M. A VNNI host runs `w4a8TileRowsVNNI` instead, a tile built on the
+  VNNI fold and bit-identical to it per output.)
 - **(b) deferred WITH measurement** — built or profiled, the number says "not now": item
   23 (packedFill m-blocking, a wash-risk restructure for a sub-gap win); softmax-scale
   fusion §4.4 (revisit after SIMD `expF32`).
 - **(c) hardware-gated** — dead on the boxes we have, needs a different one: AVX-512/VNNI
-  (Zen 4+ / Cascade Lake+); native I8MM (item 36, M2+ — `apple-m1pro` predates
+  (Zen 4+ / Cascade Lake+; the batched W4A8 tile exists, `w4a8TileRowsVNNI`, measured on a
+  cloud Xeon only, and `w8a8TileRect` still declines there, so batched W8A8 runs the per-dot
+  kernel); native I8MM (item 36, M2+ — `apple-m1pro` predates
   FEAT_I8MM); item 24's amd64 side (needs the AVX2 packed path, deferred).
 
 Someone reading "open" should be able to tell which of these it is before spending a day

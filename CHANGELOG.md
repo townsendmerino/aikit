@@ -9,6 +9,17 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Changed
+
+- `linalg` (amd64, AVX-512 VNNI+VL): a batched W4A8 product (`MatmulBTW4A8*`, group 32, M >= 8) now runs two tile
+  kernels built on the VNNI fold where it ran `dotW4A8FoldAVX512VNNI` once per output: `dotW4A8Tile16PairVNNI`
+  (sixteen activation rows as eight ZMM row pairs, read from a packed tile biased to unsigned, against weight rows
+  taken in 256 KB blocks) and `dotW4A8Tile8RowVNNI` (eight rows, YMM). Each output is bit-identical to the per-row
+  kernel's, so a result still does not depend on M (`TestDotW4A8TileVNNI_bitIdenticalToFold`,
+  `TestW4A8TileRowsVNNI_bitIdenticalToPerRow`, and `TestMatmulBTW4A8_MConsistent` now sweeps M to 25). Scratch: one
+  pooled 16*K-byte tile per worker. On a 4-vCPU Intel Xeon (Emerald Rapids) cloud VM the serial span is 3.2-3.6x
+  faster at M = 512 across K x N from 896 x 4864 to 8960 x 1536; an AVX2-only core is unaffected.
+
 ## [2.1.0] — 2026-12-06
 
 `perfgate` VERDICT: PASS — no regression vs v2.0.0 above each shape's floor — 69/103 shapes resolve the 5.0% class
