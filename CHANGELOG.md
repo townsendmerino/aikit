@@ -19,6 +19,14 @@ excluded from that promise and may change in any release until it graduates.
 - `linalg/attn`: `AttendTileFused` and `AttendTileFusedContractExp` fold 32 query rows at a time whatever the caller's tile, cut each 512-key block to the keys the folded rows can see, and on arm64 run the score scale with its running max and the max subtract in NEON (`fusedScaleMaxNEON`, `fusedSubNEON`). Output bits are unchanged. `NewFusedAttnScratch` is sized by the fold, not the tile (208 KiB at head dim 64, where a 537-row tile took 1.32 MiB). Serial, at prompt-prefill shapes: 1.43-2.36× faster on an Apple M1 Pro, 1.13-1.77× on an AMD Ryzen 9 5900XT (`#130`).
 - `linalg` (arm64): `MatmulBT`'s blocked path finishes each 2×8 column group in assembly (`dotNEON2x8Fold`: the accumulator fold, the K%4 leftover terms and the add into dst, in the order the Go loop ran them), bit-identical. Serial on an Apple M1 Pro: 1.85× at K=64, 1.50× at K=128, 1.10× at K=768, level at K≥1024 (`#130`).
 - `linalg`: `MatmulBT` and `(*Workspace).MatmulBT` allocate nothing when they run below the fan-out threshold; the fan-out's closure was built, and escaped to the heap, on every call (`#130`).
+- `linalg` (amd64, AVX-512 VNNI+VL): a batched W4A8 product (`MatmulBTW4A8*`, group 32, M >= 8) now runs two tile
+  kernels built on the VNNI fold where it ran `dotW4A8FoldAVX512VNNI` once per output: `dotW4A8Tile16PairVNNI`
+  (sixteen activation rows as eight ZMM row pairs, read from a packed tile biased to unsigned, against weight rows
+  taken in 256 KB blocks) and `dotW4A8Tile8RowVNNI` (eight rows, YMM). Each output is bit-identical to the per-row
+  kernel's, so a result still does not depend on M (`TestDotW4A8TileVNNI_bitIdenticalToFold`,
+  `TestW4A8TileRowsVNNI_bitIdenticalToPerRow`, and `TestMatmulBTW4A8_MConsistent` now sweeps M to 25). Scratch: one
+  pooled 16*K-byte tile per worker. On a 4-vCPU Intel Xeon (Emerald Rapids) cloud VM the serial span is 3.2-3.6x
+  faster at M = 512 across K x N from 896 x 4864 to 8960 x 1536; an AVX2-only core is unaffected.
 
 ## [2.1.0] — 2026-12-06
 

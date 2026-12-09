@@ -488,6 +488,21 @@ the checkpoint is absent (CI), and run when `testdata/encoder-model` is present.
      `AIKIT_HARNESS=1`), so it does not reintroduce the CI timeout `dd28f90`
      added that gate to stop. Run it with:
      `AIKIT_HARNESS=1 go test ./linalg/ -run TestW4A8VNNIOpsPerByte -v`
+   - **The batched VNNI tiles (2026-12).** At M ≥ 8 and group 32 a VNNI core
+     runs `w4a8TileRowsVNNI`: `dotW4A8Tile16PairVNNI` (sixteen activation rows
+     as eight ZMM row pairs, read from a packed tile) and `dotW4A8Tile8RowVNNI`
+     (eight rows, YMM), over weight rows taken in 256 KB blocks. Rows past the
+     last multiple of eight take the per-row kernel. Each output is
+     bit-identical to `dotW4A8FoldAVX512VNNI`'s, so a result does not depend on
+     M, and the AVX2 tile goes on declining on a VNNI core. Timed on a 4-vCPU
+     Emerald Rapids cloud VM only; the CHANGELOG entry has the figures. Neither
+     reference box can execute the tiles, and CI checks them only when the
+     runner drawn has VNNI: there `TestDotW4A8TileVNNI_bitIdenticalToFold` and
+     `TestW4A8TileRowsVNNI_bitIdenticalToPerRow` run where they otherwise
+     skip, and `TestMatmulBTW4A8_MConsistent` goes through the tiles.
+     Elsewhere, run the linux/amd64 test binary under Intel SDE (`-icx` or
+     `-spr`) from the package directory, because several tests read the
+     package's sources.
    - **Ops-per-byte measured, 2026-08-19** (`linalg/w4a8_opsperbyte_bench_test.go`,
      requested from goinfer after Qwen3.8-27B CPU decode measured 2.55× slower than
      an Ollama/Q4_K_M engine on the same Ryzen 7 3700X — the parallelization

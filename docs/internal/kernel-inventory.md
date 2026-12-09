@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-117 entry points: 59 amd64, 58 arm64.
+119 entry points: 61 amd64, 58 arm64.
 
-## linalg (75)
+## linalg (77)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -39,7 +39,9 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `dotW4A8SplitHalfAVX2` | dot_w4a8_amd64.s | `w4a8SplitHalfSpan` | `TestDotW4A8SplitHalfAVX2_matchesOracle` |
 | amd64 | `dotW4A8SplitHalfScaledAVX2` | dot_w4a8_amd64.s | `matmulBTW4A8SplitHalfGroupedQ` | `TestActGroup_splitHalfScaledKernelOddGroups` |
 | amd64 | `dotW4A8SplitHalfTile4RowAVX2` | dot_w4a8_splithalf_tile_amd64.s | `w4a8SplitHalfTileRows` | `TestMatmulBTW4A8SplitHalfTile_bitIdenticalToCanonical` |
+| amd64 | `dotW4A8Tile16PairVNNI` | dot_w4a8_tile_avx512vnni_amd64.s | `w4a8TileRowsVNNI` | `TestDotW4A8TileVNNI_bitIdenticalToFold` |
 | amd64 | `dotW4A8Tile4RowW16AVX2` | dot_w4a8_tile_amd64.s | `w4a8TileRowsPanel` | `TestW4A8TileRowsIndexHoisted_isBitIdentical` |
+| amd64 | `dotW4A8Tile8RowVNNI` | dot_w4a8_tile_avx512vnni_amd64.s | `w4a8TileRowsVNNI` | `TestDotW4A8TileVNNI_bitIdenticalToFold` |
 | amd64 | `fmaPeakAMD64` | fmapeak_amd64.s | none (a register-only FMA peak probe (takes an iteration count)) | none (not swept: a register-only FMA peak probe (takes an iteration count)) |
 | amd64 | `maxAbsF32AVX2` | quant_act_amd64.s | `maxAbsF32` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `q4kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |

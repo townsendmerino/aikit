@@ -10,13 +10,14 @@ import (
 	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
-// BenchmarkMatmulBTW4A8TilePrefill covers w4a8TileRows (unpackW4A8RowI16AVX2 +
-// dotW4A8Tile4RowW16AVX2 over w4a8TilePanelBytes activation panels) at Qwen2.5-1.5B
-// prefill shapes (gate K=1536 N=8960, down K=8960 N=1536), M=32 and M=512, on one
-// worker and on 12 workers.
+// BenchmarkMatmulBTW4A8TilePrefill covers w4a8TileRows at Qwen2.5-1.5B prefill shapes
+// (gate K=1536 N=8960, down K=8960 N=1536), M=32 and M=512, on one worker and on 12
+// workers: the AVX2 tile (unpackW4A8RowI16AVX2 + dotW4A8Tile4RowW16AVX2 over
+// w4a8TilePanelBytes activation panels), or on an AVX-512 VNNI core the tiles of
+// w4a8TileRowsVNNI.
 func BenchmarkMatmulBTW4A8TilePrefill(b *testing.B) {
-	if !cpufeat.HasAVX2 || cpufeat.HasAVX512VNNIVL {
-		b.Skip("the AVX2 canonical W4A8 tile does not run on this host")
+	if !cpufeat.HasAVX2 {
+		b.Skip("no canonical W4A8 tile runs on this host")
 	}
 	rng := rand.New(rand.NewPCG(41, 47))
 	for _, sh := range []struct {

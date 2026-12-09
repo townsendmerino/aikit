@@ -27,11 +27,12 @@ func dotW4A8Tile4RowW16AVX2(act *int8, actStride int, w16 *int16, scales *float3
 // so a weight row is unpacked once per panel pass rather than once per four activation rows.
 var w16RowPool = sync.Pool{New: func() any { b := make([]int16, 0); return &b }}
 
-// w4a8TileRows runs the AVX2 activation-blocked tile over the first M&^3
+// w4a8TileRows runs this core's activation-blocked tile over the leading
 // activation rows for every column of this span, and returns how many rows it
-// took. The leftover M%4 rows are the caller's.
+// took: w4a8TileRowsVNNI on an AVX-512 VNNI core, else the AVX2 tile over the
+// first M&^3 rows. The leftover rows are the caller's.
 //
-// THE cpufeat.HasAVX512VNNIVL EXCLUSION IS NOT REDUNDANT, and it is the subtle part.
+// THE cpufeat.HasAVX512VNNIVL EXCLUSION OF THE AVX2 TILE IS NOT REDUNDANT, and it is the subtle part.
 // dotW4A8 prefers dotW4A8FoldAVX512VNNI over the AVX2 kernel where VNNI exists,
 // and that kernel's int32 lane partials come from VPDPBUSD's 4-byte lanes where the
 // AVX2 one's come from VPMADDWD pairs — a different summation order, so the two are
@@ -40,9 +41,15 @@ var w16RowPool = sync.Pool{New: func() any { b := make([]int16, 0); return &b }}
 // built on the AVX2 fold. Letting it run at M>1 on a VNNI host while M=1 kept the
 // VNNI kernel would make the result depend on M, which is precisely the property
 // TestMatmulBTW4A8_MConsistent exists to forbid and which goinfer's speculative
-// verify relies on. Neither project box has VNNI, so this could not have been
-// caught by measurement here; it is excluded by construction instead.
+// verify relies on. A VNNI core therefore takes the tile built on its own fold,
+// w4a8TileRowsVNNI, and never this one.
 func w4a8TileRows(aq []int8, aScales []float32, w4 []byte, wScales, dst []float32, M, K, N, group, nGroups, bpr, j0, j1 int) int {
+	if cpufeat.HasAVX512VNNIVL {
+		if group != 32 {
+			return 0
+		}
+		return w4a8TileRowsVNNI(aq, aScales, w4, wScales, dst, M, K, N, nGroups, bpr, j0, j1)
+	}
 	return w4a8TileRowsPanel(aq, aScales, w4, wScales, dst, M, K, N, group, nGroups, bpr, j0, j1, w4a8TilePanelBytes)
 }
 
