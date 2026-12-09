@@ -179,7 +179,7 @@ func fusedGateCases() []fusedCase {
 	}
 	// Row tiling and key-block trimming: tiles shorter than, equal to and taller than fusedRowTile, odd heights, and tiles that
 	// end mid-prefix, so the last key block their rows read is cut (a tail of 150 trims it; a tail of 9 leaves less than
-	// fusedTrimMin to cut and the block stays whole). Head dims with a 4- and a 2-remainder take MatmulBT's k and column tails.
+	// FusedAttnTrimMin to cut and the block stays whole). Head dims with a 4- and a 2-remainder take MatmulBT's k and column tails.
 	// One data fill a case, in rotation: the frozen reference is a scalar loop, and the full cross product costs minutes
 	// under the race detector for no shape it does not already have.
 	tiled := []func(kt, hd, nKeys, tail int) fusedCase{
@@ -382,7 +382,7 @@ func (c *countingMM) mm(a, b, dst []float32, M, K, N int) {
 func TestAttendTileFused_trimNeedsVPartAndNeverAllocates(t *testing.T) {
 	trimmedCases := 0
 	for _, c := range fusedGateCases() {
-		if c.tail < fusedTrimMin {
+		if c.tail < FusedAttnTrimMin {
 			continue
 		}
 		in := c.inputs()
@@ -420,6 +420,62 @@ func TestAttendTileFused_trimNeedsVPartAndNeverAllocates(t *testing.T) {
 	}
 	if trimmedCases == 0 {
 		t.Fatal("no case asked the matmul for fewer outputs with VPart: the trim is not being taken")
+	}
+}
+
+// TestAttendTileFused_noTrimNearTheLastKey holds the rule FusedAttnTrimMin gives a caller: a tile whose rows all see to
+// within FusedAttnTrimMin keys of the last key has no block trimmed, so a scratch with VPart asks the matmul for exactly
+// what a scratch without it does. The tiles are cuts of a causal sweep of at most FusedAttnTrimMin rows that ends at the
+// last key, with the last key on either side of a key-block boundary. One key further and the trim fires, which is what
+// shows the count would see it.
+func TestAttendTileFused_noTrimNearTheLastKey(t *testing.T) {
+	fill := func(r *rand.Rand, i int) float32 { return float32(r.NormFloat64()) * 0.1 }
+	// outputs is how many outputs the tile asks the matmul for with a scratch that can trim and with one that cannot.
+	outputs := func(c fusedCase) (with, without int) {
+		in := c.inputs()
+		run := func(sc *FusedAttnScratch) ([]float32, int) {
+			m := newCountingMM()
+			ch := make([]float32, c.kt*c.hd)
+			if !AttendTileFused(m.mm, in.qh, in.kh, in.vBlk, ch, sc, c.kt, c.hd, c.nKeys, c.scale, in.lo, in.hi) {
+				t.Fatalf("kt=%d hd=%d nKeys=%d tail=%d: declined", c.kt, c.hd, c.nKeys, c.tail)
+			}
+			return ch, m.outputs
+		}
+		full := NewFusedAttnScratch(c.kt, c.hd)
+		a, with := run(full)
+		b, without := run(&FusedAttnScratch{SBlk: full.SBlk, Tmp: full.Tmp, Acc: full.Acc, MRun: full.MRun, LRun: full.LRun})
+		if i := firstBitDiff(a, b); i >= 0 {
+			t.Fatalf("kt=%d hd=%d nKeys=%d tail=%d: the two scratches differ at ch[%d]", c.kt, c.hd, c.nKeys, c.tail, i)
+		}
+		return with, without
+	}
+	tiles := 0
+	for _, nKeys := range []int{FusedAttnTrimMin, FusedAttnTrimMin + 1, FusedAttnKeyBlock, FusedAttnKeyBlock + 1, 1100} {
+		for _, rows := range []int{1, 16, 33, FusedAttnTrimMin} {
+			for _, kt := range []int{1, fusedRowTile, rows} {
+				kt = min(kt, rows)
+				// The tiles of kt rows cut from the sweep's last `rows` rows, the first of them and then every third: tail is
+				// the keys after a tile's last row, and the sweep's first tile has the most.
+				for tail := rows - kt; tail >= 0; tail -= 3 * kt {
+					c := fusedCase{"sweep", kt, 64, nKeys, 0, 64, 0.125, 0, fill, tail}
+					if with, without := outputs(c); with != without {
+						t.Fatalf("nKeys=%d rows=%d kt=%d tail=%d: with VPart the matmul was asked for %d outputs, without %d: a block was trimmed",
+							nKeys, rows, kt, tail, with, without)
+					}
+					tiles++
+				}
+			}
+		}
+	}
+	if tiles == 0 {
+		t.Fatal("no tile ran")
+	}
+	// The bound is tight: a row with FusedAttnTrimMin keys past it, its last visible key ending a fusedKeyAlign group, is
+	// trimmed. Without this arm the loop above could pass on a kernel that never trims.
+	edge := fusedCase{"edge", 1, 64, FusedAttnTrimMin + fusedKeyAlign, 0, 64, 0.125, 0, fill, FusedAttnTrimMin}
+	if with, without := outputs(edge); with >= without {
+		t.Fatalf("a row %d keys from the last key was not trimmed (%d outputs with VPart, %d without): the count above cannot see a trim",
+			FusedAttnTrimMin, with, without)
 	}
 }
 
@@ -461,7 +517,7 @@ func TestAttendTileFused_rowSplitInvariant(t *testing.T) {
 func TestAttendTileFused_gateSeesAnUnalignedTrim(t *testing.T) {
 	trimmed, caught := 0, 0
 	for _, c := range fusedGateCases() {
-		if c.tail < fusedTrimMin {
+		if c.tail < FusedAttnTrimMin {
 			continue
 		}
 		trimmed++
