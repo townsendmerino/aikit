@@ -73,6 +73,8 @@ type bpeBackend struct {
 	addedStrip  map[string]addedStrip // lstrip/rstrip added tokens; nil when none
 	addPrefix   bool                  // ByteLevel add_prefix_space: each segment not starting with ' ' gets one
 	unkID       int32
+	declUnkID   int32 // model.unk_token's id; meaningful only when declUnk
+	declUnk     bool  // model.unk_token is set and names a known token
 	vocabSize   int
 	prefixIDs   []int32 // RobertaProcessing: <s> before the sequence
 	suffixIDs   []int32 // ... and </s> after
@@ -306,9 +308,10 @@ type bpeJSON struct {
 		UseRegex       *bool  `json:"use_regex"`
 	} `json:"pre_tokenizer"`
 	Model struct {
-		Type   string           `json:"type"`
-		Vocab  map[string]int32 `json:"vocab"`
-		Merges []string         `json:"merges"`
+		Type     string           `json:"type"`
+		Vocab    map[string]int32 `json:"vocab"`
+		Merges   []string         `json:"merges"`
+		UnkToken *string          `json:"unk_token"`
 	} `json:"model"`
 	PostProcessor struct {
 		Type string            `json:"type"`
@@ -360,6 +363,15 @@ func parseBPETokenizer(data []byte) (*bpeBackend, error) {
 		return nil, fmt.Errorf("bpe: post_processor sep: %w", err)
 	}
 	unkID := resolveUnkID(added, raw.Model.Vocab)
+	// The declared unknown token, resolved as HF's token_to_id does: added tokens
+	// first, then the model vocab.
+	var declUnkID int32
+	declUnk := false
+	if raw.Model.UnkToken != nil {
+		if declUnkID, declUnk = added[*raw.Model.UnkToken]; !declUnk {
+			declUnkID, declUnk = raw.Model.Vocab[*raw.Model.UnkToken]
+		}
+	}
 
 	return &bpeBackend{
 		byte2rune:   bytesToUnicode(),
@@ -370,6 +382,8 @@ func parseBPETokenizer(data []byte) (*bpeBackend, error) {
 		addedStrip:  addedStrip,
 		addPrefix:   addPrefix,
 		unkID:       unkID,
+		declUnkID:   declUnkID,
+		declUnk:     declUnk,
 		vocabSize:   len(raw.Model.Vocab),
 		prefixIDs:   prefixIDs,
 		suffixIDs:   suffixIDs,
