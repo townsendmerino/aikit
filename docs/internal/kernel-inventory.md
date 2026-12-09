@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-116 entry points: 61 amd64, 55 arm64.
+119 entry points: 61 amd64, 58 arm64.
 
-## linalg (76)
+## linalg (77)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -58,6 +58,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `dotI8SDOT` | dot_i8dp_arm64.s | `dotI8` | `TestDotI8SDOT_matchesScalar` |
 | arm64 | `dotI8Tile4x4` | dot_i8_tile_arm64.s | `w8a8TileRect` | `TestW8A8TileVsSpanAB` |
 | arm64 | `dotNEON2x8` | dot2x8_arm64.s | `Dot2x8` | `TestDot2x8_equalsDot8x4` |
+| arm64 | `dotNEON2x8Fold` | dot2x8_fold_arm64.s | `dot2x8Fold` | `TestDot2x8Fold_matchesDot2x8ThenFold` |
 | arm64 | `dotNEON4` | dot_arm64.s | `dotNEON` | `TestDotF32_matchesScalar` |
 | arm64 | `dotNEON4x4` | dot_arm64.s | `dot4x4` | `TestDot4x4_matchesScalar` |
 | arm64 | `dotNEON8x4` | dot_arm64.s | `Dot8x4` | `TestDot8x4_matchesScalar` |
@@ -91,7 +92,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `unpackW4A8Row4QuadI8` | dot_w4a8_tile_arm64.s | `w4a8Row4TileSpan` | `TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row` |
 | arm64 | `w4a8LaneCorrNeg8` | dot_w4a8_fold_arm64.s | `matmulBTW4A8Row4Into` | `TestW4A8LaneCorrNeg8_matchesScalar` |
 
-## linalg/attn (22)
+## linalg/attn (24)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -113,6 +114,8 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `avAcc64NEON32` | attn_acc64_arm64.s | `avAcc64Blocks` | `TestAVAcc64NEON32_matchesGo` |
 | arm64 | `avAcc64NEON32F16` | attn_acc64_arm64.s | `avAcc64BlocksF16` | `TestAcc64F16NEON_isLoadBearing` |
 | arm64 | `avAcc64NEON8G6` | attn_acc64_group_arm64.s | `avAcc64GroupBlocks` | `TestAVAcc64NEON8G6_matchesGo` |
+| arm64 | `fusedScaleMaxNEON` | fused_softmax_arm64.s | `scaleMaxBlocks` | `TestFusedScaleMax_matchesScalarLoop` |
+| arm64 | `fusedSubNEON` | fused_softmax_arm64.s | `subBlocks` | `TestFusedSub_matchesScalarLoop` |
 | arm64 | `qkAcc64NEON16` | attn_acc64_arm64.s | `qkAcc64Keys` | `TestQKAcc64NEON16_matchesGo` |
 | arm64 | `qkAcc64NEON16F16` | attn_acc64_arm64.s | `qkAcc64KeysF16` | `TestAcc64F16NEON_isLoadBearing` |
 | arm64 | `qkAcc64NEON8G6` | attn_acc64_group_arm64.s | `qkAcc64GroupKeys` | `TestQKAcc64NEON8G6_matchesGo` |

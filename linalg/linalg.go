@@ -147,7 +147,13 @@ func resolveWidth(width int) int {
 func MatmulBT(a, b, dst []float32, M, K, N int) {
 	checkMatmulBT("MatmulBT", len(a), len(b), len(dst), M, K, N)
 	zeroSpanF32(dst[:M*N])
-	parallelCols(M*N*K, N, func(j0, j1 int) {
+	// The serial branch is taken here and not inside parallelCols: the closure a fan-out needs escapes to the heap, and a
+	// caller running many small matmuls on its own workers (an attention tile's) must not pay an allocation for each.
+	if M*N*K < parThreshold || N < 2 {
+		blockedFill(a, b, dst, M, K, N, 0, N, mBlockDefault, nBlockDefault, kBlockDefault)
+		return
+	}
+	parallelSpawnCols(N, resolveWidth(0), func(j0, j1 int) {
 		blockedFill(a, b, dst, M, K, N, j0, j1, mBlockDefault, nBlockDefault, kBlockDefault)
 	})
 }
@@ -157,11 +163,17 @@ func MatmulBT(a, b, dst []float32, M, K, N int) {
 // independent decode stream tunes its own parallelism. Same shape and numerics as
 // the package-level MatmulBT (including the M-invariance contract documented there).
 //
+// Below the Workspace's threshold it runs on the caller's goroutine and allocates nothing.
+//
 // Output contract: zeroes dst internally; do not pre-zero. Covers dst[:M*N]; it clears that span, then accumulates into it.
 func (w *Workspace) MatmulBT(a, b, dst []float32, M, K, N int) {
 	checkMatmulBT("MatmulBT", len(a), len(b), len(dst), M, K, N)
 	zeroSpanF32(dst[:M*N])
-	w.parallelCols(M*N*K, N, func(j0, j1 int) {
+	if M*N*K < w.thr() || N < 2 { // serial here, for the reason the package-level MatmulBT gives
+		blockedFill(a, b, dst, M, K, N, 0, N, mBlockDefault, nBlockDefault, kBlockDefault)
+		return
+	}
+	w.parallel(N, func(j0, j1 int) {
 		blockedFill(a, b, dst, M, K, N, j0, j1, mBlockDefault, nBlockDefault, kBlockDefault)
 	})
 }

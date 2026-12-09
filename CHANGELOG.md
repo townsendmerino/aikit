@@ -9,8 +9,16 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Added
+
+- `linalg/attn`: adds `FusedAttnScratch.VPart` (where a trimmed key block's V rows are copied; a scratch without it keeps full-width blocks, to the same bits), `(*FusedAttnScratch).CanTrim`, `(*FusedAttnScratch).Fits` and `FusedAttnScratchLen` (`#130`).
+- `linalg/attn`: exports `FusedAttnTrimMin` (64), the least a key-block trim must remove to be taken. A fold is trimmed only when that many keys lie past the widest upper bound of its rows, so a caller whose rows all see to within `FusedAttnTrimMin` keys of the last key (decode's one row, a causal sweep of at most that many rows) builds its `FusedAttnScratch` without `VPart` and loses nothing (`#131`).
+
 ### Changed
 
+- `linalg/attn`: `AttendTileFused` and `AttendTileFusedContractExp` fold 32 query rows at a time whatever the caller's tile, cut each 512-key block to the keys the folded rows can see, and on arm64 run the score scale with its running max and the max subtract in NEON (`fusedScaleMaxNEON`, `fusedSubNEON`). Output bits are unchanged. `NewFusedAttnScratch` is sized by the fold, not the tile (208 KiB at head dim 64, where a 537-row tile took 1.32 MiB). Serial, at prompt-prefill shapes: 1.43-2.36× faster on an Apple M1 Pro, 1.13-1.77× on an AMD Ryzen 9 5900XT (`#130`).
+- `linalg` (arm64): `MatmulBT`'s blocked path finishes each 2×8 column group in assembly (`dotNEON2x8Fold`: the accumulator fold, the K%4 leftover terms and the add into dst, in the order the Go loop ran them), bit-identical. Serial on an Apple M1 Pro: 1.85× at K=64, 1.50× at K=128, 1.10× at K=768, level at K≥1024 (`#130`).
+- `linalg`: `MatmulBT` and `(*Workspace).MatmulBT` allocate nothing when they run below the fan-out threshold; the fan-out's closure was built, and escaped to the heap, on every call (`#130`).
 - `linalg` (amd64, AVX-512 VNNI+VL): a batched W4A8 product (`MatmulBTW4A8*`, group 32, M >= 8) now runs two tile
   kernels built on the VNNI fold where it ran `dotW4A8FoldAVX512VNNI` once per output: `dotW4A8Tile16PairVNNI`
   (sixteen activation rows as eight ZMM row pairs, read from a packed tile biased to unsigned, against weight rows
