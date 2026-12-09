@@ -189,7 +189,11 @@ duplication. One deduplication earns immediate work; the rest is gated (§2).
    vectors.
 3. **Windows real mmap** — trigger: a sizable Windows consumer.
 4. **x86 tail (VNNI W4A8, AVX-512)** — trigger: Zen 4+/Cascade Lake+ access
-   (cloud c7i/c7a spot remains the cheap unblock); bundle both.
+   (cloud c7i/c7a spot remains the cheap unblock); bundle both. Built so
+   far, each timed on a cloud Xeon only: the per-row VNNI W4A8 kernel
+   (2026-08) and the batched W4A8 tiles (`w4a8TileRowsVNNI`, 2026-12).
+   Batched W8A8 on a VNNI core still runs the per-dot kernel
+   (`w8a8TileRect` declines there).
 5. **`GOEXPERIMENT=simd` migration** — trigger: archsimd ships arm64 AND
    graduates (amd64-only + gated as of June 2026; arm64/SVE on dev.simd for
    Go 1.27). Then re-spike; within ~10% of hand asm ⇒ migrate, delete `.s`.
