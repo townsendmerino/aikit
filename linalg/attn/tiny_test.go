@@ -191,6 +191,7 @@ func tmAttnAdapters() []kernreg.Adapter {
 					sc = &FusedAttnScratch{
 						SBlk: kernreg.Put(p, "SBlk", sc.SBlk), Tmp: kernreg.Put(p, "Tmp", sc.Tmp),
 						Acc: kernreg.Put(p, "Acc", sc.Acc), MRun: kernreg.Put(p, "MRun", sc.MRun), LRun: kernreg.Put(p, "LRun", sc.LRun),
+						VPart: kernreg.Put(p, "VPart", sc.VPart),
 					}
 					ok = attend(linalg.MatmulBT, qh, kh, vBlk, ch, sc, t.kt, t.hd, t.nKeys, 0.125, lo, hi)
 				})
@@ -222,7 +223,7 @@ func tmAttnAdapters() []kernreg.Adapter {
 	}
 	fLabel := func(i int) string {
 		f := fs[i]
-		return fmt.Sprintf("scratch(kt=%d hd=%d).fits(kt=%d hd=%d)", f.kt0, f.hd0, f.kt, f.hd)
+		return fmt.Sprintf("scratch(kt=%d hd=%d).Fits(kt=%d hd=%d)", f.kt0, f.hd0, f.kt, f.hd)
 	}
 
 	// NewFusedAttnScratch over rows (kt) and cols (hd), as tiny_other's toRC.
@@ -282,18 +283,42 @@ func tmAttnAdapters() []kernreg.Adapter {
 				var out []any
 				r := kernreg.Refused(func() {
 					f := NewFusedAttnScratch(s.rows, s.red)
-					out = []any{len(f.SBlk), len(f.Tmp), len(f.Acc), len(f.MRun), len(f.LRun), f.fits(s.rows, s.red)}
+					out = []any{len(f.SBlk), len(f.Tmp), len(f.Acc), len(f.MRun), len(f.LRun), len(f.VPart), f.Fits(s.rows, s.red)}
 				})
 				return tmResult(r, out...)
 			},
 		},
 		{
-			Symbol: "FusedAttnScratch.fits", Lengths: shapeIndices(len(fs)), Label: fLabel,
+			Symbol: "FusedAttnScratchLen", Lengths: shapeIndices(len(rc)), Label: shapeLabels(rc),
+			Call: func(_ *kernreg.Placer, i int) any {
+				s := rc[i]
+				var n int
+				r := kernreg.Refused(func() { n = FusedAttnScratchLen(s.rows, s.red) })
+				return tmResult(r, n)
+			},
+		},
+		{
+			Symbol: "FusedAttnScratch.Fits", Lengths: shapeIndices(len(fs)), Label: fLabel,
 			Call: func(_ *kernreg.Placer, i int) any {
 				f := fs[i]
 				var ok bool
-				r := kernreg.Refused(func() { ok = NewFusedAttnScratch(f.kt0, f.hd0).fits(f.kt, f.hd) })
+				r := kernreg.Refused(func() { ok = NewFusedAttnScratch(f.kt0, f.hd0).Fits(f.kt, f.hd) })
 				return tmResult(r, ok)
+			},
+		},
+		{
+			// CanTrim over the same pairs: a scratch built for head dim hd0, asked about hd, with and without its VPart.
+			Symbol: "FusedAttnScratch.CanTrim", Lengths: shapeIndices(len(fs)), Label: fLabel,
+			Call: func(_ *kernreg.Placer, i int) any {
+				f := fs[i]
+				var with, without bool
+				r := kernreg.Refused(func() {
+					sc := NewFusedAttnScratch(f.kt0, f.hd0)
+					with = sc.CanTrim(f.hd)
+					sc.VPart = nil
+					without = sc.CanTrim(f.hd)
+				})
+				return tmResult(r, with, without)
 			},
 		},
 	}

@@ -40,6 +40,12 @@ On top of the dot kernels, `linalg` provides:
   computes each dot in `Dot8x4`'s accumulation order (bit-identical), so the blocked
   GEMM differs from the naive span only by f32 reassociation; `MatmulBTAcc64` stays
   f64-exact. Column shards are 8-aligned, so `SetParallelWidth` stays numerically inert.
+  `blockedFill` enters the kernel through `dot2x8Fold` (arm64: `dotNEON2x8Fold`), which
+  takes one a-row pair across a whole strip of 8-column groups and finishes each group
+  in assembly: the fold of its 16 four-lane accumulators, the K%4 leftover terms and the
+  add into dst, in the order the Go loop it replaced ran them, so the bits are the same.
+  At K=768 that epilogue is small beside the k-loop; at an attention head's K (64-128)
+  it was a third to almost half of the call (follow-up 15).
   At **K≥2048** the blocked path (arm64) first **packs** each 8-row b-group into a
   contiguous low-stride buffer (`packedFill`): at large K the simultaneously-read b-rows
   are K·4 bytes apart and collide in L1 cache sets, so packing them ~kBlock apart kills
@@ -123,6 +129,15 @@ tolerance. Tests assert exact equality.
   that work:** on `apple-m1pro` `dotNEON2x8` is at ~95% of FMLA peak, so the f32 kernel
   is compute-bound and no load-reduction lever helps here even where the amd64 analysis
   said it would (perf-dead-ends §2).
+- **2026-12 prompt-prefill audit (goinfer's f32 attention path).** The "~95% of FMLA
+  peak" figure above is the K=768 figure. At the K an attention head gives the same
+  kernel (K = head dim, 64-128) the f32 matmul ran at 18-26 GMAC/s serial against 36
+  at K=512, because the per-call epilogue ran in Go; two of the softmax's passes were
+  scalar; and the fused attention tile around them kept a megabyte score block per
+  caller tile and computed keys a causal row masks. All of it is fixed bit-identically
+  (follow-up 15): the fused tile is **1.4-2.4× faster** serial at prefill shapes on an
+  Apple M1 Pro, 16 GB, and goinfer's 3,900-token prefill of a 0.5B model is 1.33×
+  faster from this side alone.
 - **`ann.FlatI8.EnableGPUShardSplit` (CPU∥GPU shard-split QueryBatch) — shipped
   2026-08-20, real win bounded and share/box/scale-dependent, NOT the ~1.5-1.7×
   the whole-corpus throughput ratio implied.** Follow-on from the July 2026 GPU
@@ -1096,6 +1111,157 @@ the checkpoint is absent (CI), and run when `testdata/encoder-model` is present.
     `docs/prompts/simd-elementwise-autoresearch.md`'s STATUS block for the
     stop record.
 
+15. **Fused attention tile at prompt-prefill shapes — ✅ DONE 2026-12-08,
+    bit-identical; the schedule is portable, the three kernels are arm64.**
+    goinfer's f32 prefill attention calls `attn.AttendTileFused` once per
+    (head, query tile) with a serial `MatmulBT`. An audit of a prompt's time
+    on an Apple M1 Pro (16 GB) put attention at 63% of a 3,900-token prefill
+    of a 0.5B model, and the tile at 9-14 ns per visible score at head dim 64,
+    where its two matmuls at their K=512 rate account for 3.4. Five causes,
+    none of them the kernel's FMLA loop:
+
+    - **`dotNEON2x8`'s epilogue ran in Go.** Per (a-row pair, 8 columns) call:
+      store 16 four-lane accumulators, fold them with 48 scalar adds, finish
+      the K%4 terms, add into dst. At K=64 that is 16 loop iterations against
+      64 scalar loads and 48 dependent adds. `dotNEON2x8Fold`
+      (`dot2x8_fold_arm64.s`) runs the whole strip of groups for a row pair
+      and does the fold as a 4×4 transpose and three vector adds per row, the
+      leftover terms as fused multiply-adds in k order, and the dst add as two
+      vector adds: `((l0+l1)+l2)+l3`, then the leftovers, then `dst +=`, which
+      is the Go loop's order exactly (`TestDot2x8Fold_matchesDot2x8ThenFold`;
+      its break-it-first sees a pairwise fold on 186 of 228 cases and a
+      rounded leftover product on 80). Serial `MatmulBT`, GMAC/s, old tree
+      against new on 10 interleaved pairs:
+
+      | shape (M·K·N) | before | after | |
+      |---|---|---|---|
+      | 512·64·512 (QKᵀ, hd 64) | 18.4 | 34.1 | 1.85× |
+      | 32·96·512 (QKᵀ, hd 96) | 23.5 | 38.3 | 1.63× |
+      | 32·128·512 (QKᵀ, hd 128) | 26.3 | 39.4 | 1.50× |
+      | 32·512·64 (scores·V) | 36.6 | 41.8 | 1.14× |
+      | 128·768·768 | 37.4 | 41.1 | 1.10× |
+      | 128·770·768 (K%4 = 2) | 32.3 | 40.3 | 1.25× |
+      | 8·1536·1536 | 29.0 | 31.6 | 1.09× |
+      | 128·1024·1024 | 41.6 | 41.8 | 1.00× |
+      | 128·3072·768 (packed path) | 33.8 | 33.8 | 1.00× |
+
+      Every shape below K=1024 is faster on 9 or 10 of its 10 pairs; at
+      K≥1024 the k-loop is the whole call and the two trees are level.
+
+    - **Two of the softmax's four passes were scalar.** The exponential
+      already replays `math.Exp` four lanes at a time (`softmaxExpNEON`).
+      The score scale with its running max, and the max subtract, were Go
+      loops; they are `fusedScaleMaxNEON` (widen to f64, multiply, narrow,
+      `FMAXNM`) and `fusedSubNEON`. The scalar loop keeps the FIRST zero's
+      sign when a segment's max is zero and a vector max does not, so
+      `scaleMaxAcc64` rescans for it in that one case
+      (`TestFusedScaleMax_matchesScalarLoop` sees the kernel's own answer
+      differ on 24 zero-max rows).
+    - **A causal tile paid for keys it masks.** A 512-key block is now cut to
+      the widest upper bound of the rows being folded, rounded up to
+      `fusedKeyAlign` = 16 so a kept column stays in the vector body and lane
+      it was in. A dropped AV term is a zero score times a finite V. The cut
+      block's V rows are copied side by side into `FusedAttnScratch.VPart`
+      (the block-major layout is `[hd, 512]`, and a narrower block needs
+      `[hd, n]`); a scratch without `VPart` keeps full-width blocks, to the
+      same bits, and the kernel never allocates
+      (`TestAttendTileFused_trimNeedsVPartAndNeverAllocates`). Break-it-first:
+      an unaligned cut is caught on 37 of 64 trimmed gate cases
+      (`TestAttendTileFused_gateSeesAnUnalignedTrim`). The caller cannot get
+      this by passing shorter tiles, because the kernel computed whole
+      512-key blocks whatever its rows could see: goinfer's row-tile knob at
+      32 or 64 measured within noise at 512 tokens.
+    - **The score block was not resident.** The tile is the caller's (goinfer:
+      537-1,024 rows), so the "resident" score block was 1-2 MB: written by
+      QKᵀ, rewritten by the softmax and read again by scores·V out of L2.
+      `attendTileFused` now folds `fusedRowTile` = 32 rows at a time whatever
+      the tile's height: 64 KiB of scores, and `MatmulBT`'s own row block.
+      Rows are independent and `MatmulBT` is M-invariant
+      (`TestMatmulBT_MConsistent`), so the split cannot show in the bits
+      (`TestAttendTileFused_rowSplitInvariant`).
+    - **A serial `MatmulBT` allocated on every call.** The closure built for
+      the column fan-out escaped to the heap even when the call ran on the
+      caller's goroutine. Folding 32 rows at a time calls the matmul about 16
+      times as often, and goinfer's heap statistics showed it: mallocs per
+      3,900-token prefill went from 44 thousand to 379 thousand. `MatmulBT`
+      and `Workspace.MatmulBT` now take the serial branch before the closure
+      exists (`TestMatmulBT_serialPathAllocatesNothing`), and the same
+      prefill makes 16 thousand.
+
+    `BenchmarkAttendTileFused_prefill`, serial, ms per tile, old tree against
+    new on 10 interleaved pairs, every shape faster on all 10 (`kt` rows at
+    position `pos` of an `nk`-key prefix):
+
+    | shape | before | after | |
+    |---|---|---|---|
+    | hd 64, nk 3,900, last 512 rows | 17.16 | 10.74 | 1.60× |
+    | hd 64, nk 3,900, rows 2,304-2,815 | 12.98 | 7.57 | 1.71× |
+    | hd 64, nk 2,048, first 1,024 rows | 7.55 | 3.20 | 2.36× |
+    | hd 64, nk 512, all rows | 1.89 | 0.85 | 2.24× |
+    | hd 128, nk 3,900, last 512 rows | 23.76 | 16.60 | 1.43× |
+    | hd 128, nk 512, all rows | 2.77 | 1.35 | 2.05× |
+    | hd 96, nk 512, all rows | 2.31 | 1.09 | 2.11× |
+
+    **How much each cause weighs.** The benchmark's `f64exp-untiled` arm runs
+    the new kernels on whole caller tiles with full-width blocks, so it
+    isolates the schedule (the row fold and the trim together). Against it
+    the shipped tile is 1.01× on a long prompt's last rows (10.84 → 10.74 ms),
+    1.09× mid-prefix, 1.52× on a chunk's first 1,024 rows and 1.46× at a
+    512-token prompt; 1.03× and 1.51× at head dim 128. So on this machine the
+    trim is the schedule's gain and residency is worth a few percent (its L2
+    holds a megabyte score block), and on a long prompt's late rows the
+    kernels are the whole gain: by the matmul rates above, about half from
+    the assembly fold and half from the two softmax kernels. Residency is
+    worth more where L2 is small: on an AMD Ryzen 9 5900XT (512 KiB a core)
+    the schedule alone, with no kernel change, is 1.14× on full blocks (below).
+
+    Output bits are unchanged, old tree against new, over 288 fused cases and
+    1,512 `MatmulBT` shapes on arm64 and on amd64, and against the frozen
+    reference (`TestAttendTileFused_bitIdenticalToGoinferRef`, which now also
+    runs tiles that end mid-prefix and tiles taller than one fold).
+    `NewFusedAttnScratch` is sized by the fold, not the tile: 208 KiB at hd 64
+    whatever `kt`, where a 537-row tile took 1.32 MiB.
+
+    **What is left in the tile, and why it stays.** At hd 64 a score now costs
+    5.8-6.4 ns: QKᵀ about 2.0, scores·V 1.6, the exponential 1.6, the rest
+    0.6. The exponential is bound by its bit contract (f64 `math.Exp` replayed
+    term for term, with a divide and a serial f64 sum); a fused f32 softmax
+    would take about a fifth off the tile and would change every
+    fast-attention output, which is the consumer's decision and not a
+    cleanup. QKᵀ at K=64 runs at 34 GMAC/s against 41 at K=512; an
+    outer-product kernel closes that and changes the lane order, so it
+    changes the bits too (and is perf-dead-ends §2.1 for other reasons).
+
+    **`AttendTileFusedContractExp` is now the slower entry on arm64.** It
+    shares the tile's schedule and matmul and gained 1.25-1.90×, but its f32
+    scale-and-max pass and its serial f64 sum are still scalar Go, so it runs
+    behind `AttendTileFused` (13.98 against 10.74 ms on the long prompt's
+    last rows, 1.07 against 0.85 ms at 512 keys). Its callers (goinfer's
+    vision towers) chose it when it was the faster one; moving them changes
+    their output bits, so it is their decision. On amd64 it is still 1-4%
+    ahead.
+
+    **amd64** takes the schedule (row fold, key-block trim) and the
+    allocation fix, and keeps its own matmul kernel (`blockRows3x4`) and the
+    scalar softmax passes. On an AMD Ryzen 9 5900XT, serial, old tree against
+    new, all faster on 10 of 10 pairs:
+
+    | shape | before | after | |
+    |---|---|---|---|
+    | hd 64, nk 3,900, last 512 rows | 16.73 | 14.73 | 1.14× |
+    | hd 64, nk 3,900, rows 2,304-2,815 | 13.02 | 10.37 | 1.25× |
+    | hd 64, nk 2,048, first 1,024 rows | 7.78 | 4.41 | 1.77× |
+    | hd 64, nk 512, all rows | 2.04 | 1.19 | 1.72× |
+    | hd 128, nk 3,900, last 512 rows | 21.36 | 18.92 | 1.13× |
+    | hd 128, nk 512, all rows | 2.60 | 1.59 | 1.64× |
+    | hd 96, nk 512, all rows | 2.35 | 1.39 | 1.69× |
+
+    The short-K gap is there too and is not closed: its f32 matmul runs at
+    13.5-16.1 GMAC/s at K=64 (19.7 at K=96, 26.1 at K=128) against 43-47 at
+    K=512, the same per-group call and reduce cost that the arm64 fold
+    removes. An AVX2 strip-fold kernel and AVX2 forms of the two softmax
+    kernels are the open follow-up.
+
 GPU follow-ups (resident buffers, tiled kernel, batch-tiling) are **goinfer's** —
 see `goinfer/gpu` and goinfer's perf docs.
 
@@ -1160,6 +1326,9 @@ linalg/linalg.go                                Dot*/MatmulBT + SetParallelThres
 linalg/quant.go                                 Q8/Q4/W8A8 matmuls (+ Into/Batch)
 linalg/dequant_i8.go, dequant_i8_{arm64.s,amd64.go}  bulk int8→f32 widen (item 22a)
 linalg/matmul_blocked.go, matmul_blocked_q8.go  packed f32 GEMM + fused-widen Q8 (22b)
+linalg/dot2x8_fold_{arm64.go,arm64.s,generic.go} 2×8 strip kernel with the fold, leftovers and dst add inside (15)
+linalg/attn/fusedattn.go                        fused attention tile: row fold, key-block trim (15)
+linalg/attn/fused_softmax{,_arm64,_other}.go, fused_softmax_arm64.s  score scale + max, max subtract (15)
 linalg/workspace.go                             reusable scratch (pool.go was pulled — dead-ends §8.1)
 linalg/hamming_arm64.{go,s}, hamming.go, hamming_other.go  NEON Hamming (words==4/12) + generic
 linalg/{dot,dot_amd64,width,quant,batch}_test.go   kernel/parity/bench tests

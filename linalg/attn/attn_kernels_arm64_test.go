@@ -44,6 +44,18 @@ func attnAdapters() []kernreg.Adapter {
 				done, sum, declined := softmaxExpNEON(ptr(row), n4, 0, 0)
 				return []any{row, done, sum, declined}
 			}},
+		{Symbol: "fusedScaleMaxNEON", Lengths: []int{0, 1, 2, 3, 5, 8},
+			Call: func(p *kernreg.Placer, n4 int) any {
+				row := kernreg.Put(p, "row", seqF32(4*n4, 3))
+				m := fusedScaleMaxNEON(ptr(row), n4, 0.125)
+				return []any{row, m}
+			}},
+		{Symbol: "fusedSubNEON", Lengths: []int{0, 1, 2, 3, 5, 8},
+			Call: func(p *kernreg.Placer, n4 int) any {
+				row := kernreg.Put(p, "row", seqF32(4*n4, 3))
+				fusedSubNEON(ptr(row), n4, 2.5)
+				return row
+			}},
 		{Symbol: "avAcc64NEON32", Lengths: shapeIndices(len(av)),
 			Call: func(p *kernreg.Placer, i int) any { return avCall(av[i], p, false) }},
 		{Symbol: "avAcc64NEON32F16", Lengths: shapeIndices(len(av)),
