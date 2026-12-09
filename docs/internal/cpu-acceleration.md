@@ -1167,7 +1167,11 @@ the checkpoint is absent (CI), and run when `testdata/encoder-model` is present.
       same bits, and the kernel never allocates
       (`TestAttendTileFused_trimNeedsVPartAndNeverAllocates`). Break-it-first:
       an unaligned cut is caught on 37 of 64 trimmed gate cases
-      (`TestAttendTileFused_gateSeesAnUnalignedTrim`). The caller cannot get
+      (`TestAttendTileFused_gateSeesAnUnalignedTrim`). A trim is taken only
+      when it drops at least `FusedAttnTrimMin` = 64 keys, so rows that see to
+      within 64 keys of the last key are never trimmed and their scratch needs
+      no `VPart`: decode's one row, a sweep of at most 64 rows
+      (`TestAttendTileFused_noTrimNearTheLastKey`). The caller cannot get
       this by passing shorter tiles, because the kernel computed whole
       512-key blocks whatever its rows could see: goinfer's row-tile knob at
       32 or 64 measured within noise at 512 tokens.

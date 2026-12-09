@@ -64,10 +64,16 @@ const fusedRowTile = 32
 // MatmulBT kernels, 16 leaves room for a 16-lane one.
 const fusedKeyAlign = 16
 
-// fusedTrimMin is the least a trim must remove from a key block to be taken. A trimmed block's V
+// FusedAttnTrimMin is the least a trim must remove from a key block to be taken. A trimmed block's V
 // rows are copied next to each other (FusedAttnScratch.VPart); below this the copy costs what the
 // narrower matmuls save.
-const fusedTrimMin = 64
+//
+// So a fold is trimmed only when at least FusedAttnTrimMin keys lie past the widest upper bound of
+// its rows. A caller whose rows all see to within FusedAttnTrimMin keys of the last key (decode's
+// one row; a causal sweep of no more than FusedAttnTrimMin rows, however it is cut into tiles) never
+// has a block trimmed, and can build its scratch without VPart for the same speed
+// (TestAttendTileFused_noTrimNearTheLastKey).
+const FusedAttnTrimMin = 64
 
 // FusedAttnScratch holds the per-worker buffers AttendTileFused needs. Every buffer is used as a
 // PREFIX slice, so a larger one is always acceptable — that is what lets a pool slot be reused
@@ -75,7 +81,8 @@ const fusedTrimMin = 64
 //
 // VPart holds a trimmed key block's V rows, hd*FusedAttnKeyBlock floats at most. It is optional: a
 // scratch built without it (a struct literal of the other five) still fits, and its key blocks are
-// then not trimmed, which costs time on a causal tile and changes no output.
+// then not trimmed, which costs time on a causal tile and changes no output. Where no block can be
+// trimmed (FusedAttnTrimMin) it is never read, and leaving it out saves its memory for nothing lost.
 type FusedAttnScratch struct {
 	SBlk, Tmp, Acc, MRun, LRun []float32
 	VPart                      []float32
@@ -128,7 +135,7 @@ type fusedOpts struct {
 }
 
 func fusedDefaults(contractExp bool) fusedOpts {
-	return fusedOpts{contractExp: contractExp, rowTile: fusedRowTile, keyAlign: fusedKeyAlign, trimMin: fusedTrimMin}
+	return fusedOpts{contractExp: contractExp, rowTile: fusedRowTile, keyAlign: fusedKeyAlign, trimMin: FusedAttnTrimMin}
 }
 
 // AttendTileFused computes one query tile's attention into ch, keeping the score block resident.

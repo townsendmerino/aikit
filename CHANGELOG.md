@@ -12,6 +12,7 @@ excluded from that promise and may change in any release until it graduates.
 ### Added
 
 - `linalg/attn`: adds `FusedAttnScratch.VPart` (where a trimmed key block's V rows are copied; a scratch without it keeps full-width blocks, to the same bits), `(*FusedAttnScratch).CanTrim`, `(*FusedAttnScratch).Fits` and `FusedAttnScratchLen` (`#130`).
+- `linalg/attn`: exports `FusedAttnTrimMin` (64), the least a key-block trim must remove to be taken. A fold is trimmed only when that many keys lie past the widest upper bound of its rows, so a caller whose rows all see to within `FusedAttnTrimMin` keys of the last key (decode's one row, a causal sweep of at most that many rows) builds its `FusedAttnScratch` without `VPart` and loses nothing (`#131`).
 
 ### Changed
 
