@@ -53,6 +53,11 @@ type Tokenizer struct {
 	// non-nil, the public methods dispatch to it. See tokenize_bpe.go.
 	bpe *bpeBackend
 
+	// declUnkID and declUnk are the unknown token tokenizer.json's model declares;
+	// see UnknownID. unkID is what the backend emits and keeps its own rules.
+	declUnkID int32
+	declUnk   bool
+
 	// wp memoizes wordPiece(word) → ids (the WordPiece path only; nil for uni/bpe).
 	// Immutable vocab ⇒ pure function ⇒ safe to cache; ~98% of calls repeat.
 	wp *wpCache
@@ -220,7 +225,7 @@ func parseTokenizer(data []byte) (*Tokenizer, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &Tokenizer{uni: uni, unkID: uni.unkID}, nil
+		return &Tokenizer{uni: uni, unkID: uni.unkID, declUnkID: uni.unkID, declUnk: true}, nil
 	}
 	// Byte-level BPE (GPT-2 / RoBERTa family, e.g. granite-embedding-english).
 	if isBPETokenizer(probe.Model.Type) {
@@ -228,7 +233,7 @@ func parseTokenizer(data []byte) (*Tokenizer, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &Tokenizer{bpe: bpe, unkID: bpe.unkID}, nil
+		return &Tokenizer{bpe: bpe, unkID: bpe.unkID, declUnkID: bpe.declUnkID, declUnk: bpe.declUnk}, nil
 	}
 
 	var raw tokenizerJSON
@@ -287,6 +292,8 @@ func parseTokenizer(data []byte) (*Tokenizer, error) {
 		addedTokens:      added,
 		addedKeys:        addedKeys,
 		unkID:            unkID,
+		declUnkID:        unkID,
+		declUnk:          true,
 		continuingPrefix: prefix,
 		maxCharsPerWord:  maxChars,
 		cleanText:        raw.Normalizer.CleanText,
@@ -471,6 +478,17 @@ func (t *Tokenizer) VocabSize() int {
 
 // UnkID is the integer ID of the [UNK] token.
 func (t *Tokenizer) UnkID() int32 { return t.unkID }
+
+// UnknownID reports the id of the unknown token that tokenizer.json's model
+// declares: model.unk_token for WordPiece and BPE, model.unk_id for Unigram. ok is
+// false when the model declares none (a BPE model whose unk_token is null or names
+// a token that is in neither the vocab nor added_tokens), and id is then 0.
+//
+// It differs from UnkID for BPE only: UnkID looks up the literal "<unk>" and
+// returns 0 when there is none, so it cannot tell "absent" from id 0. A caller
+// that must treat the unknown token specially (embed.StaticModel leaves it out of
+// pooling, as Model2Vec does) uses UnknownID.
+func (t *Tokenizer) UnknownID() (id int32, ok bool) { return t.declUnkID, t.declUnk }
 
 // SpecialID returns the ID of an added-token literal (e.g. "[CLS]",
 // "[SEP]", "[PAD]"). Returns (0, false) if the literal isn't in the
