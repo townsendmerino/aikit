@@ -7,7 +7,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"github.com/townsendmerino/aikit/ann"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // randUnit builds n random L2-normalized dim-vectors (the FlatI8 invariant).

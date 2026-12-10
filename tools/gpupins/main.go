@@ -1,6 +1,7 @@
 // Command gpupins keeps the four GPU backend modules that stay in aikit (gpu/anncuda, gpu/annmetal, gpu/enccuda,
 // gpu/encmetal) frozen (owner decision SD2 of 2026-10-26): each must `require github.com/townsendmerino/aikit/gpu` at the
-// latest gpu/v0.35.x tag, and `require github.com/townsendmerino/aikit` at frozenRoot, the tag they were frozen at. They
+// latest gpu/v0.35.x tag, and `require github.com/townsendmerino/aikit/v2` at frozenRoot, the tag they are frozen at (v1.75.0
+// until their port to /v2, decided 2026-12-09). They
 // no longer track the newest root tag, so a root require that moves is a FAIL, not drift for --fix to follow.
 //
 // The four tower backends (gpu/qwencuda, gpu/qwenmetal, gpu/visioncuda, gpu/visionmetal) moved into goinfer and were
@@ -31,7 +32,7 @@ import (
 )
 
 const (
-	rootMod = "github.com/townsendmerino/aikit"
+	rootMod = "github.com/townsendmerino/aikit/v2"
 	gpuMod  = "github.com/townsendmerino/aikit/gpu"
 )
 
@@ -57,7 +58,7 @@ var reGpuTag = regexp.MustCompile(`^gpu/v0\.35\.\d+$`)
 
 // frozenRoot is the root aikit tag the four backends require since SD2 froze them. Changing it is a decision of the
 // owner's, the same as SD2 itself, not a release step.
-const frozenRoot = "v1.75.0"
+const frozenRoot = "v2.1.0"
 
 func main() { os.Exit(run(os.Args[1:])) }
 

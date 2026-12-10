@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/townsendmerino/aikit/ann"
 	gpu "github.com/townsendmerino/aikit/gpu"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // randUnit builds n random L2-normalized dim-vectors (the FlatI8 invariant).

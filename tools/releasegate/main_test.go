@@ -63,13 +63,13 @@ func TestFilterExperimental_dropsListedSymbol(t *testing.T) {
 // TestFilterExperimental_dropsListedMember confirms an Experimental MEMBER on an otherwise
 // Hard-tier type is dropped without exempting the type's other members — the exact
 // "listing one member never exempts the rest of its type" property the doc comment states,
-// using experimentalMembers's real "embed" entry.
+// using experimentalMembers's real "safetensors" entry.
 func TestFilterExperimental_dropsListedMember(t *testing.T) {
 	in := strings.Join([]string{
 		"- (*SafetensorsFile).ReleaseTensors: removed",
 		"- (*SafetensorsFile).Close: removed", // a DIFFERENT method on the same Hard-tier type — must survive
 	}, "\n")
-	got := filterExperimental(in, "embed")
+	got := filterExperimental(in, "safetensors")
 	if strings.Contains(got, "ReleaseTensors") {
 		t.Errorf("filterExperimental kept an experimental member's line:\n%s", got)
 	}

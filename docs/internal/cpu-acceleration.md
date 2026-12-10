@@ -4,11 +4,10 @@ How aikit's pure-Go compute is accelerated, where it lives, how to test it, and
 the open micro-kernel follow-ups. Internal/maintainer notes — the user-facing
 story is the README + godoc.
 
-> **GPU is goinfer's now.** The WebGPU backend (`encoder/gpu`) was removed from
-> aikit in the v0.4.0 split — it carries the cgo `webgpu` dependency, which the
-> core deliberately excludes. GPU matmul lives in `goinfer/gpu` behind the
-> `encoder.Backend` seam; aikit ships only the pure-Go CPU backend. This doc is
-> CPU/SIMD only.
+> **This doc is CPU/SIMD only.** The WebGPU backend left aikit in the v0.4.0 split
+> (it carries the cgo `webgpu` dependency, which the core excludes) and lives in
+> `goinfer/backend/webgpu`. aikit's native Metal/CUDA backends are the `gpu/`
+> modules.
 
 ---
 
@@ -27,9 +26,8 @@ by build tag + runtime CPU detection:
 On top of the dot kernels, `linalg` provides:
 - `Dot`, `Dot4x4`, `Dot8x4`, `Dot2x8`, `MatmulBT` (f32 column-parallel),
   `MatmulBTInto` (serial). **`MatmulBT`/`MatmulBTInto` are cache + register blocked**
-  (`matmul_blocked.go`: 32×32×768 tiles over the Dot8x4/Dot2x8 kernels) above an
-  M·K·N threshold; below it they keep the naive dot-per-output span (small matmuls
-  like attention QKᵀ don't want the tiling prologue). This blocked GEMM is the single
+  (`matmul_blocked.go`: 32×32×768 tiles over the Dot8x4/Dot2x8 kernels) at every M; the
+  small-shape naive span was removed so a result does not depend on M. This blocked GEMM is the single
   shared home — the encoder's transformer matmuls and other kit consumers route
   through it (it was hoisted out of the encoder once the un-blocked `MatmulBT`, which
   re-streamed `b` per a-row, measured ~7% of peak at prefill shapes). `Dot2x8` (arm64
@@ -89,7 +87,7 @@ On top of the dot kernels, `linalg` provides:
   hands the shards out from an atomic counter rather than one fixed slice each.)
 
 **2. `encoder/` — the encoder's matmul orchestration.** `encoder/linalg.go` is now
-thin: `matmulBTInto` dispatches small shapes to a naive in-package loop and large ones
+thin: `matmulBTInto` hands the work
 to `linalg.MatmulBTInto` (the shared blocked GEMM), with a lone-forward row-parallel
 path (`parallel.go`, each worker calling `linalg.MatmulBTInto` on its row block). The
 tiling + register kernels moved to `linalg`;
@@ -1381,10 +1379,13 @@ the integer sub-scales, convert to float once per 256-superblock) beats the curr
 path (dequant→int8-requant→`MatmulBTW8A8`, which at decode is just W8A8 over the resident
 int8 weight) by **≥1.3× at M=1**. It cannot, for Q6_K — provably.
 
+**Since then** the Q5_K and Q6_K `WeightMat` kinds (`WrapQ5K`, `WrapQ6K`) shipped in v1.78.0;
+the result below is the record of the original gate.
+
 **What was built and validated** (kept in `linalg/kquant*.go`, Experimental tier, tested and
 correct, but deliberately **not wired into `WeightMat`**): `QuantizeActQ8K` (per-256-block
 int8 + f32 scale + exact per-16 bsums); `unpackQ6K`/`unpackQ4K`, bit-identical to
-`embed/gguf.go`'s dequant (drift-guarded, `TestKQuantUnpackMatchesEmbed`); scalar
+the dequant now in `gguf/` (drift-guarded, `TestKQuantUnpackMatchesEmbed`); scalar
 integer-accum dots; and an SDOT path (`dotPartials16SDOT`, one Go→asm crossing per superblock)
 bit-exact against the scalar reference. So the arithmetic half works and is fast.
 
@@ -1435,7 +1436,7 @@ linalg/dot2x8_fold_{arm64.go,arm64.s,generic.go} 2×8 strip kernel with the fold
 linalg/attn/fusedattn.go                        fused attention tile: row fold, key-block trim (15)
 linalg/attn/fused_softmax{,_arm64,_other}.go, fused_softmax_arm64.s  score scale + max, max subtract (15)
 linalg/workspace.go                             reusable scratch (pool.go was pulled — dead-ends §8.1)
-linalg/hamming_arm64.{go,s}, hamming.go, hamming_other.go  NEON Hamming (words==4/12) + generic
+linalg/bitvec/hamming*.{go,s}                 NEON Hamming (words==4/12) + generic
 linalg/{dot,dot_amd64,width,quant,batch}_test.go   kernel/parity/bench tests
 late/late.go                                    MaxSim: Dot8x4 doc-batching + arm64 Dot2x8 query-pairing
 encoder/linalg.go, linalg_q8.go                 encoder's cache-blocked matmul (uses linalg.Dot*)

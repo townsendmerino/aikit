@@ -36,7 +36,7 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/townsendmerino/aikit/ann"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 func main() {

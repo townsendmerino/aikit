@@ -4,20 +4,18 @@ All notable changes to `aikit` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html): see
 [README.md](README.md#stability-tiers) for the two-tier split — the Hard tier
-follows semver (no breaking change before a v2.0), the Experimental tier is
+follows semver (no breaking change before a v3.0), the Experimental tier is
 excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
-### Added
-
-- `linalg/attn`: adds `FusedAttnScratch.VPart` (where a trimmed key block's V rows are copied; a scratch without it keeps full-width blocks, to the same bits), `(*FusedAttnScratch).CanTrim`, `(*FusedAttnScratch).Fits` and `FusedAttnScratchLen` (`#130`).
-- `linalg/attn`: exports `FusedAttnTrimMin` (64), the least a key-block trim must remove to be taken. A fold is trimmed only when that many keys lie past the widest upper bound of its rows, so a caller whose rows all see to within `FusedAttnTrimMin` keys of the last key (decode's one row, a causal sweep of at most that many rows) builds its `FusedAttnScratch` without `VPart` and loses nothing (`#131`).
-- `tokenizer`: adds `(*Tokenizer).UnknownID`, the id of the unknown token `tokenizer.json`'s model declares (`model.unk_token` for WordPiece and BPE,
-  `model.unk_id` for Unigram) and whether it declares one. `UnkID` is unchanged; for BPE it returns 0 both for id 0 and for no `<unk>` at all.
-
 ### Changed
 
+- `gpu/anncuda`, `gpu/annmetal`, `gpu/enccuda` and `gpu/encmetal` build against `aikit/v2` (frozen at v2.1.0), so
+  their backends register with the v2 `ann` and `encoder` packages. Not yet tagged: the device tests are hand-run.
+- `safetensors` and `tokenizer` are Hard tier again, as their API was while it lived in `embed`, and
+  `tools/releasegate` checks them. The mmap openers and the `Tensor` and `ReleaseTensors` members listed in the
+  README stay Experimental, as does `gguf`.
 - Toolchain: the root and `benchmarks` modules pin `toolchain go1.27.5` (was `go1.27.4`), so CI, the release build and `tools/vulncheck` run on Go 1.27.5. The `go 1.27.0` language line is unchanged, so a consumer's minimum Go is too.
 - `linalg/attn`: `AttendTileFused` and `AttendTileFusedContractExp` fold 32 query rows at a time whatever the caller's tile, cut each 512-key block to the keys the folded rows can see, and on arm64 run the score scale with its running max and the max subtract in NEON (`fusedScaleMaxNEON`, `fusedSubNEON`). Output bits are unchanged. `NewFusedAttnScratch` is sized by the fold, not the tile (208 KiB at head dim 64, where a 537-row tile took 1.32 MiB). Serial, at prompt-prefill shapes: 1.43-2.36× faster on an Apple M1 Pro, 1.13-1.77× on an AMD Ryzen 9 5900XT (`#130`).
 - `linalg` (arm64): `MatmulBT`'s blocked path finishes each 2×8 column group in assembly (`dotNEON2x8Fold`: the accumulator fold, the K%4 leftover terms and the add into dst, in the order the Go loop ran them), bit-identical. Serial on an Apple M1 Pro: 1.85× at K=64, 1.50× at K=128, 1.10× at K=768, level at K≥1024 (`#130`).
@@ -30,6 +28,17 @@ excluded from that promise and may change in any release until it graduates.
   `TestW4A8TileRowsVNNI_bitIdenticalToPerRow`, and `TestMatmulBTW4A8_MConsistent` now sweeps M to 25). Scratch: one
   pooled 16*K-byte tile per worker. On a 4-vCPU Intel Xeon (Emerald Rapids) cloud VM the serial span is 3.2-3.6x
   faster at M = 512 across K x N from 896 x 4864 to 8960 x 1536; an AVX2-only core is unaffected.
+
+### Added
+
+- `linalg/attn`: adds `FusedAttnScratch.VPart` (where a trimmed key block's V rows are copied; a scratch without it keeps full-width blocks, to the same bits), `(*FusedAttnScratch).CanTrim`, `(*FusedAttnScratch).Fits` and `FusedAttnScratchLen` (`#130`).
+- `linalg/attn`: exports `FusedAttnTrimMin` (64), the least a key-block trim must remove to be taken. A fold is trimmed only when that many keys lie past the widest upper bound of its rows, so a caller whose rows all see to within `FusedAttnTrimMin` keys of the last key (decode's one row, a causal sweep of at most that many rows) builds its `FusedAttnScratch` without `VPart` and loses nothing (`#131`).
+- `tokenizer`: adds `(*Tokenizer).UnknownID`, the id of the unknown token `tokenizer.json`'s model declares (`model.unk_token` for WordPiece and BPE,
+  `model.unk_id` for Unigram) and whether it declares one. `UnkID` is unchanged; for BPE it returns 0 both for id 0 and for no `<unk>` at all.
+- `linalg/attn`: adds `FusedAttnScratch.VPart` (where a trimmed key block's V rows are copied; a scratch without it keeps full-width blocks, to the same bits), `(*FusedAttnScratch).CanTrim`, `(*FusedAttnScratch).Fits` and `FusedAttnScratchLen` (`#130`).
+- `linalg/attn`: exports `FusedAttnTrimMin` (64), the least a key-block trim must remove to be taken. A fold is trimmed only when that many keys lie past the widest upper bound of its rows, so a caller whose rows all see to within `FusedAttnTrimMin` keys of the last key (decode's one row, a causal sweep of at most that many rows) builds its `FusedAttnScratch` without `VPart` and loses nothing (`#131`).
+- `tokenizer`: adds `(*Tokenizer).UnknownID`, the id of the unknown token `tokenizer.json`'s model declares (`model.unk_token` for WordPiece and BPE,
+  `model.unk_id` for Unigram) and whether it declares one. `UnkID` is unchanged; for BPE it returns 0 both for id 0 and for no `<unk>` at all.
 
 ### Fixed
 
@@ -6880,7 +6889,7 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.1.0...HEAD
 [2.1.0]: https://github.com/townsendmerino/aikit/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/townsendmerino/aikit/compare/v1.92.0...v2.0.0
 [1.92.0]: https://github.com/townsendmerino/aikit/compare/v1.91.0...v1.92.0

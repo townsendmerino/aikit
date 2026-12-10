@@ -3,9 +3,9 @@ module github.com/townsendmerino/aikit/examples/gpu-ann
 go 1.27.0
 
 require (
-	github.com/townsendmerino/aikit v1.75.0
 	github.com/townsendmerino/aikit/gpu/anncuda v0.0.0
 	github.com/townsendmerino/aikit/gpu/annmetal v0.0.0
+	github.com/townsendmerino/aikit/v2 v2.1.0
 )
 
 require (

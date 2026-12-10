@@ -19,6 +19,9 @@ against an untagged aikit.
 
 **Status 2026-09-06: M5 done. M1 landed (v1.35.0), goinfer half pending. M2 COMPLETE both halves (v1.36.0 → goinfer `25a65447`). M3–M4 not started.**
 
+**Update 2026-12-09:** goinfer now calls `attn.AttendTileFused`, so M1's goinfer half is done; the "pending" notes
+for M1 below are historical.
+
 ---
 
 ## M5 · duplicate inventory — DONE

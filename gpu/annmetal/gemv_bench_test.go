@@ -20,8 +20,8 @@ import (
 
 	_ "github.com/townsendmerino/aikit/gpu/annmetal" // registers the Metal ann.Backend
 
-	"github.com/townsendmerino/aikit/ann"
 	gpu "github.com/townsendmerino/aikit/gpu"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // bwSrc streams a buffer with 16-byte (float4) grid-stride loads and reduces, so the read
