@@ -24,7 +24,7 @@ import (
 // +1.07% SLOWER (p=0.016, real, not noise); 7B FFN shape (K=1536,N=18944) and
 // the ANN-scan shape (K=768,N=100000) both a statistical wash. The eliminated
 // bounds check was real but apparently free at this call frequency — it sits
-// behind dotW4A8Tile4RowAVX2's own K/32-deep SIMD work, which swamps a handful
+// behind the tile kernel's own K/32-deep SIMD work, which swamps a handful
 // of scalar CMP+branch instructions in the 4-wide finishing loop. Removing it
 // bought nothing and, on one shape, cost a touch (plausibly a scheduling
 // side-effect of the extra idx/aIdx bookkeeping, not the bounds check itself).
@@ -39,13 +39,18 @@ func w4a8TileRowsIndexHoisted(aq []int8, aScales []float32, w4 []byte, wScales, 
 	nFull := K / 32
 	done := nFull * 32
 	var out [4]float32
-	w16 := make([]int16, nFull*32)
+	w8 := make([]int8, nFull*32)
+	corr := make([]int32, nFull*8)
+	au := make([]uint8, mFull*done)
+	for i := range mFull {
+		permuteActU8AVX2(&aq[i*K], &au[i*done], nFull)
+	}
 	for j := j0; j < j1; j++ {
 		prow := w4[j*bpr : j*bpr+bpr]
 		srow := wScales[j*nGroups : j*nGroups+nGroups]
-		unpackW4A8RowI16AVX2(&prow[0], &w16[0], nFull)
+		unpackW4A8RowU8AVX2(&prow[0], &w8[0], &corr[0], nFull)
 		for i := 0; i < mFull; i += 4 {
-			dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
+			dotW4A8Tile4RowU8AVX2(&au[i*done], done, &w8[0], &corr[0], &srow[0], &out[0], nFull)
 			idx := i*N + j
 			aIdx := i
 			for m := range 4 {

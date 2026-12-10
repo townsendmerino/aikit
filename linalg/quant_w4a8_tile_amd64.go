@@ -8,24 +8,31 @@ import (
 	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 )
 
-// unpackW4A8RowI16AVX2 writes a canonical int4 weight row's nGroups*32 weights, centred and sign-extended
-// to int16, into dst (64 bytes per group: the group's low 16 weights, then its high 16). Only safe when
-// cpufeat.HasAVX2. See dot_w4a8_tile_amd64.s.
-//
-//go:noescape
-func unpackW4A8RowI16AVX2(packed *byte, dst *int16, nGroups int)
+// u8Scratch is one tile call's working memory: the unpacked weight rows (per row nGroups*32 int8 and nGroups*8
+// int32 corrections, 2 bytes a weight together) and the permuted activation panel (at most w4a8TilePanelBytes).
+type u8Scratch struct {
+	w8   []int8
+	corr []int32
+	au   []uint8
+}
 
-// dotW4A8Tile4RowW16AVX2 computes four W4A8 outputs in one call — four activation rows, actStride bytes
-// apart, against one weight row already unpacked by unpackW4A8RowI16AVX2 — into dst[0..3] (before the
-// activation scale, bit-identical to four calls of dotW4A8FoldAVX2). nGroups is K/32 and any ragged final
-// group is the caller's. Only safe when cpufeat.HasAVX2. See dot_w4a8_tile_amd64.s.
-//
-//go:noescape
-func dotW4A8Tile4RowW16AVX2(act *int8, actStride int, w16 *int16, scales *float32, dst *float32, nGroups int)
+// weights returns room for rows unpacked weight rows of nGroups groups.
+func (s *u8Scratch) weights(rows, nGroups int) ([]int8, []int32) {
+	if cap(s.w8) < rows*nGroups*32 {
+		s.w8 = make([]int8, rows*nGroups*32)
+		s.corr = make([]int32, rows*nGroups*8)
+	}
+	return s.w8[:rows*nGroups*32], s.corr[:rows*nGroups*8]
+}
 
-// w16RowPool holds the per-call int16 row w4a8TileRowsPanel unpacks into (K*2 bytes, 17.5 KB at K = 8960),
-// so a weight row is unpacked once per panel pass rather than once per four activation rows.
-var w16RowPool = sync.Pool{New: func() any { b := make([]int16, 0); return &b }}
+func (s *u8Scratch) acts(n int) []uint8 {
+	if cap(s.au) < n {
+		s.au = make([]uint8, n)
+	}
+	return s.au[:n]
+}
+
+var u8ScratchPool = sync.Pool{New: func() any { return new(u8Scratch) }}
 
 // w4a8TileRows runs this core's activation-blocked tile over the leading
 // activation rows for every column of this span, and returns how many rows it
@@ -70,21 +77,23 @@ func w4a8TileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst []f
 	nFull := K / 32
 	done := nFull * 32
 	var out [4]float32
-	wp := w16RowPool.Get().(*[]int16)
-	if cap(*wp) < nFull*32 {
-		*wp = make([]int16, nFull*32)
-	}
-	w16 := (*wp)[:nFull*32]
-	defer w16RowPool.Put(wp)
+	sp := u8ScratchPool.Get().(*u8Scratch)
+	defer u8ScratchPool.Put(sp)
 	mb := max(4, (panelBytes/K)&^3)
+	w8, corr := sp.weights(1, nFull)
+	au := sp.acts(min(mb, mFull) * done)
 	for i0 := 0; i0 < mFull; i0 += mb {
 		i1 := min(i0+mb, mFull)
+		// The panel's rows, permuted and offset once for every column of the span.
+		for i := i0; i < i1; i++ {
+			permuteActU8AVX2(&aq[i*K], &au[(i-i0)*done], nFull)
+		}
 		for j := j0; j < j1; j++ {
 			prow := w4[j*bpr : j*bpr+bpr]
 			srow := wScales[j*nGroups : j*nGroups+nGroups]
-			unpackW4A8RowI16AVX2(&prow[0], &w16[0], nFull)
+			unpackW4A8RowU8AVX2(&prow[0], &w8[0], &corr[0], nFull)
 			for i := i0; i < i1; i += 4 {
-				dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
+				dotW4A8Tile4RowU8AVX2(&au[(i-i0)*done], done, &w8[0], &corr[0], &srow[0], &out[0], nFull)
 				for m := range 4 {
 					aScale := aScales[i+m]
 					if aScale == 0 {

@@ -4,7 +4,6 @@ package linalg
 
 import (
 	"fmt"
-	"sync"
 
 	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
 	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
@@ -133,9 +132,6 @@ func repackInt4Row4InPlace(q4 []byte, q4s []uint16, rows, cols, group int) (Weig
 	}, true
 }
 
-// w16QuadPool holds the per-span 4-row int16 buffer for LayoutRow4 prefill tiling.
-var w16QuadPool = sync.Pool{New: func() any { b := make([]int16, 0); return &b }}
-
 // matmulBTW4A8Row4F16Q dispatches a LayoutRow4 int4 matmul on amd64 for any M >= 1.
 // Bit-identical to canonical dotW4A8FoldAVX2 on widened scales.
 func matmulBTW4A8Row4F16Q(ws *Workspace, q *ActQ, w4Row4 []byte, s4 []uint16, dst []float32, M, K, N, group int) {
@@ -211,13 +207,9 @@ func w4a8Row4TileRowsPanel(aq []int8, aScales []float32, w4Row4 []byte, s4 []uin
 		return 0
 	}
 	mFull := M &^ 3
-	wp := w16QuadPool.Get().(*[]int16)
-	needW := 4 * nGroups * 32
-	if cap(*wp) < needW {
-		*wp = make([]int16, needW)
-	}
-	w16Quad := (*wp)[:needW]
-	defer w16QuadPool.Put(wp)
+	us := u8ScratchPool.Get().(*u8Scratch)
+	defer u8ScratchPool.Put(us)
+	w8Quad, corrQuad := us.weights(4, nGroups)
 
 	sp := getScaleBuf(8 * nGroups) // 4*nGroups interleaved widened + 4*nGroups de-interleaved per row
 	sbuf := *sp
@@ -227,12 +219,16 @@ func w4a8Row4TileRowsPanel(aq []int8, aScales []float32, w4Row4 []byte, s4 []uin
 
 	var out [4]float32
 	mb := max(4, (panelBytes/K)&^3)
+	au := us.acts(min(mb, mFull) * K)
 	for i0 := 0; i0 < mFull; i0 += mb {
 		i1 := min(i0+mb, mFull)
+		for i := i0; i < i1; i++ {
+			permuteActU8AVX2(&aq[i*K], &au[(i-i0)*K], nGroups)
+		}
 		for q := q0; q < q1; q++ {
 			blk := w4Row4[q*4*bpr : q*4*bpr+4*bpr]
 			sb := s4[q*4*nGroups : q*4*nGroups+4*nGroups]
-			unpackW4A8Row4QuadI16AVX2(&blk[0], &w16Quad[0], nGroups)
+			unpackW4A8Row4QuadU8AVX2(&blk[0], &w8Quad[0], &corrQuad[0], nGroups)
 			widenF16(sInter, sb)
 			for g := range nGroups {
 				sRows[0*nGroups+g] = sInter[4*g+0]
@@ -242,10 +238,11 @@ func w4a8Row4TileRowsPanel(aq []int8, aScales []float32, w4Row4 []byte, s4 []uin
 			}
 			for r := range 4 {
 				j := q*4 + r
-				w16 := w16Quad[r*nGroups*32 : (r+1)*nGroups*32]
+				w8 := w8Quad[r*nGroups*32 : (r+1)*nGroups*32]
+				corr := corrQuad[r*nGroups*8 : (r+1)*nGroups*8]
 				srow := sRows[r*nGroups : (r+1)*nGroups]
 				for i := i0; i < i1; i += 4 {
-					dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nGroups)
+					dotW4A8Tile4RowU8AVX2(&au[(i-i0)*K], K, &w8[0], &corr[0], &srow[0], &out[0], nGroups)
 					for m := range 4 {
 						aScale := aScales[i+m]
 						if aScale == 0 {

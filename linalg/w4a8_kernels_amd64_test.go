@@ -75,30 +75,42 @@ func w4a8Adapters() []kernreg.Adapter {
 		},
 		tile("dotW4A8SplitHalfTile4RowAVX2", dotW4A8SplitHalfTile4RowAVX2),
 		{
-			// One canonical int4 row unpacked to centred int16: 32 int16 (64 bytes) per group.
-			Symbol: "unpackW4A8RowI16AVX2", Needs: avx2, Lengths: w4a8Groups(1, 1),
+			// One canonical int4 row unpacked to centred int8 and its lane corrections: 32 bytes and 8 int32 per group.
+			Symbol: "unpackW4A8RowU8AVX2", Needs: avx2, Lengths: w4a8Groups(1, 1),
 			Call: func(p *kernreg.Placer, g int) any {
 				packed := kernreg.Put(p, "packed", seqU8(16*g, 2))
-				dst := kernreg.Put(p, "dst", make([]int16, 32*g))
-				unpackW4A8RowI16AVX2(ptr(packed), ptr(dst), g)
+				w8 := kernreg.Put(p, "w8", make([]int8, 32*g))
+				corr := kernreg.Put(p, "corr", make([]int32, 8*g))
+				unpackW4A8RowU8AVX2(ptr(packed), ptr(w8), ptr(corr), g)
+				return []any{w8, corr}
+			},
+		},
+		{
+			// One activation row permuted into lane order and offset to unsigned: 32 bytes per group.
+			Symbol: "permuteActU8AVX2", Needs: avx2, Lengths: w4a8Groups(1, 1),
+			Call: func(p *kernreg.Placer, g int) any {
+				src := kernreg.Put(p, "src", seqI8(32*g, 1))
+				dst := kernreg.Put(p, "dst", make([]uint8, 32*g))
+				permuteActU8AVX2(ptr(src), ptr(dst), g)
 				return dst
 			},
 		},
 		{
-			// Four activation rows against one unpacked int16 weight row: 4 outputs.
-			Symbol: "dotW4A8Tile4RowW16AVX2", Needs: avx2, Lengths: w4a8Indices(len(w4a8TileShapes(1))),
+			// Four permuted activation rows against one unpacked weight row: 4 outputs.
+			Symbol: "dotW4A8Tile4RowU8AVX2", Needs: avx2, Lengths: w4a8Indices(len(w4a8TileShapes(1))),
 			Call: func(p *kernreg.Placer, i int) any {
 				shapes := w4a8TileShapes(1)
 				s := shapes[i]
 				K := 32 * s.nGroups
 				stride := K + s.actPad
-				act := kernreg.Put(p, "act", seqI8(3*stride+K, 1))
+				act := kernreg.Put(p, "act", seqU8(3*stride+K, 1))
 				packed := kernreg.Put(p, "packed", seqU8(16*s.nGroups, 2))
-				w16 := kernreg.Put(p, "w16", make([]int16, K))
-				unpackW4A8RowI16AVX2(ptr(packed), ptr(w16), s.nGroups)
+				w8 := kernreg.Put(p, "w8", make([]int8, K))
+				corr := kernreg.Put(p, "corr", make([]int32, 8*s.nGroups))
+				unpackW4A8RowU8AVX2(ptr(packed), ptr(w8), ptr(corr), s.nGroups)
 				scales := kernreg.Put(p, "scales", seqF32(s.nGroups, 3))
 				dst := kernreg.Put(p, "dst", make([]float32, 4))
-				dotW4A8Tile4RowW16AVX2(ptr(act), stride, ptr(w16), ptr(scales), ptr(dst), s.nGroups)
+				dotW4A8Tile4RowU8AVX2(ptr(act), stride, ptr(w8), ptr(corr), ptr(scales), ptr(dst), s.nGroups)
 				return dst
 			},
 		},
@@ -152,12 +164,13 @@ func w4a8Adapters() []kernreg.Adapter {
 			},
 		},
 		{
-			Symbol: "unpackW4A8Row4QuadI16AVX2", Needs: avx2, Lengths: w4a8Groups(1, 1),
+			Symbol: "unpackW4A8Row4QuadU8AVX2", Needs: avx2, Lengths: w4a8Groups(1, 1),
 			Call: func(p *kernreg.Placer, g int) any {
 				packed := kernreg.Put(p, "packed4", seqU8(64*g, 2))
-				dst := kernreg.Put(p, "dst", make([]int16, 4*32*g))
-				unpackW4A8Row4QuadI16AVX2(ptr(packed), ptr(dst), g)
-				return dst
+				w8 := kernreg.Put(p, "w8", make([]int8, 4*32*g))
+				corr := kernreg.Put(p, "corr", make([]int32, 4*8*g))
+				unpackW4A8Row4QuadU8AVX2(ptr(packed), ptr(w8), ptr(corr), g)
+				return []any{w8, corr}
 			},
 		},
 	}

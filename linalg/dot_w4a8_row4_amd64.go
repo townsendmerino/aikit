@@ -15,9 +15,3 @@ func dotW4A8Row4FoldAVX2(act *int8, packed4 *byte, scales4 *float32, dst *float3
 //
 //go:noescape
 func dotW4A8Row4FoldF16AVX2(act *int8, packed4 *byte, scales4 *uint16, dst *float32, nGroups int)
-
-// unpackW4A8Row4QuadI16AVX2 unpacks a LayoutRow4 quad (4 rows) into 4 contiguous
-// int16 rows matching unpackW4A8RowI16AVX2's output format for dotW4A8Tile4RowW16AVX2.
-//
-//go:noescape
-func unpackW4A8Row4QuadI16AVX2(packed4 *byte, dst *int16, nGroups int)

@@ -12,7 +12,7 @@ import (
 
 // BenchmarkMatmulBTW4A8TilePrefill covers w4a8TileRows at Qwen2.5-1.5B prefill shapes
 // (gate K=1536 N=8960, down K=8960 N=1536), M=32 and M=512, on one worker and on 12
-// workers: the AVX2 tile (unpackW4A8RowI16AVX2 + dotW4A8Tile4RowW16AVX2 over
+// workers: the AVX2 tile (unpackW4A8RowU8AVX2 + dotW4A8Tile4RowU8AVX2 over
 // w4a8TilePanelBytes activation panels), or on an AVX-512 VNNI core the tiles of
 // w4a8TileRowsVNNI.
 func BenchmarkMatmulBTW4A8TilePrefill(b *testing.B) {
