@@ -1438,6 +1438,87 @@ the checkpoint is absent (CI), and run when `testdata/encoder-model` is present.
     that is not a multiple of 4. The default `GOAMD64=v1` build, which CI
     runs, is not affected.
 
+17. **amd64 int4 prefill tile on `VPMADDUBSW` — built, bit-identical; timing
+    pending.** On amd64 the AVX2 W4A8 prefill tile (`w4a8TileRowsPanel`, and
+    `w4a8Row4TileRowsPanel` on the row4 layout) widened every activation byte to
+    int16 (`VPMOVSXBW` from memory) and ran two `VPMADDWD`, a `VPADDD`, the
+    convert and the scale FMA per activation row and 32-weight group: seven
+    vector uops, two of them shuffles. The matmuls are 57-89% of an x86 CPU
+    prefill (goinfer's PF8d audit), and the audit priced a raw-nibble tile at no
+    more than about 15% of a prefill, counted on paper.
+
+    **Design.** `VPMADDUBSW` multiplies an unsigned byte by a signed byte and
+    adds neighbours into int16 with signed saturation. The tile feeds it the
+    activation as the unsigned operand (`a ^ 0x80`, that is a+128, 0..255) and
+    the centred weight as the signed one (-8..7). A pair sum lies in
+    [2·255·-8, 2·255·7] = [-4080, 3570], inside int16, so the saturation never
+    acts (`TestU8Tile_noInt16Saturation` runs every operand pair). `VPMADDWD`
+    against ones then adds the two int16 of each int32 lane. The lane then holds
+    sum((a+128)·w) over four bytes; subtracting 128·sum(w) over the same four
+    bytes, a per-lane correction the weight unpack computes once per panel pass,
+    leaves sum(a·w) exactly. The int16 tile's lane i is
+    w[2i]a[2i] + w[2i+1]a[2i+1] + w[16+2i]a[16+2i] + w[17+2i]a[17+2i], and the f32
+    accumulators are reduced lane by lane, so a bit-identical result needs the
+    same four products in the same lane: weights and activations are laid out in
+    the order [2i, 2i+1, 16+2i, 17+2i] (word j next to word 8+j). The activation
+    permute and offset run once per panel into a pooled per-worker scratch (at
+    most `w4a8TilePanelBytes`), the weight unpack once per panel pass; the tile
+    body is `VPMADDUBSW`, `VPMADDWD`, `VPSUBD`, `VCVTDQ2PS`, `VFMADD231PS` per
+    row and group, five vector uops and no shuffle, then the int16 tile's
+    reduce. It replaces `unpackW4A8RowI16AVX2`, `dotW4A8Tile4RowW16AVX2` and
+    `unpackW4A8Row4QuadI16AVX2` outright.
+
+    **Tests.** `TestDotW4A8Tile4RowU8_bitIdentical` holds the tile to four
+    `dotW4A8FoldAVX2` calls over twelve group counts and four data modes
+    (random, the extreme products, all-minimum, all-maximum), checks the
+    unpacked scratch against a scalar decode, and perturbs a correction lane, a
+    weight byte and an activation group to show the comparison can fail.
+    Changing the tile's `VPSUBD` to `VPADDD` fails four tests
+    (`TestDotW4A8Tile4RowU8_bitIdentical`, `_rowStride`,
+    `TestMatmulBTW4A8_MConsistent`,
+    `TestWeightMatW4A8_MConsistentAcrossRow4Dispatch`). The existing matmul
+    tests (ragged K, odd M, zero activation rows, panel splits, over-read) pass
+    through the new tile on an Intel Core i5-8257U, with `aikit_checks` and with
+    `aikit_noavx2`.
+
+    **Rule, written before the timed run.** Whether the tile ships is the
+    repository's four-condition rule for a bit-identical speed change:
+
+    1. *Same bits.* One FNV-64a hash over `matmulBTW4A8Into` (serial and over
+       four workers) and the row4 `WeightMat` path across 1,164 shapes (M 1-67,
+       K 32-4,864 with ragged K, N 1-260, zero activation rows) is the same from
+       the tree this branches from (`9efbfe3`) and from this one, with AVX2 on
+       and with `aikit_noavx2`, on the Intel laptop and on an AMD Ryzen 9
+       5900XT. goinfer's last-row prefill-logit hash over its real checkpoints
+       is the same with the old and new aikit at `GOMAXPROCS` 12 and 32.
+    2. *Memory not higher.* The tile's scratch replaces the int16 weight row
+       with an int8 row plus a correction row of the same size, and adds the
+       activation panel (at most 128 KB a worker); goinfer's peak resident
+       memory is not higher by more than the panels (12 workers: 1.5 MB), and
+       its bytes allocated in a timed prefill are not higher.
+    3. *Faster on at least 9 of 10 timed pairs.*
+       `BenchmarkMatmulBTW4A8TilePrefill` on the Ryzen (gate K=1536 N=8960 and
+       down K=8960 N=1536, M=32 and 512, one worker pinned to a core and 12
+       workers pinned to cores 0-11), old tree against new, both test binaries
+       from one toolchain, under the machine's exclusive timing lock: five
+       rounds of old new new old at `-benchtime 1s`, 10 matched pairs a shape,
+       each pair one ratio. Every one of the eight shapes must win at least 9
+       of its 10.
+    4. *It replaces code.* Yes, by construction: no int16 tile remains.
+
+    The consumer's number is goinfer's time to first token (record in goinfer's
+    `docs/measurements`), same goinfer code, aikit at `9efbfe3` against this
+    branch, `GOMAXPROCS=12` on the Ryzen: Qwen2.5-Coder 0.5B and 1.5B at 512 and
+    3,900 tokens, four processes a cell (A K K A), 10 pairs a cell. Fixed N, one
+    window, no early stop.
+
+    | outcome | what follows |
+    |---|---|
+    | conditions 1-4 hold, and no goinfer cell's median is slower by more than 1% | the tile ships; goinfer moves its pin |
+    | a hash differs | nothing ships |
+    | a shape wins fewer than 9 of 10 | the tile does not ship; the finding goes to `perf-dead-ends.md` |
+    | conditions 1-4 hold and a goinfer cell's median is slower by more than 1% | parked: the maintainer decides |
+
 GPU follow-ups (resident buffers, tiled kernel, batch-tiling) are **goinfer's** —
 see `goinfer/gpu` and goinfer's perf docs.
 
