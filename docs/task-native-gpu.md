@@ -1,5 +1,8 @@
 # aikit native GPU (Metal + CUDA) — full plan
 
+> **Closed record.** Every phase is done (last measurement 2026-08-29). WebGPU has since left aikit, and the
+> vision/tower backends moved to goinfer. The text below is the plan as written.
+
 > **BLUF.** aikit becomes a cgo-free retrieval/embedding toolkit whose **batch** workloads
 > — ANN search, vision ViT, text encoding — run on **native GPU (CUDA / Metal), cgo-free end
 > to end**, via a GPU-compute substrate aikit *owns* — exactly the way `linalg` already owns

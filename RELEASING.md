@@ -93,7 +93,8 @@ that the gate in step 5 requires. Every command is written with `GOWORK=off`; a 
    v1.60.0 to v1.68.0 that last check flagged one real omission (v1.62.0's `VoxtralDefectCountForTest`, now
    exempt by name). A check that does not pass is listed by name with its reason just above the verdict.
 
-6. **Commit the CHANGELOG, push, wait for root CI green, then push the tag `vX.Y.Z`.**
+6. **Commit the CHANGELOG on a branch, open a PR, wait for it to merge and for CI on `main` to be green, then
+   push the tag `vX.Y.Z` on that commit.**
    `.github/workflows/release.yml` re-runs the gate on the tag and publishes the GitHub
    Release from the CHANGELOG section.
 
@@ -311,17 +312,11 @@ from before, plus the two `nested modules at their required versions` jobs; the 
 later that day, makes 21), force pushes and branch deletion
 are off, and **"Do not allow bypassing the above settings" is off** (`enforce_admins: false`).
 
-What that means in practice:
+- **Every change lands through a pull request; nobody pushes to `main`** (see `CLAUDE.md`). A pull request
+  cannot merge until the required checks pass.
+- **Admin enforcement is off**, so GitHub would still accept an admin's direct push. Not doing that is a rule
+  we keep, not one GitHub enforces.
+- **The tagging ritual above is still the enforcement point for a release.** Do not tag from a commit whose CI
+  run on `main` is not green (step 6).
 
-- **A pull request cannot merge until the required checks pass.** That holds for anyone without admin rights.
-- **A maintainer's direct push to `main` still goes through.** A direct push cannot carry passing checks for a
-  commit that does not exist yet, so GitHub accepts it from an admin and prints
-  `Bypassed rule violations for refs/heads/main: N of N required status checks are expected`. Both development
-  boxes push straight to `main`, so for the day-to-day workflow the checks run *after* the push, not before it.
-  Watch the run (`gh run watch`), and fix forward if it goes red.
-- **So CI is still not what stops a bad release.** A red commit can sit on `main`. The tagging ritual above is
-  the enforcement point for a release, because that is where the remaining risk is: a maintainer not looking at
-  a check. Do not tag from a commit whose CI run on `main` is not green (step 6).
-
-Turning on admin enforcement would make the checks binding on direct pushes too, which in practice means
-PR-only merges. That is the switch to revisit when outside contributors become plausible.
+Turning on admin enforcement would make that rule binding on admins too.

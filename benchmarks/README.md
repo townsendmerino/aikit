@@ -3,7 +3,7 @@
 A reproducible, apples-to-apples comparison of aikit's dense indexes against
 pure-Go ANN libraries, plus a capability matrix for the wider field.
 
-This is a **separate module** (its own `go.mod`, `replace github.com/townsendmerino/aikit => ../`)
+This is a **separate module** (its own `go.mod`, `replace github.com/townsendmerino/aikit/v2 => ../`)
 so the competitors' dependency trees never touch aikit's pure-Go core graph — the
 root module's `CGO_ENABLED=0` build and "no cgo deps" CI check stop at this module
 boundary.

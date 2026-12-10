@@ -635,7 +635,7 @@ analysis kept predicting load-reduction wins that do not exist on arm64.
   HNSW already does; PQ's win is memory, and int8 already took the 4×.
 - **AVX-512 for f32** — deprioritized; the blocker is Intel client parts shipping it
   fused-off, and the int8 VNNI subset (`VPDPBUSD`) is the part worth taking, gated for a
-  VNNI-capable machine (none available).
+  VNNI-capable machine (none available). (Since built: the int8 VNNI kernels and tiles.)
 - **Double-buffering `gpu/annmetal`'s dispatch** (2026-08-21) — the second of two
   overlap ideas from the July GPU crossover follow-up (the first, CPU∥GPU
   shard-split `QueryBatch`, shipped — see `cpu-acceleration.md`). `annmetal`'s

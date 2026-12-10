@@ -70,9 +70,3 @@ huggingface-cli download minishlab/potion-code-16M \
 aikit itself has no model-fetching CLI of its own; a symlink into an
 existing local cache (e.g. `~/.cache/huggingface/...`) works equally well
 as long as `testdata/model/` resolves to the three files above.
-
-## `repo/`
-
-The polyglot smoke fixture (tiny files in Python/Go/TypeScript/Java/Rust
-plus a markdown stub). Used by chunker tests and the search/MCP
-integration tests.
