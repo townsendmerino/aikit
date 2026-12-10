@@ -216,7 +216,7 @@ type scratchLayout struct {
 //     this was conflated with L which over-sized scores to (B*Lmax)²
 //     in the batched path — wasted memory the M11 attention alloc
 //     fix surfaced.
-func (s *scratch) ensureLayer(lay scratchLayout, L, D, intermediate, heads, headDim, perHeadLen int) {
+func (s *scratch) ensureLayer(lay scratchLayout, L, D, intermediate, headDim, perHeadLen int) {
 	opt := func(want bool, n int) int {
 		if want {
 			return n

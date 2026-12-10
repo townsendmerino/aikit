@@ -43,7 +43,7 @@ func main() {
 	n := 0
 	for range reps {
 		for _, s := range sentences {
-			m.Encode(s)
+			encode(m, s)
 			n++
 		}
 	}
@@ -56,14 +56,23 @@ func main() {
 	// up. tokens/sec uses the model's max_seq_length (256); the text far exceeds it.
 	const maxSeq = 256
 	long := strings.Repeat(strings.Join(sentences, ". ")+". ", 12) // ≫ 256 tokens ⇒ truncates to 256
-	m.Encode(long)                                                 // warm
+	encode(m, long)                                                // warm
 	const longReps = 120
 	start = time.Now()
 	for range longReps {
-		m.Encode(long)
+		encode(m, long)
 	}
 	el = time.Since(start)
 	msPer := float64(el.Microseconds()) / float64(longReps) / 1000
 	fmt.Printf("aikit all-MiniLM-L6-v2 long context (256 tok): %.0f texts/sec, %.1f ms/text, %.0f tokens/sec\n",
 		float64(longReps)/el.Seconds(), msPer, maxSeq/(msPer/1000))
+}
+
+// encode runs one forward pass and stops the run on an error, so a failing
+// model cannot be reported as a fast one.
+func encode(m *encoder.BERT, text string) {
+	if _, err := m.Encode(text); err != nil {
+		fmt.Fprintln(os.Stderr, "inference:", err)
+		os.Exit(1)
+	}
 }

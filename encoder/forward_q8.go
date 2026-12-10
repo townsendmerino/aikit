@@ -48,7 +48,7 @@ func (w *WeightsQ8) forwardInner(ids []int32) []float32 {
 	s := getScratch()
 	s.be = w.be
 	defer putScratch(s)
-	s.ensureLayer(q8ScratchLayout, L, D, intermediate, heads, headDim, L)
+	s.ensureLayer(q8ScratchLayout, L, D, intermediate, headDim, L)
 	s.ensureDeqW(D, intermediate)
 
 	h := make([]float32, L*D)
@@ -114,7 +114,7 @@ func (w *WeightsQ8) forwardBatch(idsList [][]int32) [][]float32 {
 	s := getScratch()
 	s.be = w.be
 	defer putScratch(s)
-	s.ensureLayer(q8ScratchLayout, BL, D, intermediate, heads, headDim, Lmax)
+	s.ensureLayer(q8ScratchLayout, BL, D, intermediate, headDim, Lmax)
 	s.ensureDeqW(D, intermediate)
 
 	h := make([]float32, BL*D)

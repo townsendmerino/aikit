@@ -52,6 +52,12 @@ jobs:
           version: v2.14.0
           install-mode: goinstall
 
+      # The step above lints the root module's default build. This one lints what it never
+      # sees: the side modules and the files behind aikit_checks, parity and
+      # GOEXPERIMENT=simd. The pass list lives in tools/preflight (lintExtraPasses).
+      - name: golangci-lint (side modules and build tags)
+        run: go run -C tools ./preflight --lint-extra
+
       # Core-cleanliness guard (migration-plan §7/§9): the root module must
       # stay pure-Go — no cgo WebGPU, no tree-sitter. Those live in the
       # goinfer/gpu and aikit/chunk/treesitter modules respectively.

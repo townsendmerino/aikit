@@ -337,7 +337,7 @@ func TestScratchPhases_poisonedBoundaryIsInert(t *testing.T) {
 // exactly that field.
 func TestScratchPhases_poisonReachesEveryBuffer(t *testing.T) {
 	s := &scratch{}
-	s.ensureLayer(scratchLayout{packedQKV: true, gate: true, upGate: true}, 8, 16, 32, 2, 8, 8)
+	s.ensureLayer(scratchLayout{packedQKV: true, gate: true, upGate: true}, 8, 16, 32, 8, 8)
 	s.ensureWorkerScratch(2, 8, 8, 8)
 	s.moeAllScores, s.moeWeight = ensureF32(nil, 8), ensureF32(nil, 8)
 	s.moeGathered, s.moeAcc = ensureF32(nil, 8), ensureF32(nil, 8)

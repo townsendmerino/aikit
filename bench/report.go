@@ -209,7 +209,7 @@ func Report(recs []Record) string {
 				}
 			}
 		}
-		fmt.Fprintf(&b, "### %s\n\n", machineHeader(mk, dev, gpuBackend))
+		fmt.Fprintf(&b, "### %s\n\n", machineHeader(mk, dev))
 		gcol := gpuBackend
 		if gcol == "" {
 			gcol = "gpu"
@@ -296,7 +296,7 @@ func Report(recs []Record) string {
 	return b.String()
 }
 
-func machineHeader(mk string, d Device, gpuBackend string) string {
+func machineHeader(mk string, d Device) string {
 	parts := []string{mk}
 	if d.Chip != "" {
 		parts = append(parts, d.Chip)
