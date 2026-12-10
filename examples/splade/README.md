@@ -35,6 +35,6 @@ query: "read a file line by line"  (expanded to 29 nonzero terms)
 ```
 
 The "29 nonzero terms" is the point SPLADE's whole pitch rests on — most of
-the model's vocabulary scored exactly zero for this query; only a few hundred
+the model's vocabulary scored exactly zero for this query; only those
 learned terms carry weight, which is what makes the inverted index cheap to
 walk.

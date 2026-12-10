@@ -1,5 +1,9 @@
 # task: fused native-GGUF K-quant matmul kernel (Q6_K×Q8_K) — DEFERRED
 
+> **Superseded.** The kernel was later built and did not pass its gate, and the Q5_K/Q6_K
+> `WeightMat` kinds shipped in v1.78.0: see [`cpu-acceleration.md`](cpu-acceleration.md),
+> "Native K-quant matmul". The text below is the original draft.
+>
 > Status: **DEFERRED (not started in code).** Drafted 2026-06-13. This is the
 > "feature A" spike from the goinfer cross-repo review: let aikit run matmuls
 > directly on native GGUF K-quant blocks (start Q6_K) so goinfer can skip the

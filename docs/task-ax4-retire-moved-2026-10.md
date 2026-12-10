@@ -4,6 +4,9 @@ Track AX's aikit side (goinfer's `docs/tasks/task-subsystems-2026-10.md` §7.3, 
 SD2 and SD5, 2026-10-26; Francis, 17:38: "AX4, go"). The moved code is goinfer's since AX1 and goinfer stopped
 importing aikit's copies at AX2 and AX3 (goinfer PRs #274, #278, #282 to #284, #289).
 
+**Superseded:** `vision` and `audio` have since been removed from aikit (see the README's "Moved to goinfer"
+note), so the "removed only at a v2" row below no longer holds.
+
 ## What changes
 
 | path | change |

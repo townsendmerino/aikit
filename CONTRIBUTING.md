@@ -23,12 +23,12 @@ the reverse. Every gate in `tools/` sets this for you automatically
 
 aikit is **several Go modules in one repo**, not one:
 
-- the root module (`github.com/townsendmerino/aikit`) — the pure-Go core;
+- the root module (`github.com/townsendmerino/aikit/v2`) — the pure-Go core;
 - `tools/` — the gate commands this file describes, its own module so
   nothing it needs shows up in the root module's own `go.mod`/`go.sum`;
 - `chunk/treesitter` — quarantines the `gotreesitter` dependency;
 - `gpu` + its backend modules (`gpu/anncuda`, `gpu/annmetal`, …) —
-  quarantine cgo (CUDA/Metal).
+  quarantine the CUDA/Metal bindings and their dependencies (cgo-free).
 
 See [`docs/architecture.md`](docs/architecture.md) for the full package DAG
 and why each boundary exists. If you only touch the root module, you can
@@ -49,12 +49,12 @@ go run -C tools ./preflight            # gofmt, build, vet, lint, cgo-free build
 go run -C tools ./preflight --fast     # skip go test (CI still runs it with -race)
 ```
 
-A clean preflight does not mean CI will be clean — it explicitly does not
-run `-race`, the cgo-dependency guard, `aikit_checks`, fuzzing, or the gpu
-jobs — but a red preflight means CI will be red too, so it is worth
-running before every push, not just before a release.
+A clean preflight does not mean CI will be clean: it does not run `-race`,
+fuzzing, or the other CI jobs (arm64, the forced fallbacks, gpu, …), and `--fast`
+also skips `go test` and `aikit_checks`. A red preflight means CI will be red
+too, so it is worth running before every push, not just before a release.
 
-**Every gate command in this repo ends its output with one line in the
+**The release and pre-push gates end their output with one line in the
 same shape:**
 
 ```
@@ -63,15 +63,14 @@ VERDICT: FAIL — 2 check(s) failed — fix before pushing
 VERDICT: INCONCLUSIVE — a required external tool was unavailable
 ```
 
-That's [`tools/gate.Verdict`](tools/gate/gate.go) — every gate command
-calls it (`preflight`, `releasegate`, `consumergate`, `gpugate`,
+That's [`tools/gate.Verdict`](tools/gate/gate.go). These gates call it (`preflight`, `releasegate`, `consumergate`, `gpugate`,
 `gpudevice`, `gpupins`, `perfgate`), so grepping for `VERDICT:` across a
 CI log or a terminal always finds the line that matters, in the same
 format, regardless of which gate produced it. `INCONCLUSIVE` is never a
 pass — it means the gate could not judge (a missing tool, an unreachable
 network), and it is never silently folded into green.
 
-`vulncheck` is the one deliberate exception: it never prints `VERDICT:`
+`vulncheck` deliberately never prints `VERDICT:`
 at all, only `STATEMENT:` — a release-notes line, not a pass/fail
 verdict, per [`RELEASING.md`](RELEASING.md) ("put its `STATEMENT:` line
 in the release notes"). If you're adding a new gate, default to
@@ -88,11 +87,11 @@ contribution, not cutting a release.
 ## API stability
 
 aikit makes a semver promise on its **Hard tier** — most of the retrieval
-core (`ann`, `bm25`, `fuse`, `topk`, `chunk`, `embed`'s stable surface,
-`encoder`'s Hard-tier types) — and explicitly does not on **Experimental**
+core (`ann`, `bm25`, `fuse`, `topk`, `chunk`, `mmap`, `embed`'s stable surface,
+`encoder`'s Hard-tier types, `linalg`'s `WeightMat` door) — and explicitly does not on **Experimental**
 (new surface still settling, or acknowledged as likely to move — `sparse`
-in full, `linalg` in full from 2026-11-24 while its surface is cut down and
-split, plus named parts of `ann`/`embed`/`encoder`: see [README
+in full, `linalg` outside that door, `linalg/attn`, `linalg/elem`,
+`linalg/bitvec`, plus named parts of `ann`/`embed`/`encoder`: see [README
 § Stability tiers](README.md#stability-tiers) for the current,
 authoritative list — it changes as things graduate, so it is not
 duplicated here).

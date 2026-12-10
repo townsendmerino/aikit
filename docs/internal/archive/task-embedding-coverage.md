@@ -24,7 +24,7 @@
 - "Runs the popular embedding models, cgo-free, in-process" is aikit's **core claim** — and
   right now it can't back it. Unlike an LLM family add (which serves goinfer), this serves
   aikit's own product.
-- It **compounds with** [`task-native-gpu.md`](task-native-gpu.md): batch encoding is the #3
+- It **compounds with** [`task-native-gpu.md`](../../task-native-gpu.md): batch encoding is the #3
   GPU-fit workload there, so coverage × GPU-batch-encode multiply rather than compete.
 
 ## Bucket A — BERT-family bi-encoders (~9 of 12): pure `encoder` breadth
@@ -194,7 +194,7 @@ Once models land, emit a generated embedder-coverage table (model → validated 
 pooling, tokenizer, dims), freshness-gated the same way `hardware-matrix.md` is. The
 stale-cell lesson applies here too — a hand-maintained support list rots.
 
-**Done — see [`embedder-coverage.md`](embedder-coverage.md)**, generated from the registry in
+**Done — see [`embedder-coverage.md`](../../embedder-coverage.md)**, generated from the registry in
 `encoder/coverage_test.go` (`go test ./encoder -run EmbedderCoverage -update`). Because a table
 is only as good as its resistance to rot, it is defended three ways rather than one:
 

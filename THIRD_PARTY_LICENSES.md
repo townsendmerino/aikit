@@ -3,9 +3,8 @@
 Modules compiled into the root `aikit` module (this `go.mod` / `go.sum`).
 Test-only modules (reachable only via `*_test.go`) are excluded. The gpu/\*
 backends and `chunk/treesitter` are separate modules with their own
-`go.mod`/`go.sum` (cgo dependencies in particular — `gotreesitter` for
-`chunk/treesitter`, CUDA/Metal bindings for `gpu/*`) and are not covered
-by this list.
+`go.mod`/`go.sum` (`gotreesitter` for `chunk/treesitter`; `purego` and
+`gocudrv` for `gpu/*`) and are not covered by this list.
 
 Regenerate with `go-licenses report ./...` (see
 [github.com/google/go-licenses](https://github.com/google/go-licenses); v2,
