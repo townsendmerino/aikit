@@ -44,6 +44,8 @@ On top of the dot kernels, `linalg` provides:
   add into dst, in the order the Go loop it replaced ran them, so the bits are the same.
   At K=768 that epilogue is small beside the k-loop; at an attention head's K (64-128)
   it was a third to almost half of the call (follow-up 15).
+  amd64 has the same shape of kernel for its own tile: `blockRows3x4` takes a row
+  triple across a strip of 4-column groups in one `dotFMA3x4Fold` call (follow-up 16).
   At **K≥2048** the blocked path (arm64) first **packs** each 8-row b-group into a
   contiguous low-stride buffer (`packedFill`): at large K the simultaneously-read b-rows
   are K·4 bytes apart and collide in L1 cache sets, so packing them ~kBlock apart kills
@@ -1277,7 +1279,164 @@ the checkpoint is absent (CI), and run when `testdata/encoder-model` is present.
     13.5-16.1 GMAC/s at K=64 (19.7 at K=96, 26.1 at K=128) against 43-47 at
     K=512, the same per-group call and reduce cost that the arm64 fold
     removes. An AVX2 strip-fold kernel and AVX2 forms of the two softmax
-    kernels are the open follow-up.
+    kernels were the open follow-up, and are follow-up 16.
+
+16. **amd64 kernels for the fused tile's Go passes — ✅ DONE 2026-12-09,
+    bit-identical; the tile is 1.34-1.46× faster on a Ryzen 9 5900XT and
+    1.42-1.52× on an Intel Core i5-8257U.** The open follow-up of 15. On amd64 `MatmulBT`'s row
+    triples go through `blockRows3x4`, which called `dotFMA3x4` once per four
+    columns and finished each call in Go: store twelve sums, add each into
+    dst. The tile's scale-and-max and subtract passes were scalar Go.
+
+    **Priced first.** `BenchmarkAttendTileFused_prefill`, CPU profile, serial,
+    on an Intel Core i5-8257U (4 cores, 16 GB), share of the tile's time:
+
+    | shape | `dotFMA3x4` | `blockRows3x4`'s Go | scale-and-max | subtract | exponent |
+    |---|---|---|---|---|---|
+    | hd 64, nk 3,900, last 512 rows | 32.5% | 27.0% | 7.5% | 2.7% | 19.6% |
+    | hd 64, nk 512, all rows | 28.8% | 23.2% | 9.5% | 3.2% | 20.1% |
+    | hd 128, nk 3,900, last 512 rows | 43.8% | 18.0% | 7.2% | 1.0% | 17.7% |
+
+    So 26-37% of the tile was in the three Go passes, and the per-group call
+    and reduce inside `dotFMA3x4` come on top of that.
+
+    **Built.**
+    - `dotFMA3x4Fold` takes one row triple across a whole strip of 4-column
+      groups: `dotFMA3x4`'s instruction sequence for each group, then the four
+      sums of a row packed into one register and added to dst with one
+      `VADDPS`, which is `dst[j] += sum` lane by lane. It takes spans that are
+      a multiple of 4 only. A span with leftover terms adds them to each sum
+      before dst takes it, and Go compiles that `sum += a*b` fused or unfused
+      by `GOAMD64` level, so no one assembly tail matches both builds: that
+      span keeps the `dotFMA3x4` loop. In the tile K is the head dim or a key
+      block's width, and a trimmed or full block's width is a multiple of 16,
+      so only the last block of a prefix whose length is not a multiple of 4
+      takes the loop, and only for the rows a trim does not reach.
+    - `fusedScaleMaxAVX2` and `fusedSubAVX2` are the AVX2 forms of the two
+      arm64 softmax kernels, behind the same `scaleMaxBlocks`/`subBlocks`
+      seam. The scale is `VCVTPS2PD`, `VMULPD`, `VCVTPD2PS`, never an FMA. The
+      maximum is `VMAXPS` with the new values as its first source, which takes
+      a new value only when it is greater, so a NaN is never the maximum; which
+      of two zeros it keeps is settled by `scaleMaxAcc64`, as on arm64.
+    - Tests: `TestDot3x4Fold_matchesDot3x4ThenAdd` (the kernel against
+      `dotFMA3x4` and the Go add; break-it-first with a dot added in k order
+      and with a stored sum), `TestBlockRows3x4_foldMatchesPerGroup` (the
+      dispatcher against the loop it replaced, over spans with and without
+      leftover terms and every column and row tail), and the two arm64 softmax
+      oracles, whose zero-sign check now runs wherever a vector step does.
+      Nine one-instruction mutations of the three kernels each fail a test.
+      `TestAttendTileFused_gateSeesAnUnalignedTrim` no longer requires an
+      unaligned trim to change a bit where `MatmulBT` runs its pure-Go kernel
+      (the `aikit_noavx2` build), which adds a dot's terms in k order.
+
+    **Rule, written before the timed run.** Whether the three kernels ship is
+    the repository's four-condition rule for a bit-identical speed change:
+
+    1. *Same bits.* One FNV-64a hash over `MatmulBT` on 2,287 shapes and one
+       over 384 fused-tile cases (head dims 32-128, 1 to 3,900 keys, causal and
+       windowed rows, with and without `VPart`) are the same from the tree this
+       branches from and from this one, with AVX2 on and with `aikit_noavx2`,
+       on the Intel laptop and on an AMD Ryzen 9 5900XT. goinfer's hash of the
+       last-row prefill logits of two real checkpoints is the same with the
+       aikit it pins and with this one, at `GOMAXPROCS` 12 and 32.
+    2. *Memory not higher.* The kernels take no scratch and allocate nothing;
+       goinfer's bytes allocated in a timed prefill are not higher in any cell.
+    3. *Faster on at least 9 of 10 timed pairs.*
+       `BenchmarkAttendTileFused_prefill/…/f64exp` on the Ryzen, serial, old
+       tree against new, both test binaries from one toolchain, under the
+       machine's exclusive timing lock: five rounds of old new new old at
+       `-benchtime 2s`, so 10 matched pairs a shape, each pair one ratio. Every
+       one of the seven shapes must win at least 9 of its 10.
+    4. *It replaces code.* The strip kernel replaces the per-group call and Go
+       add for every span it can match; the softmax kernels replace the Go
+       loops' bodies and leave their tails.
+
+    The consumer's number is goinfer's time to first token, same goinfer code,
+    aikit at the commit this branches from against this branch, at
+    `GOMAXPROCS=12` on the Ryzen: Qwen2.5-Coder 0.5B and 1.5B at 512 and 3,900
+    tokens, four processes a cell (A K K A), five timed readings a process, 10
+    pairs a cell. Attention is 37% and 21% of those models' prefill at 3,900
+    tokens and 9% and 5% at 512, so a 512-token cell can gain a few percent at
+    most. Each process starts and ends under goinfer's void rule (1-minute
+    load average at most 8, no swap growth). Fixed N: one window, no early
+    stop, no extension, a void cell run again once.
+
+    | outcome | what follows |
+    |---|---|
+    | conditions 1-4 hold, and no goinfer cell's median is slower by more than 1% | the kernels ship; goinfer moves its pin, and its record says which cells show the gain on 9 of 10 pairs |
+    | a hash differs | nothing ships |
+    | a shape wins fewer than 9 of 10 | no kernel ships; the finding goes to `perf-dead-ends.md` |
+    | conditions 1-4 hold and a goinfer cell's median is slower by more than 1% | parked: the maintainer decides |
+
+    **Result: all four hold and no goinfer cell is slower, the first row.**
+    The window ran once, 21:23 to 21:42 PST on 2026-12-09, under the Ryzen's
+    exclusive timing lock: 36 of 36 processes valid, none void, the highest
+    1-minute load average at a start 7.87 against the cap of 8.
+
+    1. *Same bits:* both hashes are the same from the old tree and the new,
+       with AVX2 on and with `aikit_noavx2`, on both machines. goinfer's hash
+       of the last-row prefill logits is the same in 24 of 24 cases (three
+       checkpoints, two prompts, 512 and 3,900 tokens, `GOMAXPROCS` 12 and 32).
+    2. *Memory:* the benchmark allocates nothing per tile before and after.
+       goinfer's bytes allocated per prefill have the same median in three
+       cells and 474.50 against 474.65 MB in the fourth (the 1.5B at 3,900
+       tokens), inside the 0.7 and 1.0 MB spreads of the two arms' ten readings.
+    3. *Pairs:* 70 of 70, every shape 10 of 10.
+    4. *Replaces code:* yes, with the leftover-term span kept as described.
+
+    `BenchmarkAttendTileFused_prefill`, serial, the Ryzen 9 5900XT, the tree
+    this branched from against the branch, median of 10 readings an arm:
+
+    | shape | before (ms a tile) | after | before (ns a score) | after | | pairs faster |
+    |---|---|---|---|---|---|---|
+    | hd 64, nk 3,900, last 512 rows | 14.40 | 9.89 | 7.72 | 5.30 | 1.46× | 10 of 10 |
+    | hd 64, nk 3,900, rows 2,304-2,815 | 10.15 | 6.97 | 7.74 | 5.32 | 1.45× | 10 of 10 |
+    | hd 64, nk 2,048, first 1,024 rows | 4.29 | 2.95 | 8.17 | 5.62 | 1.45× | 10 of 10 |
+    | hd 64, nk 512, all rows | 1.14 | 0.79 | 8.66 | 6.00 | 1.44× | 10 of 10 |
+    | hd 128, nk 3,900, last 512 rows | 18.91 | 14.09 | 10.14 | 7.55 | 1.34× | 10 of 10 |
+    | hd 128, nk 512, all rows | 1.55 | 1.16 | 11.83 | 8.80 | 1.34× | 10 of 10 |
+    | hd 96, nk 512, all rows | 1.34 | 0.97 | 10.24 | 7.38 | 1.39× | 10 of 10 |
+
+    The Intel laptop, outside the registered window (same commits, the same
+    old new new old order, no timing lock, load average about 1): 11.93 → 7.84
+    ns a score at hd 64 on a long prompt's last rows (1.52×), 13.48 → 8.99 at
+    512 keys (1.50×), 15.79 → 11.14 at hd 128 (1.42×), 70 of 70 pairs.
+
+    goinfer's time to first token on the Ryzen at `GOMAXPROCS=12`, the same
+    goinfer code built against the two aikit trees, 10 pairs a cell:
+
+    | model | prompt | before | after | | pairs faster |
+    |---|---|---|---|---|---|
+    | Qwen2.5-Coder-0.5B | 3,900 | 5.703 s | 5.135 s | 1.11× | 10 of 10 |
+    | Qwen2.5-Coder-1.5B | 3,900 | 14.133 s | 13.380 s | 1.06× | 10 of 10 |
+    | Qwen2.5-Coder-0.5B | 512 | 0.561 s | 0.560 s | 1.00× | 8 of 10 |
+    | Qwen2.5-Coder-1.5B | 512 | 1.618 s | 1.609 s | 1.01× | 5 of 10 |
+
+    The 512-token cells show no gain: attention is 5-9% of those prefills and
+    a process-to-process spread of a few percent covers what a third off the
+    tile is worth there. The window's logs and runner are in goinfer's
+    measurement record `pf-avx2-fused-attn-kernels-2026-12-09`.
+
+    **What is left in the tile on amd64.** On the Ryzen at hd 64 the strip
+    kernel is now 51% of the tile and the exponent 32%; the 2 rows of a
+    32-row fold that are not in a triple go through the single-row path
+    (`accumRowRange`, `dotFMA8`), about 7% for 6% of the rows, so a
+    single-row strip kernel has almost nothing to win. The exponent is bound
+    by its bit contract, as on arm64.
+
+    **`AttendTileFusedContractExp` is now the slower entry on amd64 too.** It
+    takes the strip kernel through the same `MatmulBT` and gained 1.33-1.38×
+    on the Intel laptop, but its own scale-and-max pass is still scalar Go:
+    15.54 against 14.56 ms on a long prompt's last rows, 1.28 against 1.18 ms
+    at 512 keys.
+
+    **Found on the way, not changed.** Built with `GOAMD64=v3`,
+    `TestAttendTileFused_rowSplitInvariant` fails at head dim 66 on the tree
+    this branched from as well as on this one: the Go leftover-term loops of
+    the row-triple path fuse their multiply-add at that level and the
+    single-row path's do not, so `MatmulBT` is not M-invariant there for a K
+    that is not a multiple of 4. The default `GOAMD64=v1` build, which CI
+    runs, is not affected.
 
 GPU follow-ups (resident buffers, tiled kernel, batch-tiling) are **goinfer's** —
 see `goinfer/gpu` and goinfer's perf docs.

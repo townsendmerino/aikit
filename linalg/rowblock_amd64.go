@@ -12,15 +12,25 @@ import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 // 5-cycle FMA pipes fed, and 3 rows × 4 columns is the first tile that reaches that
 // (12) inside AVX2's 16 registers — see dot3x4_amd64.s. Columns advance in 4s, which
 // divides the caller's 8-column tiling, so the column tail logic is unchanged.
+//
+// A row triple's 4-column groups go through dotFMA3x4Fold in one call, which also adds
+// the sums into dst. A k-span that is not a multiple of 4 has leftover terms to add to
+// each sum before dst takes it, in Go, so that span keeps the kernel-per-group loop.
 func blockRows3x4(a, b, dst []float32, i, iEnd, K, N, k0, k4, kSpan, nStart, nEnd int) int {
 	if !cpufeat.HasAVX2 || iEnd-i < 3 {
 		return i
 	}
 	nEndAligned4 := nStart + ((nEnd-nStart)/4)*4
+	groups := (nEndAligned4 - nStart) / 4
+	fold := k4*4 == kSpan && groups > 0
 	var s [12]float32
 	for ; i+2 < iEnd; i += 3 {
-		a0, a1, a2 := &a[i*K+k0], &a[(i+1)*K+k0], &a[(i+2)*K+k0]
 		n := nStart
+		if fold {
+			dotFMA3x4Fold(&a[i*K+k0], K*4, &b[nStart*K+k0], K*4, kSpan, groups, &dst[i*N+nStart], N*4)
+			n = nEndAligned4
+		}
+		a0, a1, a2 := &a[i*K+k0], &a[(i+1)*K+k0], &a[(i+2)*K+k0]
 		for ; n < nEndAligned4; n += 4 {
 			dotFMA3x4(a0, a1, a2,
 				&b[n*K+k0], &b[(n+1)*K+k0], &b[(n+2)*K+k0], &b[(n+3)*K+k0],

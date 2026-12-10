@@ -3,7 +3,6 @@ package attn
 import (
 	"math"
 	"math/rand/v2"
-	"runtime"
 	"testing"
 )
 
@@ -54,6 +53,12 @@ func softmaxPreludeRows() [][]float32 {
 	return rows
 }
 
+// hasScaleMaxKernel reports whether scaleMaxBlocks runs a vector kernel on this CPU: it takes a four-value row whole.
+func hasScaleMaxKernel() bool {
+	done, _ := scaleMaxBlocks(make([]float32, 4), 1)
+	return done == 4
+}
+
 func sameBits32(a, b []float32) int {
 	for i := range a {
 		if math.Float32bits(a[i]) != math.Float32bits(b[i]) {
@@ -63,12 +68,13 @@ func sameBits32(a, b []float32) int {
 	return -1
 }
 
-// TestFusedScaleMax_matchesScalarLoop holds scaleMaxAcc64, on arm64 the fusedScaleMaxNEON kernel and the tail and
-// zero-sign steps around it, bit-identical to the fused tile's scalar loop: every stored value and the maximum.
+// TestFusedScaleMax_matchesScalarLoop holds scaleMaxAcc64, on arm64 the fusedScaleMaxNEON kernel, on amd64
+// fusedScaleMaxAVX2, and the tail and zero-sign steps around it, bit-identical to the fused tile's scalar loop: every
+// stored value and the maximum.
 //
 // Break-it-first (CONTRIBUTING.md): a reference that multiplies in float32 instead of widening must differ on some row,
-// and on arm64 the kernel's own maximum must differ from the loop's on some row with a zero maximum, which is what the
-// zero-sign step in scaleMaxAcc64 is there to settle.
+// and where the vector step runs its own maximum must differ from the loop's on some row with a zero maximum, which is
+// what the zero-sign step in scaleMaxAcc64 is there to settle.
 func TestFusedScaleMax_matchesScalarLoop(t *testing.T) {
 	loop := func(seg []float32, mul func(x float32) float32) float32 {
 		m := float32(math.Inf(-1))
@@ -110,13 +116,13 @@ func TestFusedScaleMax_matchesScalarLoop(t *testing.T) {
 	if narrowSeen == 0 {
 		t.Fatal("a float32 multiply matched the widened one on every row: the rows cannot tell the two apart")
 	}
-	if runtime.GOARCH == "arm64" && zeroSeen == 0 {
+	if hasScaleMaxKernel() && zeroSeen == 0 {
 		t.Fatal("the vector step's maximum matched the loop's on every row: no row reaches the zero-sign step")
 	}
 	t.Logf("%d rows; a float32 multiply seen on %d, the vector step's zero sign on %d", n, narrowSeen, zeroSeen)
 }
 
-// TestFusedSub_matchesScalarLoop holds subF32, on arm64 the fusedSubNEON kernel and its tail, bit-identical to the loop
+// TestFusedSub_matchesScalarLoop holds subF32, on arm64 the fusedSubNEON kernel, on amd64 fusedSubAVX2, and its tail, bit-identical to the loop
 // `seg[j] -= m`. Break-it-first: subtracting in float64 and narrowing must differ on some row, so the rows tell a
 // float32 subtraction from a wider one.
 func TestFusedSub_matchesScalarLoop(t *testing.T) {

@@ -18,5 +18,20 @@ func dotmicroAdapters() []kernreg.Adapter {
 			dotFMA3x4(ptr(a0), ptr(a1), ptr(a2), ptr(b0), ptr(b1), ptr(b2), ptr(b3), n, (*[12]float32)(out))
 			return out
 		},
+	}, {
+		Symbol: "dotFMA3x4Fold", Needs: func() bool { return cpufeat.HasAVX2 },
+		// n is n4, the dot length in fours: 8 floats per pass, then one 4-float step. Three groups of b-rows, a row a
+		// little longer than n, the last one ending at the guard; the a-rows and the dst rows likewise.
+		Lengths: upTo(1, 18, 255, 256, 257),
+		Call: func(p *kernreg.Placer, n4 int) any {
+			const groups = 3
+			n := 4 * n4
+			stride, dstStride := n+3, 4*groups+5
+			a := kernreg.Put(p, "a", seqF32(2*stride+n, 1))
+			b := kernreg.Put(p, "b", seqF32((4*groups-1)*stride+n, 2))
+			dst := kernreg.Put(p, "dst", seqF32(2*dstStride+4*groups, 3))
+			dotFMA3x4Fold(ptr(a), stride*4, ptr(b), stride*4, n, groups, ptr(dst), dstStride*4)
+			return dst
+		},
 	}}
 }
