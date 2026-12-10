@@ -37,7 +37,9 @@ var stdlibPkgs = []string{
 }
 
 var aikitPkgs = []string{
-	"ann", "bm25", "embed", "encoder", "fuse", "sparse", "topk", "linalg", "chunk",
+	"ann", "bm25", "chunk", "embed", "encoder", "encoder/splade", "fuse", "gguf",
+	"hybrid", "late", "linalg", "linalg/attn", "linalg/bitvec", "linalg/elem",
+	"mmap", "safetensors", "sparse", "tokenizer", "topk",
 }
 
 var aikitDocs = []string{
@@ -55,7 +57,7 @@ func main() {
 		chunks = append(chunks, goDocChunks(p, "stdlib", p)...)
 	}
 	for _, p := range aikitPkgs {
-		chunks = append(chunks, goDocChunks("github.com/townsendmerino/aikit/"+p, "aikit", p)...)
+		chunks = append(chunks, goDocChunks("github.com/townsendmerino/aikit/v2/"+p, "aikit", p)...)
 	}
 	for _, f := range aikitDocs {
 		chunks = append(chunks, markdownChunks(f)...)
@@ -103,8 +105,9 @@ func goDocChunks(pkg, source, ref string) []Chunk {
 	cmd.Dir = "../.." // the aikit module root
 	out, err := cmd.Output()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "  skip %s: %v\n", pkg, err)
-		return nil
+		// Fatal, not a skip: a wrong import path would otherwise drop a package
+		// from the committed corpus and still exit 0.
+		fatal("go doc %s: %v", pkg, err)
 	}
 	var chunks []Chunk
 	var cur []string

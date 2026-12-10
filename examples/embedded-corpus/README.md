@@ -12,12 +12,12 @@ answers queries — no model server, no vector DB, no sidecar files.
 
 ```
 $ ./embedded-corpus "how do i read a file line by line in go"
-ready in 50ms — 1747 chunks, int8 index 443 KB, model+index+corpus all embedded, zero external files
+ready in 50ms — 2046 chunks, int8 index 519 KB, model+index+corpus all embedded, zero external files
 
 "how do i read a file line by line in go"
   1. [stdlib      bufio   ] func (b *Reader) ReadLine() (line []byte, isPrefix bool, err error)
   2. [stdlib      bufio   ] func (b *Reader) ReadSlice(delim byte) (line []byte, err error)
-  3. [stdlib      os      ] func (f *File) Read(b []byte) (n int, err error)
+  3. [stdlib      os      ] package os // import "os"
 ```
 
 ## Run it
@@ -41,8 +41,8 @@ happy) but reports that the model needs fetching.
 | asset | size | notes |
 |---|---|---|
 | Model2Vec model (potion-code-16M) | ~61 MB | dominates the binary; embeds queries at runtime |
-| `assets/index.bin` (FlatI8) | ~443 KB | 1747 chunks × 256-d, int8 (¼ the float32 size) |
-| `assets/corpus.json` | ~690 KB | the chunk texts (also rebuilds BM25 at startup) |
+| `assets/index.bin` (FlatI8) | ~519 KB | 2046 chunks × 256-d, int8 (¼ the float32 size) |
+| `assets/corpus.json` | ~870 KB | the chunk texts (also rebuilds BM25 at startup) |
 | aikit retrieval code | ~few MB | `embed` + `ann` + `bm25` + `fuse`, cgo-free |
 
 The model is the only large part; the *aikit* surface that makes it searchable —
