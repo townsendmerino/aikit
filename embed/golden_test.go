@@ -31,6 +31,7 @@ type goldenFixture struct {
 	VocabSize         int          `json:"vocab_size"`
 	EmbeddingDim      int          `json:"embedding_dim"`
 	MappingIsIdentity bool         `json:"mapping_is_identity"`
+	UnkTokenID        *int32       `json:"unk_token_id"`
 	MatchThreshold    float64      `json:"match_threshold"`
 	Cases             []goldenCase `json:"cases"`
 }
@@ -43,6 +44,11 @@ type goldenCase struct {
 	IDs             []int64   `json:"ids,omitempty"`
 	WeightsPerToken []float64 `json:"weights_per_token,omitempty"`
 	GroundTruth     []float64 `json:"ground_truth,omitempty"`
+	// PooledIDs is IDs without the unknown token, what the reference pools.
+	// GroundTruthIsZero is set when every token was unknown and the reference
+	// returned the zero vector.
+	PooledIDs         []int64 `json:"pooled_ids,omitempty"`
+	GroundTruthIsZero bool    `json:"ground_truth_is_zero,omitempty"`
 }
 
 func loadGolden(t *testing.T) goldenFixture {
@@ -141,6 +147,52 @@ func TestGolden_EmbeddingCosine(t *testing.T) {
 					c.Text, cos, 1-cosineTolerance)
 			}
 		})
+	}
+}
+
+// The unknown-token id the Go tokenizer reports is the one the reference removes
+// before pooling.
+func TestGolden_UnknownTokenID(t *testing.T) {
+	fx := loadGolden(t)
+	m := loadGoldenModel(t)
+	if fx.UnkTokenID == nil {
+		t.Fatal("golden.json has no unk_token_id; regenerate it with pin_inference.py")
+	}
+	if id, ok := m.Tokenizer().UnknownID(); !ok || id != *fx.UnkTokenID {
+		t.Errorf("UnknownID() = %d, %v, want %d, true", id, ok, *fx.UnkTokenID)
+	}
+}
+
+// Texts with unknown tokens among known ones match the reference's single-text
+// encode, and texts made only of unknown tokens are the zero vector, as the
+// reference returns. The counts keep the fixture from losing these cases.
+func TestGolden_UnknownTokens(t *testing.T) {
+	fx := loadGolden(t)
+	m := loadGoldenModel(t)
+	mixed, allUnknown := 0, 0
+	for _, c := range fx.Cases {
+		switch {
+		case c.GroundTruthIsZero:
+			allUnknown++
+			got := m.Encode(c.Text)
+			if len(got) != m.Dim() {
+				t.Fatalf("text=%q: dim %d, want %d", c.Text, len(got), m.Dim())
+			}
+			for i, x := range got {
+				if x != 0 || math.IsNaN(float64(x)) {
+					t.Errorf("text=%q: v[%d] = %v, want the zero vector", c.Text, i, x)
+					break
+				}
+			}
+		case c.GroundTruth != nil && len(c.PooledIDs) > 0 && len(c.PooledIDs) < len(c.IDs):
+			mixed++
+			if cos := cosine(m.Encode(c.Text), c.GroundTruth); cos < 1-cosineTolerance {
+				t.Errorf("text=%q: cosine = %.10f (want ≥ %.10f)", c.Text, cos, 1-cosineTolerance)
+			}
+		}
+	}
+	if mixed < 2 || allUnknown < 2 {
+		t.Errorf("golden.json has %d mixed and %d all-unknown cases, want at least 2 of each", mixed, allUnknown)
 	}
 }
 
