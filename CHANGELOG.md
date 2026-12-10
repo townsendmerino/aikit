@@ -9,6 +9,10 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [2.2.0] — 2026-12-09
+
+RETRIEVAL: yes — vs v2.1.0, 24 of 135 changed files are in the retrieval zone (embed/model.go, encoder/bert.go, encoder/forward.go, encoder/forward_batch.go, and 20 more)
+
 ### Changed
 
 - `gpu/anncuda`, `gpu/annmetal`, `gpu/enccuda` and `gpu/encmetal` build against `aikit/v2` (frozen at v2.1.0), so
@@ -33,10 +37,6 @@ excluded from that promise and may change in any release until it graduates.
 
 ### Added
 
-- `linalg/attn`: adds `FusedAttnScratch.VPart` (where a trimmed key block's V rows are copied; a scratch without it keeps full-width blocks, to the same bits), `(*FusedAttnScratch).CanTrim`, `(*FusedAttnScratch).Fits` and `FusedAttnScratchLen` (`#130`).
-- `linalg/attn`: exports `FusedAttnTrimMin` (64), the least a key-block trim must remove to be taken. A fold is trimmed only when that many keys lie past the widest upper bound of its rows, so a caller whose rows all see to within `FusedAttnTrimMin` keys of the last key (decode's one row, a causal sweep of at most that many rows) builds its `FusedAttnScratch` without `VPart` and loses nothing (`#131`).
-- `tokenizer`: adds `(*Tokenizer).UnknownID`, the id of the unknown token `tokenizer.json`'s model declares (`model.unk_token` for WordPiece and BPE,
-  `model.unk_id` for Unigram) and whether it declares one. `UnkID` is unchanged; for BPE it returns 0 both for id 0 and for no `<unk>` at all.
 - `linalg/attn`: adds `FusedAttnScratch.VPart` (where a trimmed key block's V rows are copied; a scratch without it keeps full-width blocks, to the same bits), `(*FusedAttnScratch).CanTrim`, `(*FusedAttnScratch).Fits` and `FusedAttnScratchLen` (`#130`).
 - `linalg/attn`: exports `FusedAttnTrimMin` (64), the least a key-block trim must remove to be taken. A fold is trimmed only when that many keys lie past the widest upper bound of its rows, so a caller whose rows all see to within `FusedAttnTrimMin` keys of the last key (decode's one row, a causal sweep of at most that many rows) builds its `FusedAttnScratch` without `VPart` and loses nothing (`#131`).
 - `tokenizer`: adds `(*Tokenizer).UnknownID`, the id of the unknown token `tokenizer.json`'s model declares (`model.unk_token` for WordPiece and BPE,
@@ -6891,7 +6891,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/townsendmerino/aikit/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/townsendmerino/aikit/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/townsendmerino/aikit/compare/v1.92.0...v2.0.0
 [1.92.0]: https://github.com/townsendmerino/aikit/compare/v1.91.0...v1.92.0
