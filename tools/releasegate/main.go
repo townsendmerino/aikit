@@ -49,7 +49,7 @@ func majorOf(v string) string {
 }
 
 // hardPkgs are the packages README § "Stability tiers" lists as Hard; TestReadmeTiers_matchGate holds the two equal.
-var hardPkgs = []string{"topk", "ann", "bm25", "fuse", "embed", "encoder", "chunk", "mmap"}
+var hardPkgs = []string{"topk", "ann", "bm25", "fuse", "embed", "encoder", "chunk", "mmap", "safetensors", "tokenizer"}
 
 // hardSyms: packages that are Hard only in part. apidiff judges just the listed symbols (a type covers its members);
 // every other change in the package is Experimental. README § "Stability tiers" lists the same names, and
@@ -74,15 +74,16 @@ var hardFrom = map[string]string{"linalg": "v1.80.0"}
 // experimentalSyms: symbols documented Experimental that LIVE INSIDE a Hard-tier package —
 // their leading symbol name is the whole match, so an apidiff line led by one is exempt.
 var experimentalSyms = map[string][]string{
-	"encoder": {"LoadQ8", "ModelQ8", "WeightsQ8", "LayerWeightsQ8", "LoadBERT", "BERT", "LoadSPLADE", "SPLADE", "LoadCrossEncoder", "CrossEncoder"},
-	"ann":     {"FlatBinary", "NewFlatBinary", "NewFlatBinaryOverquery", "DefaultOverquery"},
-	"embed":   {"LoadMmap"},
+	"encoder":     {"LoadQ8", "ModelQ8", "WeightsQ8", "LayerWeightsQ8", "LoadBERT", "BERT", "LoadCrossEncoder", "CrossEncoder"},
+	"ann":         {"FlatBinary", "NewFlatBinary", "NewFlatBinaryOverquery", "DefaultOverquery"},
+	"embed":       {"LoadMmap"},
+	"safetensors": {"OpenSafetensorsMmap", "OpenSafetensorsShardedMmap"},
 }
 
 // experimentalMembers: Experimental MEMBERS on Hard-tier types — matched as whole apidiff
 // symbol paths so listing one member never exempts the rest of its type.
 var experimentalMembers = map[string][]string{
-	"embed": {"(*SafetensorsFile).ReleaseTensors", "Tensor.SubF32", "Tensor.SubF32Transposed", "(*GGUFFile).LowBitRaw"},
+	"safetensors": {"(*SafetensorsFile).ReleaseTensors", "Tensor.SubF32", "Tensor.SubF32Transposed", "Tensor.Uint16s"},
 }
 
 const apidiffPkg = "golang.org/x/exp/cmd/apidiff@latest"

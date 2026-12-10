@@ -9,6 +9,12 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Changed
+
+- `safetensors` and `tokenizer` are Hard tier again, as their API was while it lived in `embed`, and
+  `tools/releasegate` checks them. The mmap openers and the `Tensor` and `ReleaseTensors` members listed in the
+  README stay Experimental, as does `gguf`.
+
 ### Added
 
 - `linalg/attn`: adds `FusedAttnScratch.VPart` (where a trimmed key block's V rows are copied; a scratch without it keeps full-width blocks, to the same bits), `(*FusedAttnScratch).CanTrim`, `(*FusedAttnScratch).Fits` and `FusedAttnScratchLen` (`#130`).

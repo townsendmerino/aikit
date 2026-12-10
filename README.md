@@ -266,8 +266,9 @@ No breaking change before a v2.0. This is the API to build on.
 - `bm25.Build`, `bm25.Index`, `bm25.Result`, `bm25.Tokenize`
 - `fuse.RRF`, `fuse.RRFWeighted`, `fuse.Keys`, `fuse.Result`
 - `embed.Load`, `embed.LoadFromFS`, `embed.StaticModel`, `embed.StaticModel.EncodeBatch`
-- `embed.LoadTokenizer`, `embed.Tokenizer`
-- `embed.OpenSafetensors*`
+- `tokenizer` — the whole package (in `embed` until v2.0.0)
+- `safetensors` — the container reader, in `embed` until v2.0.0, less the mmap
+  openers and members listed as Experimental below
 - `encoder.Load`, `encoder.LoadFromFS`, `encoder.Model`, `encoder.Encoder` interface
 - `chunk.Chunker` interface; `chunk.{Chunk, Register, Get, Names, ChunkFile, Language}`
 - Concrete chunker names registered under `regex`, `markdown`, `treesitter`
@@ -357,7 +358,7 @@ no such consumer has surfaced yet.
   `WordEmbNative`: the checkpoint's own precision, read from the mapping (an
   F16/BF16 table is a 16-bit view widened per row, no heap). Opt-in heap tables:
   f16 (cosine ≥ 0.9999999 vs f32) or per-row int8 (≥ 0.99992). New in v1.71.0.
-- `embed.Tensor.Uint16s` — an F16/BF16 tensor's raw 16-bit patterns as a view
+- `safetensors.Tensor.Uint16s` — an F16/BF16 tensor's raw 16-bit patterns as a view
   (error when misaligned). New in v1.71.0.
 - `bm25.Builder` (`NewBuilder`, `Add`, `N`, `Build`) — builds an `Index` one
   document at a time, so a build holds the index plus one document instead of
@@ -390,7 +391,8 @@ no such consumer has surfaced yet.
 - `encoder.LoadCrossEncoder` / `encoder.CrossEncoder` / `CrossEncoder.Score` — BERT
   cross-encoder reranker (scores a query/document pair → relevance logit), parity-
   pinned to ms-marco-MiniLM-L-6-v2. The cross-encoder half of reranking. New surface.
-- The mmap variant of `embed.OpenSafetensors`.
+- The mmap openers, `safetensors.OpenSafetensorsMmap` and
+  `safetensors.OpenSafetensorsShardedMmap`.
 - `ann.FlatBinary` / `ann.NewFlatBinary` / `ann.NewFlatBinaryOverquery` /
   `ann.DefaultOverquery` — binary (SimHash) prefilter + exact **float32** rerank,
   13–26× end-to-end over `FlatI8`. Recall is ≈1.0 on real embeddings but it is an
@@ -417,19 +419,19 @@ no such consumer has surfaced yet.
   a model on disk (an `os.DirFS`); `embed.LoadFromFSHeap` keeps the heap read.
   Experimental, as are `LoadFromFSHeap` and `StaticModel.Close`; the returned
   `*StaticModel` is the Hard-tier type.
-- `embed.SafetensorsFile.ReleaseTensors` — advisory release of a consumed tensor's
+- `safetensors.SafetensorsFile.ReleaseTensors` — advisory release of a consumed tensor's
   resident pages. **Explicitly Experimental despite living on a Hard-tier type**,
   because its observable effect is platform-conditional: it is a no-op on
   heap-backed files and on every OS but Linux (macOS does not honour
   `MADV_DONTNEED` for a read-only file-backed mapping). Freezing a method whose
   behaviour is "nothing" on some platforms is not a promise worth making yet.
-- `embed.Tensor.SubF32` — zero-copy element sub-range of a tensor, for widening or
+- `safetensors.Tensor.SubF32` — zero-copy element sub-range of a tensor, for widening or
   quantizing a fused stack one slice at a time. Aliasing and lifetime rules match
   `Float32s`; new surface.
-- `embed.Tensor.SubF32Transposed` — the same read for a slice stored with its two
+- `safetensors.Tensor.SubF32Transposed` — the same read for a slice stored with its two
   axes swapped: one `[rows, cols]` matrix of the stack, returned transposed in a
   fresh slice. Experimental with `SubF32`.
-- `embed.GGUFFile.LowBitRaw` — a low-bit GGUF tensor's raw blocks and ggml type
+- `gguf.GGUFFile.LowBitRaw` — a low-bit GGUF tensor's raw blocks and ggml type
   name (`Q2_0`, `MXFP4`, `NVFP4`, `IQ1_S`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`), aliasing
   the mapping, for `linalg.WrapGGML`. New surface.
 - `encoder.CrossEncoder.ScoreBatch` — the batch form of `CrossEncoder.Score`
@@ -453,6 +455,7 @@ no such consumer has surfaced yet.
   denominator and the AV fold — so it is Experimental in the strong sense: a
   caller needing bit-identity must not use it. Moved from goinfer (P19) body
   verbatim, gated raw-bit against that frozen body.
+- `gguf` — the whole package (GGUF reader and dequantization).
 - `late` — the whole package (ColBERT-style MaxSim reranking). New package.
 - `hybrid` — the whole package (thin dense+lexical+`fuse.RRF` wrapper). New
   package.
