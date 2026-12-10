@@ -90,27 +90,7 @@ func parseModelConfig(cfgBytes []byte) (modelConfig, error) {
 }
 
 func LoadFromFS(fsys fs.FS, dir string) (*StaticModel, error) {
-	join := func(name string) string { return path.Join(dir, name) }
-
-	tok, err := tokenizer.LoadTokenizerFromFS(fsys, join("tokenizer.json"))
-	if err != nil {
-		return nil, fmt.Errorf("load tokenizer: %w", err)
-	}
-
-	cfgBytes, err := fs.ReadFile(fsys, join("config.json"))
-	if err != nil {
-		return nil, fmt.Errorf("read config.json: %w", err)
-	}
-	cfg, err := parseModelConfig(cfgBytes)
-	if err != nil {
-		return nil, err
-	}
-
-	st, err := openModelWeights(fsys, join("model.safetensors"), true)
-	if err != nil {
-		return nil, fmt.Errorf("open safetensors: %w", err)
-	}
-	return buildStaticModel(tok, st, cfg)
+	return loadFromFS(fsys, dir, true)
 }
 
 // LoadFromFSHeap is LoadFromFS that always reads model.safetensors onto the heap,
@@ -118,6 +98,10 @@ func LoadFromFS(fsys fs.FS, dir string) (*StaticModel, error) {
 // latency matters more than its footprint: a mapped load defers the embedding
 // table's page faults to the first Encode (see LoadMmap for both numbers).
 func LoadFromFSHeap(fsys fs.FS, dir string) (*StaticModel, error) {
+	return loadFromFS(fsys, dir, false)
+}
+
+func loadFromFS(fsys fs.FS, dir string, mapped bool) (*StaticModel, error) {
 	join := func(name string) string { return path.Join(dir, name) }
 	tok, err := tokenizer.LoadTokenizerFromFS(fsys, join("tokenizer.json"))
 	if err != nil {
@@ -131,7 +115,7 @@ func LoadFromFSHeap(fsys fs.FS, dir string) (*StaticModel, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := openModelWeights(fsys, join("model.safetensors"), false)
+	st, err := openModelWeights(fsys, join("model.safetensors"), mapped)
 	if err != nil {
 		return nil, fmt.Errorf("open safetensors: %w", err)
 	}

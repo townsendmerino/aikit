@@ -13,6 +13,16 @@ import (
 // plant writes files under dir and makes it a git checkout with them committed.
 func plant(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
+	// Under a git hook GIT_DIR and friends are set, and the git init below would act
+	// on the enclosing repository.
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "GIT_") {
+			t.Setenv(k, "") // restores the value after the test
+			if err := os.Unsetenv(k); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	for p, body := range files {
 		f := filepath.Join(dir, p)
 		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
@@ -177,7 +187,11 @@ func TestFileRule_matchesGoBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	var files []string
-	for _, f := range gitFiles(root) {
+	tracked, err := gitFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range tracked {
 		if strings.HasSuffix(f, ".go") {
 			files = append(files, filepath.Join(root, f))
 		}
