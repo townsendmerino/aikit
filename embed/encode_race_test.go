@@ -32,7 +32,7 @@ import (
 // falsification would force a prerequisite goroutine-safety fix
 // before the parallelism campaign's Phase 2 can proceed.
 //
-// Skip pattern mirrors parity_test.go / golden_test.go — testdata/model
+// Skip pattern mirrors hf_corpus_parity_test.go / golden_test.go — testdata/model
 // is per-machine and not committed; a fresh checkout has no model and
 // this test must not fail there.
 func TestEncodeConcurrent(t *testing.T) {

@@ -46,7 +46,9 @@ func TestStats_UnsupportedLanguageIncrementsFallback(t *testing.T) {
 	}
 
 	// Second unsupported-lang call: counters accumulate, not reset.
-	_, _ = c.Chunk([]byte("X = 1\n"), bogus, 1024)
+	if _, err := c.Chunk([]byte("X = 1\n"), bogus, 1024); err != nil {
+		t.Fatal(err)
+	}
 	stats = c.Stats()
 	if stats.Total != 2 || stats.UnsupportedLang != 2 || stats.Fallback != 2 {
 		t.Errorf("after 2 calls: Total=%d UnsupportedLang=%d Fallback=%d; want 2,2,2",
@@ -57,8 +59,11 @@ func TestStats_UnsupportedLanguageIncrementsFallback(t *testing.T) {
 	// (returns (nil, nil) before any counter increment). Verify Total
 	// is NOT bumped — otherwise the fallback rate the playbook reads
 	// would be diluted by every empty file the walker happens to surface.
-	_, _ = c.Chunk(nil, bogus, 1024)
-	_, _ = c.Chunk([]byte{}, bogus, 1024)
+	for _, empty := range [][]byte{nil, {}} {
+		if _, err := c.Chunk(empty, bogus, 1024); err != nil {
+			t.Fatal(err)
+		}
+	}
 	stats = c.Stats()
 	if stats.Total != 2 {
 		t.Errorf("empty-source calls should not bump Total; got %d, want 2", stats.Total)

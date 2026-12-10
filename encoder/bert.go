@@ -330,7 +330,7 @@ func (b *BERT) forward(ids, segs []int32, clsOnly bool) []float32 {
 	s := getScratch()
 	s.be = b.be
 	defer putScratch(s)
-	s.ensureLayer(scratchLayout{}, L, D, c.Intermediate, c.Heads, headDim, L) // separate Q/K/V, GELU MLP
+	s.ensureLayer(scratchLayout{}, L, D, c.Intermediate, headDim, L) // separate Q/K/V, GELU MLP
 
 	// Embeddings: word + learned position (offset for RoBERTa/XLM-R) + optional
 	// token-type[seg], then LayerNorm.

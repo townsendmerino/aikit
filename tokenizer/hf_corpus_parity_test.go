@@ -5,14 +5,14 @@
 // Excluded from `go test ./...` by the `parity` build tag. Run with:
 //
 //	.venv/bin/python scripts/oracle/parity_dump.py        # regenerate testdata/parity.jsonl
-//	go test -tags=parity ./internal/embed/ -run TestParity -v
+//	go test -tags=parity ./tokenizer/ -run TestParity -v
 //
 // The dump emits HF's normalize/pre_tokenize/ids per input; this test
 // walks the same stages in ken's tokenizer and classifies any mismatch
 // by the first stage at which it diverges — so drift is attributable,
 // not just countable.
 
-package embed
+package tokenizer
 
 import (
 	"bufio"
@@ -48,7 +48,7 @@ func (c parityCat) String() string {
 func TestParity(t *testing.T) {
 	repoRoot := filepath.Join("..")
 	modelDir := filepath.Join(repoRoot, "testdata", "model")
-	if _, err := os.Stat(filepath.Join(modelDir, "model.safetensors")); err != nil {
+	if _, err := os.Stat(filepath.Join(modelDir, "tokenizer.json")); err != nil {
 		t.Skip("testdata/model/ not present; see testdata/README.md")
 	}
 	parityPath := filepath.Join(repoRoot, "testdata", "parity.jsonl")
@@ -61,11 +61,10 @@ func TestParity(t *testing.T) {
 	}
 	defer f.Close()
 
-	m, err := Load(modelDir)
+	tok, err := LoadTokenizer(filepath.Join(modelDir, "tokenizer.json"))
 	if err != nil {
-		t.Fatalf("Load model: %v", err)
+		t.Fatalf("LoadTokenizer: %v", err)
 	}
-	tok := m.Tokenizer()
 
 	var counts [nCat]int
 	var examples [nCat][]string
