@@ -63,8 +63,8 @@ the pinned refforward version changes.
 
 ## Fetching `testdata/splade-model`
 
-The SPLADE tests and benchmarks (`encoder/splade_test.go`,
-`encoder/splade_bench_test.go`) skip without this checkpoint. It needs one extra
+The SPLADE tests and benchmarks (`encoder/splade/splade_test.go`,
+`encoder/splade/splade_bench_test.go`) skip without this checkpoint. It needs one extra
 step the other fixtures don't: `naver/splade-cocondenser-ensembledistil`
 publishes **only `pytorch_model.bin`**, while `LoadBERT` reads
 `model.safetensors`. Run from the repo root:
@@ -93,7 +93,7 @@ rm testdata/splade-model/pytorch_model.bin   # ~438 MB, no longer needed
 
 Untying the decoder makes `model.safetensors` (~532 MB) larger than the `.bin`;
 `testdata/splade-model` is git-ignored. Verify with
-`go test ./encoder/ -run SPLADE_parity -v` — it should report cosine 1.000000
+`go test ./encoder/splade/ -run SPLADE_parity -v` — it should report cosine 1.000000
 against `testdata/splade_golden.json`.
 
 ## Fetching `testdata/arctic2-m`

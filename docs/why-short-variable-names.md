@@ -63,7 +63,7 @@ these — and the fix is "unambiguous," which is often still short:
    two-letter name that's unambiguous in its scope is fine.
 2. **Overloaded within one file/function.** `h` meaning grid-*height* in one
    function and hidden-*state* in another forces a double-take every time —
-   this genuinely happened once in `vision/qwen_encoder.go`, since fixed (grid
+   this genuinely happened once in the vision tower (now in goinfer), since fixed (grid
    height there is never bound to a bare `h`, only `g[1]`/`g[2]` off the grid
    tuple; `h` now means hidden-state activations only). Give the two distinct
    concepts distinct names (`gridH` vs `h`) if it recurs.

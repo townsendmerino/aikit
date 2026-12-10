@@ -25,10 +25,10 @@ import (
 
 	_ "github.com/townsendmerino/aikit/gpu/annmetal" // registers the Metal ann.Backend via init
 
-	"github.com/townsendmerino/aikit/ann"
-	"github.com/townsendmerino/aikit/bench"
-	"github.com/townsendmerino/aikit/embed"
 	gpu "github.com/townsendmerino/aikit/gpu"
+	"github.com/townsendmerino/aikit/v2/ann"
+	"github.com/townsendmerino/aikit/v2/bench"
+	"github.com/townsendmerino/aikit/v2/embed"
 )
 
 const (

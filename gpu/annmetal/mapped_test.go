@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/townsendmerino/aikit/ann"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // Item 10 (docs/internal/task-memory-campaign.md): a mapped FlatI8 on annmetal reads its codes from the mapping.

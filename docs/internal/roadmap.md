@@ -20,6 +20,13 @@
 > through §2's triggers.** If a future session finds itself adding kernels
 > with no trigger fired, stop.
 
+> **Status 2026-12-09.** Parts of the text below have since shipped: §2.1 (HNSW
+> zero-copy mmap, `ann.LoadHNSWMmap`), §2.2 (binary pre-filter, `ann.FlatBinary`
+> and `ann.FlatBinaryI8`) and §3 #1 (late interaction, `late`), and parts of §3 #2
+> (int8, binary) and #6 (Matryoshka truncation). The `vision` tower moved to
+> goinfer and was removed here, so the items that name it are goinfer's. WebGPU
+> is no longer in aikit; its accelerators are the `gpu/` modules.
+
 ## 0. The asset-blocked cluster — CLEARED 2026-08-29
 
 > **All three records closed.** `testdata/encoder-model` (CodeRankEmbed, 523 MB) and
