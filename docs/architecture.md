@@ -351,7 +351,7 @@ different things per module:
 |---|---|---|---|
 | `chunk/treesitter` | yes | `aikit v1.0.0`, a **minimum**: it needs only the `chunk.Chunker` contract, which is Hard tier | no |
 | `gpu` (device module) | yes, frozen on `gpu/v0.35.x`, fixes only | nothing | no |
-| `gpu/anncuda`, `gpu/annmetal`, `gpu/enccuda`, `gpu/encmetal` | yes | `aikit v1.75.0` and `aikit/gpu v0.35.x`, a **freeze pin** held by `tools/gpupins` | yes |
+| `gpu/anncuda`, `gpu/annmetal`, `gpu/enccuda`, `gpu/encmetal` | yes | `aikit/v2 v2.1.0` and `aikit/gpu v0.35.x`, a **freeze pin** held by `tools/gpupins` | yes |
 | `benchmarks`, `examples/embedded-corpus`, `examples/gpu-ann`, `tools`, `tools/canary/vulnfixture` | **no: tree-only**, never tagged | a placeholder | yes, where it requires the root |
 
 Deleted from the tree, tags still resolving: the four tower backends
@@ -370,7 +370,7 @@ could get) and the tree (the newest).
 
 **A `replace` hides the required version from every in-tree build.** With the
 replace in place, the gpu backends build, lint and test against the tree's
-aikit; a consumer's build ignores a dependency's replaces and gets v1.75.0. So
+aikit; a consumer's build ignores a dependency's replaces and gets v2.1.0. So
 CI has one job that takes the replaces away: `nested modules at their required
 versions` runs `go run -C tools ./consumergate --head`, which copies each
 published nested module out of the checkout, drops its replace directives, and

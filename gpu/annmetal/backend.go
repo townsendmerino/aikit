@@ -12,8 +12,8 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/ann"
 	gpu "github.com/townsendmerino/aikit/gpu"
+	"github.com/townsendmerino/aikit/v2/ann"
 )
 
 // annbackend.go registers a native-Metal implementation of ann.Backend, so an

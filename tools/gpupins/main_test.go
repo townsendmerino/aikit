@@ -15,7 +15,7 @@ const sampleGomod = `module github.com/townsendmerino/aikit/gpu/annmetal
 go 1.26.6
 
 require (
-	github.com/townsendmerino/aikit v1.17.0
+	github.com/townsendmerino/aikit/v2 v1.17.0
 	github.com/townsendmerino/aikit/gpu v0.28.0
 )
 
@@ -24,7 +24,7 @@ require (
 	golang.org/x/sys v0.47.0 // indirect
 )
 
-replace github.com/townsendmerino/aikit => ../../
+replace github.com/townsendmerino/aikit/v2 => ../../
 
 replace github.com/townsendmerino/aikit/gpu => ../
 `
@@ -69,7 +69,7 @@ func TestRewrite_bumpsRootOnlyAndReports(t *testing.T) {
 		t.Errorf("edits = %v, want exactly [root v1.17.0→v1.17.1]", edits)
 	}
 	// the replace directives must survive untouched.
-	if want := "replace github.com/townsendmerino/aikit => ../../"; !contains(out, want) {
+	if want := "replace github.com/townsendmerino/aikit/v2 => ../../"; !contains(out, want) {
 		t.Errorf("rewrite dropped a replace directive; output:\n%s", out)
 	}
 }
@@ -135,8 +135,8 @@ func TestBackends_areTheFourThatStay(t *testing.T) {
 func writeBackend(t *testing.T, dir, mod, rootV, gpuV string) {
 	t.Helper()
 	gm := "module github.com/townsendmerino/aikit/" + mod + "\n\ngo 1.27.0\n\nrequire (\n" +
-		"\tgithub.com/townsendmerino/aikit " + rootV + "\n\tgithub.com/townsendmerino/aikit/gpu " + gpuV + "\n)\n\n" +
-		"replace github.com/townsendmerino/aikit => ../../\n\nreplace github.com/townsendmerino/aikit/gpu => ../\n"
+		"\tgithub.com/townsendmerino/aikit/v2 " + rootV + "\n\tgithub.com/townsendmerino/aikit/gpu " + gpuV + "\n)\n\n" +
+		"replace github.com/townsendmerino/aikit/v2 => ../../\n\nreplace github.com/townsendmerino/aikit/gpu => ../\n"
 	if err := os.MkdirAll(filepath.Join(dir, mod), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestCheckModule_theFreezeHolds(t *testing.T) {
 // TestFix_neverMovesTheFrozenRoot: --fix passes no root target, so a stale gpu require is rewritten and the root
 // require, frozen, is left as it is.
 func TestFix_neverMovesTheFrozenRoot(t *testing.T) {
-	gm := "require (\n\tgithub.com/townsendmerino/aikit " + frozenRoot + "\n\tgithub.com/townsendmerino/aikit/gpu v0.35.0\n)\n"
+	gm := "require (\n\tgithub.com/townsendmerino/aikit/v2 " + frozenRoot + "\n\tgithub.com/townsendmerino/aikit/gpu v0.35.0\n)\n"
 	out, edits := rewrite(gm, "", "v0.35.1")
 	if r, g := requires(out); r != frozenRoot || g != "v0.35.1" || len(edits) != 1 {
 		t.Errorf("after --fix's rewrite root=%q gpu=%q edits=%v, want %s untouched and gpu v0.35.1", r, g, edits, frozenRoot)

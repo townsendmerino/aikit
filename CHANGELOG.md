@@ -9,6 +9,11 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Changed
+
+- `gpu/anncuda`, `gpu/annmetal`, `gpu/enccuda` and `gpu/encmetal` build against `aikit/v2` (frozen at v2.1.0), so
+  their backends register with the v2 `ann` and `encoder` packages. Not yet tagged: the device tests are hand-run.
+
 ### Added
 
 - `linalg/attn`: adds `FusedAttnScratch.VPart` (where a trimmed key block's V rows are copied; a scratch without it keeps full-width blocks, to the same bits), `(*FusedAttnScratch).CanTrim`, `(*FusedAttnScratch).Fits` and `FusedAttnScratchLen` (`#130`).

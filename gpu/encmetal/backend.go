@@ -44,8 +44,8 @@ import (
 	"sync"
 	"unsafe"
 
-	"github.com/townsendmerino/aikit/encoder"
 	gpu "github.com/townsendmerino/aikit/gpu"
+	"github.com/townsendmerino/aikit/v2/encoder"
 )
 
 func init() {
