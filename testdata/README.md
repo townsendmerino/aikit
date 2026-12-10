@@ -51,7 +51,7 @@ tokenizer parity fixture. Run the `parity`-tagged Go test against it:
 
 ```bash
 .venv/bin/python scripts/oracle/parity_dump.py
-go test -tags=parity ./embed/ -run TestParity -v
+go test -tags=parity ./tokenizer/ -run TestParity -v
 ```
 
 ## `model/` (gitignored, per-machine)

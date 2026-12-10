@@ -64,6 +64,7 @@
 //
 //	go run -C tools ./preflight            # everything
 //	go run -C tools ./preflight --fast     # skip go test / aikit_checks (fmt/vet/lint/build only)
+//	go run -C tools ./preflight --lint-extra # only the side-module and build-tag lint, as CI's core job runs it
 package main
 
 import (
@@ -72,6 +73,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -110,6 +112,7 @@ func buildChecks(root string, fast bool) []gate.Check {
 			return checkLint(root, "golangci-lint (arm64)", "", []string{"GOARCH=arm64"})
 		}},
 		{Name: "golangci-lint (tools)", Run: func() gate.Cell { return checkLint(root, "golangci-lint (tools)", "tools", nil) }},
+		{Name: lintExtraName, Run: func() gate.Cell { return checkLintExtra(root) }},
 		{Name: "no cgo deps in core graph", Run: func() gate.Cell { return checkNoCgoDeps(root) }},
 		// Redundant with "build" above now that gpumod.Exec pins CGO_ENABLED=0 for every
 		// step — kept as its own labeled cell so the report names the specific ci.yml
@@ -130,6 +133,7 @@ func buildChecks(root string, fast bool) []gate.Check {
 
 func run(args []string) int {
 	fast := len(args) > 0 && args[0] == "--fast"
+	lintExtra := len(args) > 0 && args[0] == "--lint-extra"
 	root, err := gpumod.RepoRoot()
 	if err != nil {
 		fmt.Println(gate.Verdict(gate.Inconclusive, "cannot locate repo root: "+err.Error()))
@@ -141,7 +145,11 @@ func run(args []string) int {
 	if fast {
 		fmt.Println("  (--fast: skipping go test / aikit_checks; CI runs go test with -race)")
 	}
-	cells := gate.RunAll(buildChecks(root, fast))
+	checks := buildChecks(root, fast)
+	if lintExtra {
+		checks = slices.DeleteFunc(checks, func(c gate.Check) bool { return c.Name != lintExtraName })
+	}
+	cells := gate.RunAll(checks)
 
 	for _, c := range cells {
 		fmt.Printf("  %-25s %-52s %s\n", c.Name, "["+c.Field("env")+"]", statusWord(c.Outcome))
@@ -163,6 +171,9 @@ func run(args []string) int {
 		return 2
 	}
 	fmt.Println(gate.Verdict(gate.OK, fmt.Sprintf("%d/%d clean", rep.Pass, rep.Total)))
+	if lintExtra {
+		return 0
+	}
 	fmt.Println("         CI also runs go test WITH -race; fuzz-smoke/arm64/treesitter/vulncheck/")
 	fmt.Println("         perf-smoke/scripts-boundary/gpu-pins/gpu-kernels are separate CI jobs")
 	fmt.Println("         (windows: its vet step IS covered above by cross-vet windows; its build/test are not).")
@@ -289,7 +300,7 @@ func goTest(root string) gate.Cell {
 // for GOARCH too, and an arm64 binary does not run here. A run of its `version` separates
 // "the linter could not be built/run" (INCONCLUSIVE — an external tool the check depends on)
 // from "the linter found issues" (FAIL).
-func checkLint(root, name, relDir string, extraEnv []string) gate.Cell {
+func checkLint(root, name, relDir string, extraEnv []string, args ...string) gate.Cell {
 	env := strings.TrimSpace("GOWORK=off CGO_ENABLED=0 " + strings.Join(extraEnv, " "))
 	bin, err := lintBinary(root)
 	if err != nil {
@@ -307,13 +318,56 @@ func checkLint(root, name, relDir string, extraEnv []string) gate.Cell {
 		c.Fields = append(c.Fields, gate.Field{Key: "line", State: "CANNOT-EVALUATE — " + res.Reason})
 		return c
 	}
-	out, rc := gpumod.Exec(root, relDir, extraEnv, bin, "run", "./...")
+	out, rc := gpumod.Exec(root, relDir, extraEnv, bin, append(append([]string{"run"}, args...), "./...")...)
 	if rc != 0 {
 		c := cell(name, gate.Fail, env)
 		c.Fields = append(c.Fields, headLines(out, 12)...)
 		return c
 	}
 	return cell(name, gate.OK, env)
+}
+
+const lintExtraName = "golangci-lint (extra)"
+
+// lintPass is one linter run the root-module passes do not cover: another module, or files
+// behind a build tag or GOEXPERIMENT.
+type lintPass struct {
+	label, relDir string
+	env, args     []string
+}
+
+var lintExtraPasses = []lintPass{
+	// benchmarks does not type-check on windows (a dependency), so it is linted as linux.
+	{label: "benchmarks", relDir: "benchmarks", env: []string{"GOOS=linux", "GOARCH=amd64"}},
+	{label: "chunk/treesitter", relDir: "chunk/treesitter"},
+	{label: "examples/embedded-corpus", relDir: "examples/embedded-corpus"},
+	{label: "examples/gpu-ann", relDir: "examples/gpu-ann"},
+	{label: "tags=aikit_checks", args: []string{"--build-tags", "aikit_checks"}},
+	{label: "tags=parity", args: []string{"--build-tags", "parity"}},
+	{label: "simd amd64", env: []string{"GOEXPERIMENT=simd", "GOARCH=amd64"}},
+	{label: "simd arm64", env: []string{"GOEXPERIMENT=simd", "GOARCH=arm64"}},
+}
+
+// checkLintExtra runs every lintExtraPasses entry as one check. A failing pass names itself
+// above its findings; any pass that fails makes the check FAIL.
+func checkLintExtra(root string) gate.Cell {
+	out := cell(lintExtraName, gate.OK, "GOWORK=off CGO_ENABLED=0, per pass")
+	for _, p := range lintExtraPasses {
+		c := checkLint(root, p.label, p.relDir, p.env, p.args...)
+		if c.Outcome == gate.OK {
+			continue
+		}
+		if out.Outcome != gate.Fail {
+			out.Outcome = c.Outcome
+		}
+		out.Fields = append(out.Fields, gate.Field{Key: "line", State: "[" + p.label + "]"})
+		for _, f := range c.Fields {
+			if f.Key == "line" {
+				out.Fields = append(out.Fields, f)
+			}
+		}
+	}
+	return out
 }
 
 var (

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/oracle/parity_dump.py — dump the HF reference tokenizer's outputs over
 a code-realistic corpus into testdata/parity.jsonl, for the Go-side parity
-test (internal/embed/parity_test.go, build tag `parity`) to diff against.
+test (tokenizer/hf_corpus_parity_test.go, build tag `parity`) to diff against.
 
 This is the corpus-scale Stage-3 acceptance bar from docs/DESIGN.md §3 — not the
 18-case pin_inference.py spot-check.

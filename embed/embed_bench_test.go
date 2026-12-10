@@ -8,7 +8,7 @@ import (
 )
 
 // modelDirForBench resolves testdata/model/ (the per-machine, not-committed
-// model snapshot). Skip pattern mirrors internal/embed/parity_test.go +
+// model snapshot). Skip pattern mirrors tokenizer/hf_corpus_parity_test.go +
 // internal/embed/golden_test.go: a fresh checkout has no model and the
 // benchmark must not fail there.
 func modelDirForBench(b *testing.B) string {

@@ -171,7 +171,11 @@ func openRepo(name, dir string, rootOnly bool) (*repo, error) {
 		r.modules = []string{abs}
 		return r, nil
 	}
-	for _, f := range gitFiles(abs) {
+	tracked, err := gitFiles(abs)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range tracked {
 		if filepath.Base(f) == "go.mod" && !skippedPath(f) {
 			r.modules = append(r.modules, filepath.Join(abs, filepath.Dir(f)))
 		}
@@ -182,10 +186,10 @@ func openRepo(name, dir string, rootOnly bool) (*repo, error) {
 	return r, nil
 }
 
-func gitFiles(root string) []string {
+func gitFiles(root string) ([]string, error) {
 	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("git ls-files in %s: %w", root, err)
 	}
 	var fs []string
 	for f := range strings.SplitSeq(string(out), "\x00") {
@@ -193,7 +197,7 @@ func gitFiles(root string) []string {
 			fs = append(fs, f)
 		}
 	}
-	return fs
+	return fs, nil
 }
 
 // skippedPath reports a path the go tool ignores: under testdata, or under a directory starting with . or _.
@@ -207,8 +211,11 @@ func skippedPath(rel string) bool {
 }
 
 // goFiles lists the Go files of r's used modules, absolute, leaving out any module the workspace does not use.
-func (r *repo) goFiles() []string {
-	all := gitFiles(r.root)
+func (r *repo) goFiles() ([]string, error) {
+	all, err := gitFiles(r.root)
+	if err != nil {
+		return nil, err
+	}
 	var modDirs []string
 	for _, f := range all {
 		if filepath.Base(f) == "go.mod" {
@@ -232,7 +239,7 @@ func (r *repo) goFiles() []string {
 			out = append(out, abs)
 		}
 	}
-	return out
+	return out, nil
 }
 
 type result struct {
@@ -259,7 +266,11 @@ func censusOf(repos []*repo, aikitRoot, pkgRel string, plats [][2]string, log *o
 
 	var files, tags, exps []string
 	for _, r := range repos {
-		for _, f := range r.goFiles() {
+		goFiles, err := r.goFiles()
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range goFiles {
 			files = append(files, f)
 			t, e := constraintTerms(f)
 			tags, exps = append(tags, t...), append(exps, e...)

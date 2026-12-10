@@ -10,6 +10,9 @@ import (
 	"simd"
 )
 
+// negZero32 is IEEE negative zero. The literal -0.0 is positive zero in Go.
+var negZero32 = float32(math.Copysign(0, -1))
+
 // ulpDiff32 is the distance in float32 representation order (0 = bit-equal).
 func ulpDiff32(a, b float32) uint32 {
 	ia, ib := int64(orderedBits32(a)), int64(orderedBits32(b))
@@ -43,7 +46,7 @@ func TestExpF32CoreVec_matchesScalarULP(t *testing.T) {
 		// Dense sweep of [-87.4, 0], crossing the underflow flush at -87.33654.
 		src[i] = -87.4 * float32(i) / float32(n-1)
 	}
-	copy(src, []float32{0, -0.0, -1e-30, -87.33, -87.336, -87.337, -87.34, -50, -1, -0.5})
+	copy(src, []float32{0, negZero32, -1e-30, -87.33, -87.336, -87.337, -87.34, -50, -1, -0.5})
 
 	got := make([]float32, n)
 	var probe simd.Float32s
@@ -92,7 +95,7 @@ func TestExpF32Vec_matchesScalarULP(t *testing.T) {
 		// boundary (x close to expOverflowF32 from below) is actually hit.
 		src[i] = float32(-104 + 293*rng.Float64())
 	}
-	copy(src, []float32{0, -0.0, expOverflowF32, expOverflowF32 - 0.001, expOverflowF32 + 0.001,
+	copy(src, []float32{0, negZero32, expOverflowF32, expOverflowF32 - 0.001, expOverflowF32 + 0.001,
 		200, -200, expUnderflowF32, expUnderflowF32 + 0.001, expUnderflowF32 - 0.001,
 		88.376335, float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))})
 
@@ -144,7 +147,7 @@ func TestSiLUIntoRaw_matchesScalar(t *testing.T) {
 	for i := range src {
 		src[i] = float32(-120 + 240*rng.Float64())
 	}
-	copy(src, []float32{0, -0.0, 100, -100, 200, -200, 40, -40, expOverflowF32, expUnderflowF32})
+	copy(src, []float32{0, negZero32, 100, -100, 200, -200, 40, -40, expOverflowF32, expUnderflowF32})
 
 	got := make([]float32, n)
 	siluIntoRaw(got, src)
@@ -202,7 +205,7 @@ func TestErfVec_matchesScalar(t *testing.T) {
 	for i := range src {
 		src[i] = float32(-9 + 18*rng.Float64())
 	}
-	copy(src, []float32{0, -0.0, 1, -1, 0.999999, 1.000001, 4, -4, 3.999999, 4.000001, 8, -8})
+	copy(src, []float32{0, negZero32, 1, -1, 0.999999, 1.000001, 4, -4, 3.999999, 4.000001, 8, -8})
 
 	got := make([]float32, n)
 	var probe simd.Float32s
@@ -241,7 +244,7 @@ func TestGELUIntoRaw_matchesScalar(t *testing.T) {
 	for i := range src {
 		src[i] = float32(-9 + 18*rng.Float64())
 	}
-	copy(src, []float32{0, -0.0, 10, -10, 4, -4})
+	copy(src, []float32{0, negZero32, 10, -10, 4, -4})
 
 	got := make([]float32, n)
 	geluIntoRaw(got, src)
@@ -294,7 +297,7 @@ func TestTanhVec_matchesScalar(t *testing.T) {
 	for i := range src {
 		src[i] = float32(-20 + 40*rng.Float64())
 	}
-	copy(src, []float32{0, -0.0, 0.625, -0.625, 0.624999, 0.625001, 9, -9, 8.999999, 9.000001, 15, -15})
+	copy(src, []float32{0, negZero32, 0.625, -0.625, 0.624999, 0.625001, 9, -9, 8.999999, 9.000001, 15, -15})
 
 	got := make([]float32, n)
 	var probe simd.Float32s
@@ -332,7 +335,7 @@ func TestGELUTanhIntoRaw_matchesScalar(t *testing.T) {
 	for i := range src {
 		src[i] = float32(-9 + 18*rng.Float64())
 	}
-	copy(src, []float32{0, -0.0, 10, -10})
+	copy(src, []float32{0, negZero32, 10, -10})
 
 	got := make([]float32, n)
 	geluTanhIntoRaw(got, src)

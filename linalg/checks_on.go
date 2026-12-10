@@ -11,6 +11,8 @@ import "fmt"
 // loop. Run the test suite with `-tags aikit_checks` (and the fuzzers) to exercise
 // them; production builds (checks_off.go) compile these to no-ops.
 
+//
+//nolint:unused // build-mode introspection constant; symmetric with checks_off.go
 const checksEnabled = true
 
 func assertf(cond bool, format string, a ...any) {

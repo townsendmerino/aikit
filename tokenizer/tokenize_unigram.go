@@ -412,19 +412,7 @@ func (u *unigramBackend) encodeSegment(text string) []int32 {
 // (prefixIDs ++ body ++ suffixIDs), truncating body from the right so the total
 // is at most maxLen. For XLM-R this is <s> ++ body ++ </s>.
 func (u *unigramBackend) encodeWithSpecials(text string, maxLen int) []int32 {
-	fixed := len(u.prefixIDs) + len(u.suffixIDs)
-	if maxLen < fixed {
-		maxLen = fixed
-	}
-	body := u.encode(text)
-	if len(body) > maxLen-fixed {
-		body = body[:maxLen-fixed]
-	}
-	out := make([]int32, 0, len(body)+fixed)
-	out = append(out, u.prefixIDs...)
-	out = append(out, body...)
-	out = append(out, u.suffixIDs...)
-	return out
+	return wrapSpecials(u.prefixIDs, u.encode(text), u.suffixIDs, maxLen)
 }
 
 // ──────────────────────────────────────────────────────────────────────────────

@@ -35,7 +35,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "beir:", err)
 		os.Exit(1)
 	}
-	model, err := embed.Load("../testdata/retrieval-model")
+	model, err := embed.LoadFromFS(os.DirFS("../testdata/retrieval-model"), ".")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "beir: load potion-retrieval-32M:", err)
 		os.Exit(1)

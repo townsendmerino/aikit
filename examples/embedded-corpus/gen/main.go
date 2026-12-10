@@ -67,7 +67,7 @@ func main() {
 	}
 	fmt.Fprintf(os.Stderr, "gen: collected %d chunks\n", len(chunks))
 
-	model, err := embed.Load("assets/model")
+	model, err := embed.LoadFromFS(os.DirFS("assets/model"), ".")
 	if err != nil {
 		fatal("load model (run `go generate` to fetch it): %v", err)
 	}

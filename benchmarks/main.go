@@ -179,7 +179,11 @@ func (a *chromemDB) query(q []float32, k int) []int {
 	}
 	ids := make([]int, len(res))
 	for i, r := range res {
-		ids[i], _ = strconv.Atoi(r.ID)
+		id, err := strconv.Atoi(r.ID)
+		if err != nil {
+			panic(err)
+		}
+		ids[i] = id
 	}
 	return ids
 }
@@ -193,7 +197,7 @@ func (a *chromemDB) query(q []float32, k int) []int {
 // clusters) makes recall@k meaningless. Queries are held-out phrases (not in the
 // corpus). Vectors are L2-normalized by Model2Vec. Requires the testdata model.
 func realCorpus(nCorpus, nQuery int) (corpus, queries [][]float32) {
-	m, err := embed.Load(modelDir)
+	m, err := embed.LoadFromFS(os.DirFS(modelDir), ".")
 	if err != nil {
 		fmt.Printf("FATAL: load %s: %v\n\nThe benchmark needs the Model2Vec model in testdata/ — fetch it per the\nrepo README (huggingface-cli download minishlab/potion-code-16M ...).\n", modelDir, err)
 		os.Exit(1)
@@ -293,8 +297,8 @@ func table(rs []result) string {
 	s.WriteString("| index | recall@" + strconv.Itoa(K) + " | build | p50 | p95 | p99 | mem |\n")
 	s.WriteString("|---|---|---|---|---|---|---|\n")
 	for _, r := range rs {
-		s.WriteString(fmt.Sprintf("| %s | %.4f | %.0f ms | %.3f ms | %.3f ms | %.3f ms | ~%.0f MB |\n",
-			r.name, r.recall, r.buildMs, r.p50, r.p95, r.p99, r.memMB))
+		fmt.Fprintf(&s, "| %s | %.4f | %.0f ms | %.3f ms | %.3f ms | %.3f ms | ~%.0f MB |\n",
+			r.name, r.recall, r.buildMs, r.p50, r.p95, r.p99, r.memMB)
 	}
 	return s.String()
 }

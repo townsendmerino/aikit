@@ -22,6 +22,7 @@ var coreSteps = []string{
 	"build",
 	"vet",
 	"golangci-lint",
+	"golangci-lint (side modules and build tags)",
 	"no cgo deps in core graph",
 	"build with cgo disabled",
 	"test (race)",
@@ -32,14 +33,15 @@ var coreSteps = []string{
 // buildChecks runs it under — identical except "test (race)", which preflight runs UNRACED
 // (too slow for a pre-push gate; see main.go's doc comment) under the name "go test".
 var implementedAs = map[string]string{
-	"gofmt":                     "gofmt",
-	"build":                     "build",
-	"vet":                       "vet",
-	"golangci-lint":             "golangci-lint",
-	"no cgo deps in core graph": "no cgo deps in core graph",
-	"build with cgo disabled":   "build (cgo-free)",
-	"test (race)":               "go test",
-	"test (aikit_checks)":       "test (aikit_checks)",
+	"gofmt":         "gofmt",
+	"build":         "build",
+	"vet":           "vet",
+	"golangci-lint": "golangci-lint",
+	"golangci-lint (side modules and build tags)": "golangci-lint (extra)",
+	"no cgo deps in core graph":                   "no cgo deps in core graph",
+	"build with cgo disabled":                     "build (cgo-free)",
+	"test (race)":                                 "go test",
+	"test (aikit_checks)":                         "test (aikit_checks)",
 }
 
 // notImplemented is every ci.yml core-job step name preflight deliberately does not run at
