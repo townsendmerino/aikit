@@ -3,6 +3,7 @@ package attn
 import (
 	"math"
 	"math/rand"
+	"slices"
 	"testing"
 
 	"github.com/townsendmerino/aikit/v2/linalg"
@@ -541,6 +542,12 @@ func TestAttendTileFused_gateSeesAnUnalignedTrim(t *testing.T) {
 	}
 	if trimmed == 0 {
 		t.Fatal("no gate case ends mid-prefix, so no key block is trimmed")
+	}
+	if k := linalg.ActiveKernels(); k.Arch == "amd64" && !slices.Contains(k.Active, "avx2") {
+		// MatmulBT's pure-Go kernel adds a dot's terms in k order, so where a trimmed block ends cannot change a bit:
+		// the alignment matters to the vector kernels alone, and an unaligned trim has nothing to break here.
+		t.Logf("no vector MatmulBT kernel: unaligned trim differs on %d of %d trimmed cases, none required", caught, trimmed)
+		return
 	}
 	if caught == 0 {
 		t.Fatalf("an unaligned trim matched the reference on all %d trimmed cases: the bit gate cannot see the alignment", trimmed)

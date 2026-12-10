@@ -97,6 +97,18 @@ func attnAdapters() []kernreg.Adapter {
 				done, sum, declined := softmaxExpAVX2(ptr(row), n4, 0, 0)
 				return []any{row, done, sum, declined}
 			}},
+		{Symbol: "fusedScaleMaxAVX2", Needs: avx2, Lengths: []int{0, 1, 2, 3, 5, 8},
+			Call: func(p *kernreg.Placer, n4 int) any {
+				row := kernreg.Put(p, "row", seqF32(4*n4, 3))
+				m := fusedScaleMaxAVX2(ptr(row), n4, 0.125)
+				return []any{row, m}
+			}},
+		{Symbol: "fusedSubAVX2", Needs: avx2, Lengths: []int{0, 1, 2, 3, 5, 8},
+			Call: func(p *kernreg.Placer, n4 int) any {
+				row := kernreg.Put(p, "row", seqF32(4*n4, 3))
+				fusedSubAVX2(ptr(row), n4, 2.5)
+				return row
+			}},
 		{Symbol: "avAcc64AVX32", Needs: avx2, Lengths: shapeIndices(len(av)),
 			Call: func(p *kernreg.Placer, i int) any { return avCall(av[i], p, false) }},
 		{Symbol: "avAcc64AVX32F16", Needs: f16, Lengths: shapeIndices(len(av)),

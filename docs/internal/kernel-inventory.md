@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-119 entry points: 61 amd64, 58 arm64.
+122 entry points: 64 amd64, 58 arm64.
 
-## linalg (77)
+## linalg (78)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -19,6 +19,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `dequantI8AVX2` | dequant_i8_amd64.s | `dequantRowInt8` | `TestDequantizeRowsInt8_bitIdentical` |
 | amd64 | `dotFMA` | dot_amd64.s | `dotNEON` | `TestAVX2_dotFMA_matchesGeneric` |
 | amd64 | `dotFMA3x4` | dot3x4_amd64.s | `blockRows3x4` | `TestDot3x4_matchesDotFMA8` |
+| amd64 | `dotFMA3x4Fold` | dot3x4_fold_amd64.s | `blockRows3x4` | `TestDot3x4Fold_matchesDot3x4ThenAdd` |
 | amd64 | `dotFMA4` | dot_amd64.s | `dotNEON4x4` | `TestAVX2_blockedKernels_oddN4` |
 | amd64 | `dotFMA8` | dot_amd64.s | `dotNEON8x4` | `TestAVX2_blockedKernels_oddN4` |
 | amd64 | `dotI8AVX2` | dot_amd64.s | `dotI8` | `TestAVX512VNNI_dotI8_dispatchesThroughEveryTier` |
@@ -92,7 +93,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `unpackW4A8Row4QuadI8` | dot_w4a8_tile_arm64.s | `w4a8Row4TileSpan` | `TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row` |
 | arm64 | `w4a8LaneCorrNeg8` | dot_w4a8_fold_arm64.s | `matmulBTW4A8Row4Into` | `TestW4A8LaneCorrNeg8_matchesScalar` |
 
-## linalg/attn (24)
+## linalg/attn (26)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -102,6 +103,8 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `avAcc64Group6AVX8F16` | attn_acc64_group_amd64.s | `avAcc64GroupBlocksF16` | `TestMatmulAVAcc64GroupF16_matchesUngrouped` |
 | amd64 | `avAcc64Group7AVX8` | attn_acc64_group_amd64.s | `avAcc64GroupBlocks` | `TestMatmulAVAcc64GroupAVX_matchesUngrouped` |
 | amd64 | `avAcc64Group7AVX8F16` | attn_acc64_group_amd64.s | `avAcc64GroupBlocksF16` | `TestMatmulAVAcc64GroupF16_matchesUngrouped` |
+| amd64 | `fusedScaleMaxAVX2` | fused_softmax_amd64.s | `scaleMaxBlocks` | `TestFusedScaleMax_matchesScalarLoop` |
+| amd64 | `fusedSubAVX2` | fused_softmax_amd64.s | `subBlocks` | `TestFusedSub_matchesScalarLoop` |
 | amd64 | `qkAcc64AVX16` | attn_acc64_amd64.s | `qkAcc64Keys16` | `TestQkAcc64AVX16_matchesAVX4AndGo` |
 | amd64 | `qkAcc64AVX16F16` | attn_acc64_amd64.s | `qkAcc64Keys16F16` | `TestQkAcc64KeysF16_strideGuard` |
 | amd64 | `qkAcc64AVX4` | attn_acc64_amd64.s | `qkAcc64KeysSplit` | `TestQkAcc64AVX16_matchesAVX4AndGo` |
