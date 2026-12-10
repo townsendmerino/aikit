@@ -596,6 +596,31 @@ analysis kept predicting load-reduction wins that do not exist on arm64.
   microbenchmark of the same mechanism is NOT flat, is itself a finding worth chasing
   to a reachability check before it is chasing a bottleneck.
 
+### 8.14 · amd64 W4A8 prefill tile on `VPMADDUBSW` over raw nibbles — **MEASURED 1.02-1.03×, under its 1.2× bar**, AMD Ryzen 9 5900XT, 2026-12-09
+- **Tried:** replace the amd64 int16 W4A8 prefill tile with one that feeds the centred int4
+  weights (-8..7) as the signed operand of `VPMADDUBSW` and the activation, offset by 128
+  (`a ^ 0x80`), as the unsigned one; `VPMADDWD` against ones widens to int32, and a per-lane
+  correction of 128·Σw restores the old lane exactly. Weights and activations are laid out so
+  each int32 lane holds the same four products as the old tile, so the f32 reduce, and the
+  result, are bit-identical. A pair sum lies in [-4080, 3570], so int16 saturation cannot occur.
+- **Mechanism (the premise):** 5 vector uops per activation row and group against 7, and no
+  shuffles; priced on paper at up to about 15% of an x86 prefill, where the int4 matmuls are 57%
+  to 89% of the time.
+- **Number / box:** the inner loop alone (one weight row against four activation rows,
+  cache-resident, one thread pinned, 5 old/new pairs a size, exclusive timing lock), AMD Ryzen 9
+  5900XT: K 1,536 66.6 → 68.2 GMAC/s (1.024×), K 4,480 67.9 → 69.7 (1.027×), K 8,960 68.7 → 69.9
+  (1.018×); every pair 1.02 to 1.04. The registered bar was 1.2× on this loop before building on,
+  so the whole-tile pairs, the hashes and the prefill window were not run.
+- **Why:** on Zen 3 both loops issue two multiplies per row and group and those fill the
+  multiply pipes; the shuffles the new loop drops were not on the critical resource.
+- **Not closed for every x86 CPU:** an Intel Core i5-8257U read about 1.3× on the same loop, but
+  its clock was unsteady and it was not the registered machine. A CPU whose multiply ports are
+  not the bound may gain; measure the inner loop there first.
+- **The code exists:** aikit branch `int4-vpmaddubsw` (`aae0f47` kernel, `1e83ef6` rule; never
+  merged): the full tile, its bit-identity and no-saturation tests, passing on the Intel laptop
+  with AVX2 on and forced off. goinfer's record of the stage is
+  `docs/measurements/pf8f-x86-int4-vpmaddubsw-2026-12-09` on goinfer branch `int4-pin`.
+
 ---
 
 ## Reasoned out, not built — recorded so nobody re-chases them
