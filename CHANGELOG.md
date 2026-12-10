@@ -11,7 +11,22 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [2.2.0] — 2026-12-09
 
+`perfgate` VERDICT: FAIL — 9 regression(s) vs v2.1.0 across 103 shapes, confirmed on a second measurement
+
+sensitivity: 59/103 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 7ade31b vs v2.1.0, 2026-12-09 (22:24–22:45 PST), under the exclusive timing lock, Go 1.27.5.
+
+> **PERFGATE EXCEPTION: 9 shapes.** Four are `BenchmarkAttendTileFused_expKind` at np1024 and np2048: `f64math`
+> +12.0% and +15.0%, `contract` +25.3% and +29.3%. `AttendTileFused` and `AttendTileFusedContractExp` now call `mm`
+> with 32 query rows at a time (`#130`), below `MatmulBT`'s fan-out threshold, so a caller that passes a
+> parallel `MatmulBT` and a tall tile no longer gets that matmul's column fan-out. On an Apple M-series Mac the new
+> kernel's time on those shapes is the same at 1 and 8 CPUs; at 1 CPU it is faster than v2.1.0, and at 8 it is slower.
+> **A caller that wants several cores splits the query rows across its own workers.** The other five are
+> `QuantizeRowInt8/scalar` K32, K1536 and K8960 (+3.5% to +8.5%), `W4A8_CanonicalVsSplitHalf/canonical/dotW4A8FoldAVX2`
+> (+2.7%) and `W8A8SpanShapes/K1536_N8960` (+3.9%). Their cause was not investigated.
+
 RETRIEVAL: yes — vs v2.1.0, 24 of 135 changed files are in the retrieval zone (embed/model.go, encoder/bert.go, encoder/forward.go, encoder/forward_batch.go, and 20 more)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 7ade31b (2026-12-10T06:45:02Z)
 
 ### Changed
 
@@ -21,7 +36,7 @@ RETRIEVAL: yes — vs v2.1.0, 24 of 135 changed files are in the retrieval zone 
   `tools/releasegate` checks them. The mmap openers and the `Tensor` and `ReleaseTensors` members listed in the
   README stay Experimental, as does `gguf`.
 - Toolchain: the root and `benchmarks` modules pin `toolchain go1.27.5` (was `go1.27.4`), so CI, the release build and `tools/vulncheck` run on Go 1.27.5. The `go 1.27.0` language line is unchanged, so a consumer's minimum Go is too.
-- `linalg/attn`: `AttendTileFused` and `AttendTileFusedContractExp` fold 32 query rows at a time whatever the caller's tile, cut each 512-key block to the keys the folded rows can see, and on arm64 run the score scale with its running max and the max subtract in NEON (`fusedScaleMaxNEON`, `fusedSubNEON`). Output bits are unchanged. `NewFusedAttnScratch` is sized by the fold, not the tile (208 KiB at head dim 64, where a 537-row tile took 1.32 MiB). Serial, at prompt-prefill shapes: 1.43-2.36× faster on an Apple M1 Pro, 1.13-1.77× on an AMD Ryzen 9 5900XT (`#130`).
+- `linalg/attn`: `AttendTileFused` and `AttendTileFusedContractExp` fold 32 query rows at a time whatever the caller's tile, cut each 512-key block to the keys the folded rows can see, and on arm64 run the score scale with its running max and the max subtract in NEON (`fusedScaleMaxNEON`, `fusedSubNEON`). Output bits are unchanged. `NewFusedAttnScratch` is sized by the fold, not the tile (208 KiB at head dim 64, where a 537-row tile took 1.32 MiB). Serial, at prompt-prefill shapes: 1.43-2.36× faster on an Apple M1 Pro, 1.13-1.77× on an AMD Ryzen 9 5900XT (`#130`). Because `mm` now sees 32 rows, a `MatmulBT` passed as `mm` stays below its fan-out threshold: split rows across your own workers to use more than one core.
 - `linalg` (arm64): `MatmulBT`'s blocked path finishes each 2×8 column group in assembly (`dotNEON2x8Fold`: the accumulator fold, the K%4 leftover terms and the add into dst, in the order the Go loop ran them), bit-identical. Serial on an Apple M1 Pro: 1.85× at K=64, 1.50× at K=128, 1.10× at K=768, level at K≥1024 (`#130`).
 - `linalg` (amd64): `MatmulBT`'s blocked path takes a row triple across a whole strip of 4-column groups in one assembly call (`dotFMA3x4Fold`: `dotFMA3x4`'s sequence for each group, then the add into dst), bit-identical; it called the kernel once per group and added the twelve sums in Go. A span that is not a multiple of 4 keeps the per-group loop.
 - `linalg/attn` (amd64): the fused tile's scale-and-max and subtract passes are AVX2 (`fusedScaleMaxAVX2`, `fusedSubAVX2`), bit-identical to the Go loops. With the strip kernel, `AttendTileFused` is 1.34-1.46× faster serial at prefill shapes on a Ryzen 9 5900XT and 1.42-1.52× on an Intel Core i5-8257U, and `AttendTileFusedContractExp` gains through the same matmul.
