@@ -281,19 +281,7 @@ func (b *bpeBackend) encodeSegment(text string) []int32 {
 // encodeWithSpecials wraps encode with the RobertaProcessing specials
 // (<s> ++ body ++ </s>), right-truncating body so the total is at most maxLen.
 func (b *bpeBackend) encodeWithSpecials(text string, maxLen int) []int32 {
-	fixed := len(b.prefixIDs) + len(b.suffixIDs)
-	if maxLen < fixed {
-		maxLen = fixed
-	}
-	body := b.encode(text)
-	if len(body) > maxLen-fixed {
-		body = body[:maxLen-fixed]
-	}
-	out := make([]int32, 0, len(body)+fixed)
-	out = append(out, b.prefixIDs...)
-	out = append(out, body...)
-	out = append(out, b.suffixIDs...)
-	return out
+	return wrapSpecials(b.prefixIDs, b.encode(text), b.suffixIDs, maxLen)
 }
 
 // ──────────────────────────────────────────────────────────────────────────────

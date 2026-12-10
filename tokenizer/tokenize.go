@@ -904,3 +904,17 @@ func (c *wpCache) put(word string, ids []int32) {
 	}
 	s.mu.Unlock()
 }
+
+// wrapSpecials returns prefix ++ body ++ suffix, truncating body from the right so the
+// total is at most maxLen. The specials are never truncated: a maxLen shorter than
+// them yields prefix ++ suffix.
+func wrapSpecials(prefix, body, suffix []int32, maxLen int) []int32 {
+	fixed := len(prefix) + len(suffix)
+	if len(body) > max(maxLen, fixed)-fixed {
+		body = body[:max(maxLen, fixed)-fixed]
+	}
+	out := make([]int32, 0, len(body)+fixed)
+	out = append(out, prefix...)
+	out = append(out, body...)
+	return append(out, suffix...)
+}
