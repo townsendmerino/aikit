@@ -23,6 +23,7 @@ excluded from that promise and may change in any release until it graduates.
 
 ### Changed
 
+- Toolchain: the root and `benchmarks` modules pin `toolchain go1.27.5` (was `go1.27.4`), so CI, the release build and `tools/vulncheck` run on Go 1.27.5. The `go 1.27.0` language line is unchanged, so a consumer's minimum Go is too.
 - `linalg/attn`: `AttendTileFused` and `AttendTileFusedContractExp` fold 32 query rows at a time whatever the caller's tile, cut each 512-key block to the keys the folded rows can see, and on arm64 run the score scale with its running max and the max subtract in NEON (`fusedScaleMaxNEON`, `fusedSubNEON`). Output bits are unchanged. `NewFusedAttnScratch` is sized by the fold, not the tile (208 KiB at head dim 64, where a 537-row tile took 1.32 MiB). Serial, at prompt-prefill shapes: 1.43-2.36× faster on an Apple M1 Pro, 1.13-1.77× on an AMD Ryzen 9 5900XT (`#130`).
 - `linalg` (arm64): `MatmulBT`'s blocked path finishes each 2×8 column group in assembly (`dotNEON2x8Fold`: the accumulator fold, the K%4 leftover terms and the add into dst, in the order the Go loop ran them), bit-identical. Serial on an Apple M1 Pro: 1.85× at K=64, 1.50× at K=128, 1.10× at K=768, level at K≥1024 (`#130`).
 - `linalg`: `MatmulBT` and `(*Workspace).MatmulBT` allocate nothing when they run below the fan-out threshold; the fan-out's closure was built, and escaped to the heap, on every call (`#130`).
