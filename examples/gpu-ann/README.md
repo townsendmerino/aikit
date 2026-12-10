@@ -2,7 +2,7 @@
 
 The same `ann.FlatI8` int8 index, queried once on the CPU and once with
 `EnableGPU()`, checking the two agree exactly and timing both. `gpu/`'s
-~6,150 lines (device substrate + 8 backend modules) were otherwise only
+device substrate and backend modules were otherwise only
 discoverable via godoc. See `main.go`'s doc comment for the full design
 rationale, including why this is its own Go module.
 
@@ -10,8 +10,9 @@ Needs no model — `FlatI8` just quantizes whatever vectors it's given, so this
 runs on synthetic data with zero setup beyond the GPU itself:
 
 ```sh
-go run ./examples/gpu-ann                     # defaults: n=1e6, 256 queries, k=10
-go run ./examples/gpu-ann -n 50000 -queries 8  # a quick, smaller run
+cd examples/gpu-ann
+GOWORK=off go run .                      # defaults: n=1e6, 256 queries, k=10
+GOWORK=off go run . -n 50000 -queries 8  # a quick, smaller run
 ```
 
 ## Real output, both backends this repo ships

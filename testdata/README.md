@@ -23,7 +23,7 @@ To regenerate (from repo root, with `.venv/` bootstrapped — `model2vec`,
 
 ```bash
 .venv/bin/python scripts/oracle/pin_inference.py
-cp ken_golden.json testdata/golden.json
+cp scripts/ken_golden.json testdata/golden.json
 ```
 
 (The script's own output filename is a pre-extraction leftover — it still
@@ -56,9 +56,3 @@ huggingface-cli download minishlab/potion-code-16M \
 aikit itself has no model-fetching CLI of its own; a symlink into an
 existing local cache (e.g. `~/.cache/huggingface/...`) works equally well
 as long as `testdata/model/` resolves to the three files above.
-
-## `repo/`
-
-The polyglot smoke fixture (tiny files in Python/Go/TypeScript/Java/Rust
-plus a markdown stub). Used by chunker tests and the search/MCP
-integration tests.

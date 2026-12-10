@@ -17,6 +17,9 @@ a **dispatch threshold** derived from it.
 
 ## Scope — both repos, one substrate, two regimes
 
+> **Status 2026-12-09.** The re-pointing described below went the other way: goinfer took its own copy of the
+> device code, `aikit/gpu` is frozen on `v0.35.x`, and the ViT workload moved to goinfer with the vision tower.
+
 aikit/gpu is a *shared* substrate: aikit's ANN/ViT/encode build on it, and
 goinfer's `cuda/`+`metal/` re-point onto it (the GPU analogue of the existing
 `linalg` relationship). Benchmarking therefore splits cleanly:
@@ -60,7 +63,7 @@ Every GPU row must break out and report:
 - **per-launch**: kernel launch overhead;
 - **transfer**: H2D query upload + D2H result readback — **backend-dependent and
   must be labeled**: on CUDA (discrete) these are explicit copies
-  (`WriteInt8s`/`ReadFloats`, per `gpu/cuda.go`); on Metal (UMA) an `MTLBuffer` is
+  (`Buffer`'s `upload`/`download`, per `gpu/cuda.go`); on Metal (UMA) an `MTLBuffer` is
   a zero-copy Go slice, so the transfer line is ~free. Reporting one "GPU time"
   that folds these together is the single most common way to mislead here.
 - **steady compute**: the kernel itself, warm.
@@ -74,7 +77,7 @@ host.
 ### 3. Couple perf to parity — and hold precision fixed
 A fast-but-wrong kernel is worse than no kernel. aikit already has the right gate
 built in: `anncuda`/`annmetal` compute the *same* int32 dot as CPU
-`linalg.MatmulBTW8A8`, so **GPU and CPU rank identically**, and the existing
+`linalg`'s W8A8 matmul (`matmulBTW8A8`, exported as `MatmulBTW8A8Pre`), so **GPU and CPU rank identically**, and the existing
 harness measures recall@k against the **exact-CPU Flat top-k**. Reuse that: the
 GPU backend's recall-vs-exact-CPU is simultaneously the **parity gate** (must
 match CPU's ranking within the documented tolerance) and the **quality metric**.

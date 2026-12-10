@@ -9,7 +9,8 @@ importable, and parity-tested against a Python reference.
 The dependency DAG is shallow, and a test pins it
 ([`docs/architecture.md` § Package DAG](docs/architecture.md#package-dag)): `topk`, `fuse`, `chunk` and `mmap`
 import no other aikit package, the indexes and kernels sit one or two imports above them, and nothing is more
-than three deep. `encoder` requires `embed` + `linalg` (+ `sparse` for the SPLADE expansion head). The one heavier dependency — `gotreesitter` (pure-Go, but a
+than four deep. `encoder` requires `embed` + `linalg`; the SPLADE expansion head is its own package,
+`encoder/splade`, which adds `sparse`. The one heavier dependency — `gotreesitter` (pure-Go, but a
 large embedded-grammar payload) — is quarantined in the separate
 `chunk/treesitter` submodule, so importing the core never pulls it in.
 
@@ -28,9 +29,9 @@ large embedded-grammar payload) — is quarantined in the separate
 > |---|---|---|
 > | `vision` | `v1.75.0`; **removed from aikit with the `linalg` surface rework** | `internal/vision` |
 > | `audio` | `v1.75.0`; **removed from aikit in v1.77.0** | `internal/audio` |
-> | `gpu` (the device module) | `gpu/v0.35.0` | `cuda/internal/gpudev` and `metal/internal/gpudev`; aikit's stays, below |
-> | `gpu/qwencuda`, `gpu/visioncuda` | `gpu/v0.35.0` | the `cuda` module |
-> | `gpu/qwenmetal`, `gpu/visionmetal` | `gpu/v0.35.0` | the `metal` module |
+> | `gpu` (the device module) | `gpu/v0.35.0` | `backend/cuda/internal/gpudev` and `backend/metal/internal/gpudev`; aikit's stays, below |
+> | `gpu/qwencuda`, `gpu/visioncuda` | `gpu/v0.35.0` | the `backend/cuda` module |
+> | `gpu/qwenmetal`, `gpu/visionmetal` | `gpu/v0.35.0` | the `backend/metal` module |
 > | `gpu/webgpu` | `gpu/v0.35.0` | retired, not carried over (owner, 2026-10-26: nothing imported it, and goinfer's `gpu` module has its own WGSL shaders) |
 >
 > `vision` was in the Hard tier and is removed anyway (decided 2026-11-24): it moved into goinfer, was frozen
@@ -42,7 +43,7 @@ large embedded-grammar payload) — is quarantined in the separate
 > `gpu/anncuda`, `gpu/annmetal`, `gpu/enccuda` and `gpu/encmetal` stay in aikit and keep building on
 > the frozen `gpu/v0.35.x` device module, which gets fixes only. `linalg`, `embed`, `encoder`, `mmap`
 > and the retrieval packages are unaffected, and existing tags keep working. The plan is goinfer's
-> `docs/tasks/task-subsystems-2026-10.md`, Track AX; aikit's side is `docs/task-ax4-retire-moved-2026-10.md`.
+> `docs/completed/task-subsystems-2026-10.md`, Track AX; aikit's side is `docs/task-ax4-retire-moved-2026-10.md`.
 
 ## Packages
 
@@ -53,7 +54,7 @@ large embedded-grammar payload) — is quarantined in the separate
 | `bm25` | identifier-aware BM25 lexical index (Lucene-variant); `Tokenize` (code) + `TokenizePlain` (general text) | `mmap`, `topk` |
 | `fuse` | rank fusion (RRF) + relative-score fusion (RSF) — blend lexical + dense rankings for hybrid search | — |
 | `hybrid` *(Experimental)* | thin, opt-in wrapper around "retrieve dense + lexical, then `fuse.RRF`" — composes already-built indices, doesn't build/embed/tokenize/rerank | `ann`, `bm25`, `fuse` |
-| `sparse` | learned-sparse (SPLADE) retrieval — inverted index + sparse-dot scoring over vectors from `encoder.SPLADE` (in-process) or precomputed | `topk` |
+| `sparse` | learned-sparse (SPLADE) retrieval — inverted index + sparse-dot scoring over vectors from `encoder/splade` (in-process) or precomputed | `topk` |
 | `late` *(Experimental)* | ColBERT-style late-interaction (MaxSim) reranking over pre-computed per-token vectors (`encoder.Model.EncodeTokens`) — a shortlist reranker, not a corpus-scale index | `linalg`, `topk` |
 | `bench` | reproducible recall + latency harness for the dense indexes (Flat / HNSW / FlatI8) — Experimental tooling | `ann` |
 | `linalg` | SIMD `f32` dot/matmul (NEON on arm64, AVX2/FMA on amd64) + int8/int4 quant kernels | `mmap` |
@@ -68,11 +69,11 @@ large embedded-grammar payload) — is quarantined in the separate
 | `encoder` | BERT/RoBERTa/XLM-R/GTE/nomic-bert(+MoE) embedder family (12 certified models, `docs/embedder-coverage.md`, incl. CodeRankEmbed) + cross-encoder reranker — transformer inference with pluggable matmul `Backend` | `embed`, `linalg`, `linalg/elem`, `safetensors`, `tokenizer` |
 | `encoder/splade` | SPLADE learned-sparse expansion (BERT + masked-LM head → `sparse.SparseVec`) | `encoder`, `linalg`, `linalg/elem`, `safetensors`, `sparse` |
 | `chunk` | language-aware chunker registry + `regex`, `markdown`, `line` chunkers | — |
-| `gpu` *(Experimental, darwin+linux; separate modules)* | cgo-free native-GPU device substrate — `Device`/`Buffer`/`Queue`/`Pipeline`/`Encoder` over Metal (darwin, runtime MSL compiler) or CUDA (linux, embedded PTX); the GPU analogue of `linalg`'s CPU role. Frozen on `gpu/v0.35.x`, fixes only. 4 one-backend-per-module leaves plug into 2 seams: `anncuda`/`annmetal` → `FlatI8.EnableGPU`; `enccuda`/`encmetal` → `encoder.RegisterBackend("cuda"/"metal", …)`. The tower backends (`qwencuda`/`qwenmetal`, `visioncuda`/`visionmetal`) moved to goinfer and were deleted here; their tags still resolve. Device tests are hand-run (no GPU CI); the default aikit build never imports any of them and stays pure-Go. See [`examples/gpu-ann`](examples/gpu-ann) for the `FlatI8.EnableGPU` seam end to end. | `github.com/ebitengine/purego` *(darwin)*, `github.com/eitamring/gocudrv` *(linux)* |
-| `chunk/treesitter` *(submodule)* | tree-sitter-backed syntactic chunker | `gotreesitter`, `…/aikit` |
+| `gpu` *(Experimental, darwin+linux; separate modules)* | cgo-free native-GPU device substrate — `Device`/`Buffer`/`Queue`/`Pipeline`/`Encoder` over Metal (darwin, runtime MSL compiler) or CUDA (linux, embedded PTX); the GPU analogue of `linalg`'s CPU role. Frozen on `gpu/v0.35.x`, fixes only. 4 one-backend-per-module leaves plug into 2 seams: `anncuda`/`annmetal` → `FlatI8.EnableGPU`; `enccuda`/`encmetal` → `encoder.RegisterBackend("cuda"/"metal", …)`. The four leaves still require the v1 root module (`aikit v1.75.0`), so they register into v1's `ann` and `encoder`, not `aikit/v2`'s. The tower backends (`qwencuda`/`qwenmetal`, `visioncuda`/`visionmetal`) moved to goinfer and were deleted here; their tags still resolve. Device tests are hand-run (no GPU CI); the default aikit build never imports any of them and stays pure-Go. See [`examples/gpu-ann`](examples/gpu-ann) for the `FlatI8.EnableGPU` seam end to end. | `github.com/ebitengine/purego` *(darwin)*, `github.com/eitamring/gocudrv` *(linux)* |
+| `chunk/treesitter` *(submodule)* | tree-sitter-backed syntactic chunker | `gotreesitter`, `…/aikit/v2` |
 
-`chunk/treesitter` is a **separate Go module** (`…/aikit/chunk/treesitter`) so the
-`gotreesitter` dependency is opt-in: `go get …/aikit/chunk/treesitter` only when
+`chunk/treesitter` is a **separate Go module** (`…/aikit/chunk/treesitter/v2`) so the
+`gotreesitter` dependency is opt-in: `go get …/aikit/chunk/treesitter/v2` only when
 you want syntactic chunking; the core stays dependency-light.
 
 ## Quick start — hybrid RAG retrieval
@@ -98,7 +99,7 @@ Purely a convenience — `examples/rag` above is unaffected and still hand-wires
 it, and `hybrid` builds neither index nor reranks; see its package doc.
 
 `encoder`'s matmul routes through a `Backend`; the default is pure-Go SIMD CPU.
-A WebGPU backend can be slotted in by importing `goinfer/gpu` under `-tags gpu`
+A WebGPU backend can be slotted in by importing `goinfer/backend/webgpu` under `-tags gpu`
 — without aikit ever importing cgo.
 
 For the zero-deploy story, [`examples/embedded-corpus/`](examples/embedded-corpus)
@@ -132,7 +133,7 @@ module's cgo-free promise keeps out — see "Platforms" below. Needs no model:
 data. Run on both backends this repo ships:
 
 - **Metal** (M1 Pro — the same chip `gpu/annmetal`'s own kernel comments cite
-  for their bench numbers, an integrated GPU): `go run ./examples/gpu-ann` (1M
+  for their bench numbers, an integrated GPU): `cd examples/gpu-ann && GOWORK=off go run .` (1M
   vectors, dim 256, 256 queries) came out close to parity with the CPU across
   repeated one-shot runs — roughly 0.97–1.2×, not the larger wins
   `docs/task-native-gpu.md` reports from its own (presumably iterated/averaged)
@@ -161,14 +162,13 @@ The core is pure Go (no cgo) and builds + tests on **Linux, macOS, and Windows**
 on arm64 and AVX2/FMA on amd64 (runtime-detected, scalar fallback otherwise), on
 every OS.
 
-The mmap-backed loaders (`embed.OpenSafetensorsMmap`, `OpenGGUFMmap`) use real
+The mmap-backed loaders (`safetensors.OpenSafetensorsMmap`, `gguf.OpenGGUFMmap`) use real
 memory-mapping on unix and **fall back to a heap read on Windows** — identical
 API and results, just without OS-page-cache sharing (so a large checkpoint costs
-heap RAM there). The non-mmap loaders (`OpenSafetensors*`) are heap-backed on
+heap RAM there). The non-mmap loaders (`safetensors.OpenSafetensors*`) are heap-backed on
 every platform.
 
-The only cgo in the ecosystem is the optional WebGPU backend (`goinfer/gpu`,
-`webgpu`), which needs a C toolchain. `chunk/treesitter` (`gotreesitter`) is
+The only cgo in the ecosystem is the optional WebGPU backend (`goinfer/backend/webgpu`), which needs a C toolchain. `chunk/treesitter` (`gotreesitter`) is
 pure-Go too — it's a separate opt-in module only because of its large embedded
 grammars, not cgo. The core pulls in neither.
 
@@ -251,30 +251,30 @@ the difference is what you deploy.
 ## Stability tiers
 
 Two tiers define aikit's compatibility promise: the Hard tier follows semver
-(no breaking change before a v2.0), verified by `apidiff` on every tagged
+(no breaking change before a v3.0), verified by `apidiff` on every tagged
 release (`tools/releasegate`, enforced since v1.0 — see `RELEASING.md`); the
 Experimental tier is explicitly excluded from that promise and may change in
-any release until it graduates. The Hard tier has held
-backward-compatible across every release since 1.0.
+any release until it graduates. v2.0.0 made breaking changes
+(see the [CHANGELOG](CHANGELOG.md)); the promise below is the v2 line's.
 
 ### Hard — the semver-covered surface
 
-No breaking change before a v2.0. This is the API to build on.
+No breaking change before a v3.0. This is the API to build on.
 
 - `topk.Selector[T]`, `topk.New`, `topk.Selector.Threshold`
 - `ann.New`, `ann.Flat.Query`, `ann.Hit`
 - `bm25.Build`, `bm25.Index`, `bm25.Result`, `bm25.Tokenize`
 - `fuse.RRF`, `fuse.RRFWeighted`, `fuse.Keys`, `fuse.Result`
 - `embed.Load`, `embed.LoadFromFS`, `embed.StaticModel`, `embed.StaticModel.EncodeBatch`
-- `embed.LoadTokenizer`, `embed.Tokenizer`
-- `embed.OpenSafetensors*`
+- `tokenizer.LoadTokenizer`, `tokenizer.Tokenizer`, `safetensors.OpenSafetensors*`
+  (in `embed` until v2.0.0; `tools/releasegate` does not yet check these two
+  packages)
 - `encoder.Load`, `encoder.LoadFromFS`, `encoder.Model`, `encoder.Encoder` interface
 - `chunk.Chunker` interface; `chunk.{Chunk, Register, Get, Names, ChunkFile, Language}`
 - Concrete chunker names registered under `regex`, `markdown`, `treesitter`
 - `encoder.Backend`, `encoder.RegisterBackend`, `encoder.NewBackend` — the
   matmul-provider seam, public since v0.4.0. goinfer's WebGPU backend
-  (`gpu/backend.go`) and serving path (`internal/serveapp/{embeddings,
-  openai,main}.go`) register and dispatch through it in production.
+  (`backend/webgpu/register.go`) registers through it.
   **Graduated 2026-08-18.**
 - `mmap` — the whole package. In aikit since v1.9.0 (12 minors survived);
   goinfer imports it in 4 non-test files. **Graduated 2026-08-18.**
@@ -357,7 +357,7 @@ no such consumer has surfaced yet.
   `WordEmbNative`: the checkpoint's own precision, read from the mapping (an
   F16/BF16 table is a 16-bit view widened per row, no heap). Opt-in heap tables:
   f16 (cosine ≥ 0.9999999 vs f32) or per-row int8 (≥ 0.99992). New in v1.71.0.
-- `embed.Tensor.Uint16s` — an F16/BF16 tensor's raw 16-bit patterns as a view
+- `safetensors.Tensor.Uint16s` — an F16/BF16 tensor's raw 16-bit patterns as a view
   (error when misaligned). New in v1.71.0.
 - `bm25.Builder` (`NewBuilder`, `Add`, `N`, `Build`) — builds an `Index` one
   document at a time, so a build holds the index plus one document instead of
@@ -374,7 +374,7 @@ no such consumer has surfaced yet.
 - `embed.Truncate` — new Matryoshka (MRL) embedding truncate + L2-renormalize
   helper; pairs with `ann.FlatI8` for compounded memory reduction.
 - `sparse` — the whole package is new (learned-sparse / SPLADE retrieval). The
-  `SparseVec` / `Index` / `Query` shape is settled; `encoder.SPLADE` (below) now
+  `SparseVec` / `Index` / `Query` shape is settled; `splade.SPLADE` (below) now
   provides the in-process masked-LM expansion head, closing the index+scorer
   package end-to-end. Stays Experimental — new surface, settling.
   `sparse.Index.QueryBatch` (batch query API, mirroring `bm25.Index.TopKBatch`
@@ -384,13 +384,13 @@ no such consumer has surfaced yet.
 - `encoder.LoadBERT` / `encoder.BERT` / `BERT.Encode` — MiniLM-class BERT encoder
   (learned positions + GELU FFN + mean pooling), cgo-free, parity-pinned to
   all-MiniLM-L6-v2 (cosine 1.0). New surface, settling.
-- `encoder.LoadSPLADE` / `encoder.SPLADE` / `SPLADE.Expand` — in-process SPLADE
+- `splade.Load` / `splade.SPLADE` / `SPLADE.Expand` (`encoder/splade`) — in-process SPLADE
   learned-sparse expansion (BERT + masked-LM head → `sparse.SparseVec`), parity 1.0
   vs the reference. Closes the `sparse` loop end-to-end. New surface.
 - `encoder.LoadCrossEncoder` / `encoder.CrossEncoder` / `CrossEncoder.Score` — BERT
   cross-encoder reranker (scores a query/document pair → relevance logit), parity-
   pinned to ms-marco-MiniLM-L-6-v2. The cross-encoder half of reranking. New surface.
-- The mmap variant of `embed.OpenSafetensors`.
+- The mmap variant, `safetensors.OpenSafetensorsMmap`.
 - `ann.FlatBinary` / `ann.NewFlatBinary` / `ann.NewFlatBinaryOverquery` /
   `ann.DefaultOverquery` — binary (SimHash) prefilter + exact **float32** rerank,
   13–26× end-to-end over `FlatI8`. Recall is ≈1.0 on real embeddings but it is an
@@ -417,19 +417,19 @@ no such consumer has surfaced yet.
   a model on disk (an `os.DirFS`); `embed.LoadFromFSHeap` keeps the heap read.
   Experimental, as are `LoadFromFSHeap` and `StaticModel.Close`; the returned
   `*StaticModel` is the Hard-tier type.
-- `embed.SafetensorsFile.ReleaseTensors` — advisory release of a consumed tensor's
+- `safetensors.SafetensorsFile.ReleaseTensors` — advisory release of a consumed tensor's
   resident pages. **Explicitly Experimental despite living on a Hard-tier type**,
   because its observable effect is platform-conditional: it is a no-op on
   heap-backed files and on every OS but Linux (macOS does not honour
   `MADV_DONTNEED` for a read-only file-backed mapping). Freezing a method whose
   behaviour is "nothing" on some platforms is not a promise worth making yet.
-- `embed.Tensor.SubF32` — zero-copy element sub-range of a tensor, for widening or
+- `safetensors.Tensor.SubF32` — zero-copy element sub-range of a tensor, for widening or
   quantizing a fused stack one slice at a time. Aliasing and lifetime rules match
   `Float32s`; new surface.
-- `embed.Tensor.SubF32Transposed` — the same read for a slice stored with its two
+- `safetensors.Tensor.SubF32Transposed` — the same read for a slice stored with its two
   axes swapped: one `[rows, cols]` matrix of the stack, returned transposed in a
   fresh slice. Experimental with `SubF32`.
-- `embed.GGUFFile.LowBitRaw` — a low-bit GGUF tensor's raw blocks and ggml type
+- `gguf.GGUFFile.LowBitRaw` — a low-bit GGUF tensor's raw blocks and ggml type
   name (`Q2_0`, `MXFP4`, `NVFP4`, `IQ1_S`, `IQ2_XXS`, `IQ2_XS`, `IQ2_S`), aliasing
   the mapping, for `linalg.WrapGGML`. New surface.
 - `encoder.CrossEncoder.ScoreBatch` — the batch form of `CrossEncoder.Score`
@@ -468,7 +468,7 @@ no such consumer has surfaced yet.
   (528+ adversarial cases). New surface, tuning-driven (the NEON port's register
   allocation is hand-tuned per `G`), so Experimental like `MatmulBTAcc64`.
 - `chunk/treesitter` — its own opt-in module, **on its own tag series, tagged
-  when the submodule itself changes** (it requires `aikit v1.0.0` as a minimum).
+  when the submodule itself changes** (it requires `aikit/v2 v2.0.0` as a minimum).
   When a core release doesn't touch the submodule it gets no new
   tag — the existing one keeps working, since the core's `chunk.Chunker` contract
   is Hard-tier stable (e.g. nothing in 1.1.x or 1.2.0 changed it). Its
@@ -527,7 +527,8 @@ download-model [--rerank] --to <dir>` fetches the same snapshots.)
 Regenerate the committed golden fixtures:
 
 ```bash
-.venv/bin/python scripts/oracle/pin_inference.py    # Model2Vec → testdata/golden.json
+.venv/bin/python scripts/oracle/pin_inference.py    # Model2Vec → scripts/ken_golden.json
+cp scripts/ken_golden.json testdata/golden.json
 GOWORK=off go generate -run refforward ./encoder/    # the encoder goldens, via refforward (no Python)
 ```
 
@@ -537,12 +538,11 @@ GOWORK=off go generate -run refforward ./encoder/    # the encoder goldens, via 
 
 aikit is past 1.0; the current release is the top entry of the
 [CHANGELOG](CHANGELOG.md). **v0.4.0** split the LLM runtime out to `goinfer`,
-promoted `linalg` to public, and added the `encoder.Backend` seam — the last
-Hard-tier-affecting break before 1.0. The Hard tier has held
-backward-compatible ever since, verified by `apidiff` on every tagged release
-(`tools/releasegate`; see `RELEASING.md`) — not just the 0.4.x/0.5.x window
-that originally justified freezing it — and follows semver: no breaking
-change before a v2.0. The Experimental tier (above) is excluded from that
+promoted `linalg` to public, and added the `encoder.Backend` seam. **v2.0.0**
+moved the module to `github.com/townsendmerino/aikit/v2` and split `embed` and
+`encoder` into smaller packages. The Hard tier is verified by `apidiff` on every
+tagged release (`tools/releasegate`; see `RELEASING.md`) and follows semver: no
+breaking change before a v3.0. The Experimental tier (above) is excluded from that
 promise and may change in any release until it graduates.
 
 ### Serialized blob formats
@@ -567,5 +567,6 @@ The reserved header flags word in each format is the way to extend a version add
 
 ## License
 
-MIT. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for upstream
-attributions (Model2Vec, semble, gotreesitter, golang.org/x/text).
+MIT. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for Go
+module licenses (`golang.org/x/sys`, `golang.org/x/text`) and [`NOTICE`](NOTICE)
+for model attributions.

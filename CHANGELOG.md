@@ -4,7 +4,7 @@ All notable changes to `aikit` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html): see
 [README.md](README.md#stability-tiers) for the two-tier split — the Hard tier
-follows semver (no breaking change before a v2.0), the Experimental tier is
+follows semver (no breaking change before a v3.0), the Experimental tier is
 excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
@@ -6865,7 +6865,7 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.1.0...HEAD
 [2.1.0]: https://github.com/townsendmerino/aikit/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/townsendmerino/aikit/compare/v1.92.0...v2.0.0
 [1.92.0]: https://github.com/townsendmerino/aikit/compare/v1.91.0...v1.92.0
