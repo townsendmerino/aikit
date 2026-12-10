@@ -29,6 +29,12 @@ type StaticModel struct {
 	dim        int
 	normalize  bool
 
+	// unkID is the tokenizer's declared unknown-token id and dropUnk says whether
+	// it declares one (tokenizer.Tokenizer.UnknownID). encodeIDs leaves that id
+	// out of pooling.
+	unkID   int32
+	dropUnk bool
+
 	// Keep the file alive so the unsafe-slice tensor data stays valid.
 	st     *safetensors.SafetensorsFile
 	closed bool
@@ -257,8 +263,11 @@ func buildStaticModel(tok *tokenizer.Tokenizer, st *safetensors.SafetensorsFile,
 		}
 	}
 
+	unkID, dropUnk := tok.UnknownID()
 	return &StaticModel{
 		tokenizer:  tok,
+		unkID:      unkID,
+		dropUnk:    dropUnk,
 		embeddings: embData,
 		mapping:    mapData,
 		weights:    wData,
@@ -314,7 +323,7 @@ func (m *StaticModel) Tokenizer() *tokenizer.Tokenizer { return m.tokenizer }
 //
 // Algorithm (verified by golden test against StaticModel.encode()):
 //
-//	ids = tokenize(text)
+//	ids = tokenize(text) without the unknown-token id
 //	rows[i] = embeddings[mapping[ids[i]]]      // F32 row, dim values
 //	w[i]    = weights[ids[i]]                  // F64 scalar
 //	v       = Σ rows[i]·w[i]                   // accumulate in F64
@@ -329,8 +338,13 @@ func (m *StaticModel) Tokenizer() *tokenizer.Tokenizer { return m.tokenizer }
 // inputs of more than a few dozen tokens. See pool.go for the matching
 // implementation and the rationale.
 //
-// Returns a zero vector for empty inputs and for degenerate cases that
-// would otherwise produce NaN (all-UNK on a long word, all-zero weight sum).
+// Unknown tokens are not pooled: every id equal to the tokenizer's declared
+// unknown token (tokenizer.Tokenizer.UnknownID) is removed before pooling, as
+// Model2Vec's StaticModel.tokenize does, for models with and without mapping and
+// weights tensors. A tokenizer that declares no unknown token removes nothing.
+//
+// Returns a zero vector for empty inputs, for inputs made only of unknown
+// tokens, and for an all-zero weight sum, never NaN.
 func (m *StaticModel) Encode(text string) []float32 {
 	m.checkOpen()
 	ids := m.tokenizer.Encode(text)
@@ -426,6 +440,11 @@ func (m *StaticModel) EncodeBatch(texts []string, concurrency int) [][]float32 {
 // float32 silently drifts cosine below the 1−1e-5 parity bar on longer inputs — do
 // not "optimize" it away. Out-of-range ids contribute zero (no-op tokens); an
 // all-pad / Σw==0 input returns a zero vector.
+//
+// The model's unknown-token id is skipped: it adds nothing to sum or to wsum, so
+// the result is the pool over the remaining ids, and an input left with none is
+// the zero vector. This is the only place ids are pooled, so Encode and
+// EncodeBatch both get it.
 func (m *StaticModel) encodeIDs(ids []int32) []float32 {
 	out := make([]float32, m.dim)
 	if len(ids) == 0 {
@@ -434,6 +453,9 @@ func (m *StaticModel) encodeIDs(ids []int32) []float32 {
 	sum := make([]float64, m.dim)
 	var wsum float64
 	for _, id := range ids {
+		if m.dropUnk && id == m.unkID {
+			continue // unknown token: not pooled
+		}
 		if id < 0 || int(id) >= m.vocab {
 			continue // out-of-range id → zero contribution
 		}

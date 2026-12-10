@@ -6,17 +6,24 @@ read these files, never write them.
 
 ## `golden.json`
 
-Produced by `scripts/oracle/pin_inference.py`. 18 hand-picked cases. For each:
+Produced by `scripts/oracle/pin_inference.py`. 24 hand-picked cases. For each:
 
 - input text
-- WordPiece token strings and IDs (from HF tokenizer reference)
+- WordPiece token strings and IDs (from HF tokenizer reference), `[UNK]` included
+- `pooled_ids`: the IDs without the unknown token, which is what the reference pools
 - per-token weights (from the `weights` tensor)
-- ground-truth output vector (from `StaticModel.encode()`)
+- ground-truth output vector (from a single-text `StaticModel.encode()`)
 - three candidate pooling-recipe outputs (for debugging)
+
+The top level records `unk_token_id` (the id the reference removes before
+pooling) and `generator` (the `model2vec`, `tokenizers` and `numpy` versions
+that wrote the file).
 
 The empty-string and all-`[UNK]` rows have `ground_truth: null` and a
 `degenerate_ground_truth` flag — the Go golden test asserts the
-zero-vector contract for those directly rather than via cosine.
+zero-vector contract for those directly rather than via cosine. An
+all-`[UNK]` row also has `ground_truth_is_zero`, set when the reference
+returned the zero vector.
 
 To regenerate (from repo root, with `.venv/` bootstrapped — `model2vec`,
 `safetensors`, `tokenizers`, `huggingface_hub`, `numpy`):
@@ -26,9 +33,16 @@ To regenerate (from repo root, with `.venv/` bootstrapped — `model2vec`,
 cp scripts/ken_golden.json testdata/golden.json
 ```
 
+With `AIKIT_MODEL_DIR` set, the script reads the model from that directory
+and downloads nothing:
+
+```bash
+AIKIT_MODEL_DIR=testdata/model HF_HUB_OFFLINE=1 .venv/bin/python scripts/oracle/pin_inference.py
+```
+
 (The script's own output filename is a pre-extraction leftover — it still
-writes `ken_golden.json`, not `aikit_golden.json`; the `cp` step is not
-optional.)
+writes `scripts/ken_golden.json`, not `aikit_golden.json`; the `cp` step is
+not optional.)
 
 ## `parity.jsonl` (gitignored)
 
