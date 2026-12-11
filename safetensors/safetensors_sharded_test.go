@@ -160,3 +160,68 @@ func TestShardedIndexErrors(t *testing.T) {
 		t.Error("expected error when a weight_map tensor is absent from its shard")
 	}
 }
+
+// TestSharded_indexNamesWrongShard: a weight_map entry naming a shard that lacks the tensor resolves to the one shard
+// that holds it (Hugging Face transformers reads every shard the index lists and uses weight_map only for that list);
+// a tensor held by two shards is still taken from the one the index names; a name held by two other shards, or by none,
+// is an error wrapping ErrFormat. Both openers share the rule, so the mmap path is checked on the wrong-shard case too.
+func TestSharded_indexNamesWrongShard(t *testing.T) {
+	right := []float32{1, 2}
+	moved := []float32{3, 4, 5}
+	dupNamed, dupOther := []float32{6}, []float32{7}
+	shards := map[string][]byte{
+		"s1.safetensors": buildF32Safetensors(map[string][]float32{"right": right, "dup": dupNamed, "amb": {8}}),
+		"s2.safetensors": buildF32Safetensors(map[string][]float32{"moved": moved, "dup": dupOther, "amb": {9}, "only2": {11}}),
+		"s3.safetensors": buildF32Safetensors(map[string][]float32{"only3": {10}}),
+	}
+	const good = `{"weight_map":{"right":"s1.safetensors","moved":"s1.safetensors","dup":"s1.safetensors","only2":"s2.safetensors","only3":"s3.safetensors"}}`
+	mapFS := func(index string) fstest.MapFS {
+		fsys := fstest.MapFS{"m/model.safetensors.index.json": {Data: []byte(index)}}
+		for name, data := range shards {
+			fsys["m/"+name] = &fstest.MapFile{Data: data}
+		}
+		return fsys
+	}
+
+	sf, err := OpenSafetensorsShardedFromFS(mapFS(good), "m/model.safetensors.index.json")
+	if err != nil {
+		t.Fatalf("index names s1.safetensors for \"moved\", which only s2.safetensors holds: want it loaded from s2, got %v", err)
+	}
+	checkTensor(t, sf, "right", right)  // the named shard holds it
+	checkTensor(t, sf, "moved", moved)  // the named shard lacks it: the one shard that holds it
+	checkTensor(t, sf, "dup", dupNamed) // two shards hold it: the named one, not the one sorting last
+
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "model.safetensors.index.json"), []byte(good), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range shards {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	msf, err := OpenSafetensorsShardedMmap(filepath.Join(dir, "model.safetensors.index.json"))
+	if err != nil {
+		t.Fatalf("mmap opener, same index: %v", err)
+	}
+	checkTensor(t, msf, "moved", moved)
+	checkTensor(t, msf, "dup", dupNamed)
+	if err := msf.Close(); err != nil {
+		t.Errorf("Close: %v", err)
+	}
+
+	for _, tc := range []struct{ name, index string }{
+		// s3 is named but lacks "amb"; s1 and s2 both hold it with different values: no rule picks one.
+		{"held by two other shards", `{"weight_map":{"amb":"s3.safetensors","right":"s1.safetensors","moved":"s2.safetensors"}}`},
+		{"held by no shard", `{"weight_map":{"ghost":"s1.safetensors","moved":"s2.safetensors"}}`},
+	} {
+		_, err := OpenSafetensorsShardedFromFS(mapFS(tc.index), "m/model.safetensors.index.json")
+		if err == nil {
+			t.Errorf("%s: want an error, got a checkpoint", tc.name)
+			continue
+		}
+		if !errors.Is(err, ErrFormat) {
+			t.Errorf("%s: error %v does not wrap ErrFormat", tc.name, err)
+		}
+	}
+}

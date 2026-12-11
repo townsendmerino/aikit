@@ -9,6 +9,17 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Fixed
+
+- `safetensors`: a sharded checkpoint whose `model.safetensors.index.json` names the wrong shard for a tensor loads again.
+  `OpenSafetensorsShardedMmap` and `OpenSafetensorsShardedFromFS` take a tensor from the shard `weight_map` names when that
+  shard holds it, and otherwise from the one other listed shard that holds it, as Hugging Face `transformers` does (it reads
+  every listed shard and uses `weight_map` as the file list). Since v1.87.0 such an entry was refused with "that shard does
+  not contain it"; the index of `ibm-granite/granite-4.2-3b` at its 2026-09-02 revisions names the wrong shard for 101 of
+  363 tensors (corrected upstream on 2026-10-20). A tensor
+  that two shards hold is still taken from the one the index names. A named tensor that no listed shard holds, or that two
+  shards other than the named one hold, is an error wrapping `ErrFormat` (the first was a plain error before).
+
 ## [2.2.0] — 2026-12-09
 
 `perfgate` VERDICT: FAIL — 9 regression(s) vs v2.1.0 across 103 shapes, confirmed on a second measurement

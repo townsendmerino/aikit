@@ -155,23 +155,36 @@ func parseShardIndex(indexBytes []byte) (files []string, weightMap map[string]st
 	return files, idx.WeightMap, nil
 }
 
-// mergeShards folds each shard's tensors into agg and verifies every tensor the
-// weight_map promises actually resolved. A tensor the weight_map names is taken
-// from the shard it names, even when another shard also carries that name.
-// shards[i] is the parsed files[i]; this is the format-level logic shared by
-// the mmap and fs paths.
+// mergeShards folds each shard's tensors into agg; shards[i] is the parsed
+// files[i]. A tensor weight_map names is taken from the shard it names when that
+// shard holds it, else from the one other shard that holds it: the reference
+// loader (transformers) reads every listed shard and uses weight_map only as the
+// file list, and published indexes have named the wrong shard. A named tensor no
+// shard holds, or that two other shards hold, is ErrFormat. A tensor weight_map
+// does not name is taken from the last shard in files order that holds it.
 func mergeShards(agg *SafetensorsFile, files []string, shards []*SafetensorsFile, weightMap map[string]string) error {
+	elsewhere := make(map[string][]int) // named tensors found outside their named shard: shard indexes
 	for i, shard := range shards {
 		for name, t := range shard.tensors {
 			if want, named := weightMap[name]; named && want != files[i] {
+				elsewhere[name] = append(elsewhere[name], i)
 				continue
 			}
 			agg.tensors[name] = t
 		}
 	}
 	for name, fn := range weightMap {
-		if _, ok := agg.tensors[name]; !ok {
-			return fmt.Errorf("safetensors: shard index names tensor %q in %s but that shard does not contain it", name, fn)
+		if _, ok := agg.tensors[name]; ok {
+			continue
+		}
+		switch h := elsewhere[name]; len(h) {
+		case 0:
+			return errFormatf("safetensors: shard index names tensor %q in %s but no shard contains it", name, fn)
+		case 1:
+			agg.tensors[name] = shards[h[0]].tensors[name]
+		default:
+			return errFormatf("safetensors: shard index names tensor %q in %s, which does not contain it, and both %s and %s do",
+				name, fn, files[h[0]], files[h[1]])
 		}
 	}
 	return nil
