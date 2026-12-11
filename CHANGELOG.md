@@ -9,6 +9,18 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [2.2.1] — 2026-12-11
+
+`perfgate` VERDICT: PASS — no regression vs v2.2.0 above each shape's floor — 73/103 shapes resolve the 5.0% class
+
+sensitivity: 73/103 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), 21cc416 vs v2.2.0, 2026-12-11 (07:43–07:56 PST), under the exclusive timing lock, Go 1.27.5.
+
+A first run the same morning, started minutes after heavy tests, read FAIL on three shapes (`W8A8SpanShapes/K2048_N2048` +57.9% over a ±37.4% floor, `W8A8SpanShapes/K768_N8192` +143.3% over ±61.7%, `MatmulBTW8A8Batch_prefill/gateup/M128` +720.2% over ±97.9%); the four benchmark binaries built from each side with `-trimpath` are byte-identical.
+
+RETRIEVAL: yes — vs v2.2.0, 1 of 4 changed files are in the retrieval zone (safetensors/safetensors.go)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 21cc416 (2026-12-11T15:57:15Z)
+
 ### Fixed
 
 - `safetensors`: a sharded checkpoint whose `model.safetensors.index.json` names the wrong shard for a tensor loads again.
@@ -6917,7 +6929,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/townsendmerino/aikit/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/townsendmerino/aikit/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/townsendmerino/aikit/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/townsendmerino/aikit/compare/v1.92.0...v2.0.0
