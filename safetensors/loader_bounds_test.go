@@ -95,7 +95,17 @@ func TestSafetensorsShards_weightMapDecidesDuplicate(t *testing.T) {
 		t.Fatalf("tensor \"w\" = %v, want 1 (weight_map says it lives in a.safetensors)", w[0])
 	}
 	fsys["model.safetensors.index.json"] = &fstest.MapFile{Data: []byte(`{"weight_map":{"other":"a.safetensors","w":"b.safetensors"}}`)}
-	if _, err := OpenSafetensorsShardedFromFS(fsys, "model.safetensors.index.json"); err == nil {
-		t.Fatal("index names \"other\" in a.safetensors, which lacks it: want an error")
+	sf, err = OpenSafetensorsShardedFromFS(fsys, "model.safetensors.index.json")
+	if err != nil {
+		t.Fatalf("index names \"other\" in a.safetensors, which lacks it, and only b.safetensors holds it: %v", err)
+	}
+	for name, want := range map[string]float32{"w": 2, "other": 3} { // both from b.safetensors
+		got, err := sf.TensorF32(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got[0] != want {
+			t.Errorf("tensor %q = %v, want %v from b.safetensors", name, got[0], want)
+		}
 	}
 }
