@@ -14,4 +14,6 @@ var kquantRows = []kernreg.Row{
 	{Symbol: "q4kDot4RowsSDOT", Arch: "arm64", Dispatch: "q4kDot4Cols", Oracle: "TestQ4KDot4Rows_bitIdentical"},
 	{Symbol: "q4kRowConstsNEON", Arch: "arm64", Dispatch: "q4kTileSpan", Oracle: "TestQ4KRowConsts_matchesGo"},
 	{Symbol: "q4kTile4x2SDOT", Arch: "arm64", Dispatch: "q4kTileSpan", Oracle: "TestQ4KTile_matmulBitIdentical"},
+	{Symbol: "q5kIntDotsSDOT", Arch: "arm64", Dispatch: "dotQ5K", Oracle: "TestQ56K_kernelMatchesGo"},
+	{Symbol: "q6kIntDotsSDOT", Arch: "arm64", Dispatch: "dotQ6K", Oracle: "TestQ56K_kernelMatchesGo"},
 }
