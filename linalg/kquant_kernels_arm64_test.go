@@ -75,6 +75,28 @@ func kquantAdapters() []kernreg.Adapter {
 				return out
 			},
 		},
+		{
+			Symbol: "q5kIntDotsSDOT", Needs: func() bool { return cpufeat.HasDotProd },
+			Lengths: upTo(1, 9, 16, 17, 32),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				row := kernreg.Put(p, "row", seqBytes(nSB*q5kBlockB, 1))
+				aq := kernreg.Put(p, "aq", seqI8(nSB*qkK, 2))
+				out := kernreg.Put(p, "out", make([]int32, 8*nSB))
+				q5kIntDotsSDOT(ptr(row), ptr(aq), nSB, ptr(out))
+				return out
+			},
+		},
+		{
+			Symbol: "q6kIntDotsSDOT", Needs: func() bool { return cpufeat.HasDotProd },
+			Lengths: upTo(1, 9, 16, 17, 32),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				row := kernreg.Put(p, "row", seqBytes(nSB*q6kBlockB, 1))
+				aq := kernreg.Put(p, "aq", seqI8(nSB*qkK, 2))
+				out := kernreg.Put(p, "out", make([]int32, 16*nSB))
+				q6kIntDotsSDOT(ptr(row), ptr(aq), nSB, ptr(out))
+				return out
+			},
+		},
 	}
 }
 
