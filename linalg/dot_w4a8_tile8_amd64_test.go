@@ -204,7 +204,7 @@ func TestW4A8TileRowsPanel8_bitIdenticalReal(t *testing.T) {
 		t.Skip("-tile8.realdir not set")
 	}
 	for _, name := range []string{"gate", "down"} {
-		tile8Compare(t, loadTile8Mat(t, name), []int{32, 512}, []int{1, 8})
+		tile8Compare(t, loadTile8Mat(t, name), []int{32, 512}, []int{1, 8, 16})
 	}
 }
 
