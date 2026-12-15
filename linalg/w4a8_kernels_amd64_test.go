@@ -103,6 +103,23 @@ func w4a8Adapters() []kernreg.Adapter {
 			},
 		},
 		{
+			// Eight activation rows against one unpacked int16 weight row: 8 outputs.
+			Symbol: "dotW4A8Tile8RowW16AVX2", Needs: avx2, Lengths: w4a8Indices(len(w4a8TileShapes(1))),
+			Call: func(p *kernreg.Placer, i int) any {
+				s := w4a8TileShapes(1)[i]
+				K := 32 * s.nGroups
+				stride := K + s.actPad
+				act := kernreg.Put(p, "act", seqI8(7*stride+K, 1))
+				packed := kernreg.Put(p, "packed", seqU8(16*s.nGroups, 2))
+				w16 := kernreg.Put(p, "w16", make([]int16, K))
+				unpackW4A8RowI16AVX2(ptr(packed), ptr(w16), s.nGroups)
+				scales := kernreg.Put(p, "scales", seqF32(s.nGroups, 3))
+				dst := kernreg.Put(p, "dst", make([]float32, 8))
+				dotW4A8Tile8RowW16AVX2(ptr(act), stride, ptr(w16), ptr(scales), ptr(dst), s.nGroups)
+				return dst
+			},
+		},
+		{
 			// Eight activation rows against one canonical int4 weight row: 8 outputs. Tests
 			// nGroups for zero itself.
 			Symbol: "dotW4A8Tile8RowVNNI", Needs: vnni, Lengths: w4a8Indices(len(w4a8TileShapes(0))),
