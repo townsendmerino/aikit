@@ -84,12 +84,17 @@ func tile8Acts(r *rand.Rand, M, K, zeroRow int) ([]int8, []float32) {
 }
 
 // tile8Run fills dst over all N columns with the 4-row (rows == 4) or 8-row tile panel driver, split over
-// workers column spans the way matmulBTW4A8Into splits them.
+// workers column spans the way matmulBTW4A8Into splits them. rows == -4 is the 4-row driver given the
+// 8-row driver's panel row count, so the two unpack each weight row equally often.
 func tile8Run(m tile8Mat, aq []int8, as []float32, dst []float32, M, workers, rows int) {
 	span := func(j0, j1 int) {
-		if rows == 8 {
+		switch rows {
+		case 8:
 			w4a8TileRowsPanel8(aq, as, m.q4, m.scales, dst, M, m.K, m.N, 32, m.nGroups, m.bpr, j0, j1, w4a8TilePanelBytes)
-		} else {
+		case -4:
+			mb8 := (max(4, (w4a8TilePanelBytes/m.K)&^3) + 7) &^ 7
+			w4a8TileRowsPanel(aq, as, m.q4, m.scales, dst, M, m.K, m.N, 32, m.nGroups, m.bpr, j0, j1, mb8*m.K)
+		default:
 			w4a8TileRowsPanel(aq, as, m.q4, m.scales, dst, M, m.K, m.N, 32, m.nGroups, m.bpr, j0, j1, w4a8TilePanelBytes)
 		}
 	}
@@ -170,10 +175,12 @@ func tile8Compare(t *testing.T, m tile8Mat, Ms []int, workers []int) {
 				got[i] = float32(math.NaN())
 			}
 			tile8Run(m, aq, as, want, M, w, 4)
-			tile8Run(m, aq, as, got, M, w, 8)
-			for i := range want {
-				if math.Float32bits(got[i]) != math.Float32bits(want[i]) {
-					t.Fatalf("%s M=%d w=%d: out[%d,%d] 8-row %v, 4-row %v", m.name, M, w, i/m.N, i%m.N, got[i], want[i])
+			for _, rows := range []int{8, -4} {
+				tile8Run(m, aq, as, got, M, w, rows)
+				for i := range want {
+					if math.Float32bits(got[i]) != math.Float32bits(want[i]) {
+						t.Fatalf("%s M=%d w=%d: out[%d,%d] arm %d %v, 4-row %v", m.name, M, w, i/m.N, i%m.N, rows, got[i], want[i])
+					}
 				}
 			}
 		}
@@ -202,7 +209,8 @@ func TestW4A8TileRowsPanel8_bitIdenticalReal(t *testing.T) {
 }
 
 // BenchmarkW4A8Tile8AB times the tile alone (activations quantized once, outside the loop) on a real
-// projection from -tile8.realdir: arm tile4 is w4a8TileRowsPanel, arm tile8 is w4a8TileRowsPanel8.
+// projection from -tile8.realdir: arm tile4 is w4a8TileRowsPanel, arm tile8 is w4a8TileRowsPanel8, and arm
+// tile4m is w4a8TileRowsPanel on tile8's panel rows (the same unpack count as tile8).
 func BenchmarkW4A8Tile8AB(b *testing.B) {
 	tile8Skip(b)
 	if *tile8RealDir == "" {
@@ -214,8 +222,12 @@ func BenchmarkW4A8Tile8AB(b *testing.B) {
 			aq, as := tile8Acts(rand.New(rand.NewPCG(1, uint64(M))), M, m.K, -1)
 			dst := make([]float32, M*m.N)
 			for _, w := range []int{1, 8} {
-				for _, rows := range []int{4, 8} {
-					b.Run(fmt.Sprintf("%s/M%d/w%d/tile%d", name, M, w, rows), func(b *testing.B) {
+				for _, rows := range []int{4, 8, -4} {
+					arm := fmt.Sprintf("tile%d", rows)
+					if rows < 0 {
+						arm = "tile4m"
+					}
+					b.Run(fmt.Sprintf("%s/M%d/w%d/%s", name, M, w, arm), func(b *testing.B) {
 						for b.Loop() {
 							tile8Run(m, aq, as, dst, M, w, rows)
 						}

@@ -11,8 +11,10 @@ import "github.com/townsendmerino/aikit/v2/internal/cpufeat"
 //go:noescape
 func dotW4A8Tile8RowW16AVX2(act *int8, actStride int, w16 *int16, scales *float32, dst *float32, nGroups int)
 
-// w4a8TileRowsPanel8 is w4a8TileRowsPanel with the 8-row tile: it covers the first M&^7 rows in panels of
-// panelBytes/K rows (a multiple of 8, at least 8) and returns how many rows it took. It has no production
+// w4a8TileRowsPanel8 is w4a8TileRowsPanel with the 8-row tile: it covers the first M&^7 rows and returns how
+// many rows it took. Its panel is w4a8TileRowsPanel's row count rounded up to a multiple of 8, so it never
+// unpacks a weight row more often than the 4-row driver does (rounding down would, by up to 1.5x at K 8960),
+// at the cost of up to 4 rows (4*K bytes) past panelBytes. It has no production
 // caller; it is the benchmark and bit-identity arm for an 8-row M tile, and like w4a8TileRowsPanel it takes
 // only K%32 == 0 shapes' full groups, so a ragged K returns 0 here.
 func w4a8TileRowsPanel8(aq []int8, aScales []float32, w4 []byte, wScales, dst []float32, M, K, N, group, nGroups, bpr, j0, j1, panelBytes int) int {
@@ -28,7 +30,7 @@ func w4a8TileRowsPanel8(aq []int8, aScales []float32, w4 []byte, wScales, dst []
 	}
 	w16 := (*wp)[:nFull*32]
 	defer w16RowPool.Put(wp)
-	mb := max(8, (panelBytes/K)&^7)
+	mb := (max(4, (panelBytes/K)&^3) + 7) &^ 7
 	for i0 := 0; i0 < mFull; i0 += mb {
 		i1 := min(i0+mb, mFull)
 		for j := j0; j < j1; j++ {
