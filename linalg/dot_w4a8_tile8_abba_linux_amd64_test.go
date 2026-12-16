@@ -3,7 +3,6 @@
 package linalg
 
 import (
-	"bufio"
 	"flag"
 	"fmt"
 	"math/rand/v2"
@@ -92,8 +91,18 @@ func TestW4A8Tile8ABBA(t *testing.T) {
 		one := call(4, 5) / 5
 		iters := max(1, int(*tile8ABBAArmTime/max(one, 1)))
 		for p := range *tile8ABBAPairs {
-			foreign := tile8ForeignCPUs(time.Second)
-			tctl, load := tile8Tctl(), tile8Load1()
+			foreign, err := tile8ForeignCPUs(time.Second)
+			if err != nil {
+				t.Fatalf("reading CPU busy time: %v", err)
+			}
+			tctl, err := tile8Tctl()
+			if err != nil {
+				t.Fatalf("reading Tctl: %v", err)
+			}
+			load, err := tile8Load1()
+			if err != nil {
+				t.Fatalf("reading the load average: %v", err)
+			}
 			void := foreign > *tile8ABBAMaxBusy
 			call(arms[0], iters)
 			order := [6]int{0, 1, 2, 2, 1, 0}
@@ -115,7 +124,9 @@ func TestW4A8Tile8ABBA(t *testing.T) {
 			fmt.Fprintf(os.Stderr, "tile8abba cell %d/%d %s M%d w%d pair %d/%d P %.4f T %.4f (median %.4f %.4f) tctl %.1f foreign %.2f void %t elapsed %s\n",
 				ci+1, len(cells), c.name, c.M, c.w, p+1, *tile8ABBAPairs, rp, rt, rpm, rtm, tctl, foreign, void, time.Since(start).Round(time.Second))
 		}
-		f.Sync()
+		if err := f.Sync(); err != nil {
+			t.Fatalf("writing %s: %v", *tile8ABBAOut, err)
+		}
 	}
 }
 
@@ -155,67 +166,102 @@ func TestW4A8Tile8Memory(t *testing.T) {
 }
 
 // tile8ForeignCPUs sleeps for d and returns the CPUs' worth of busy time every process but this one used in it.
-func tile8ForeignCPUs(d time.Duration) float64 {
-	b0, s0 := tile8SysBusy(), tile8SelfTicks()
+func tile8ForeignCPUs(d time.Duration) (float64, error) {
+	b0, err := tile8SysBusy()
+	if err != nil {
+		return 0, err
+	}
+	s0, err := tile8SelfTicks()
+	if err != nil {
+		return 0, err
+	}
 	t0 := time.Now()
 	time.Sleep(d)
-	b1, s1 := tile8SysBusy(), tile8SelfTicks()
-	return (float64(b1-b0) - float64(s1-s0)) / 100 / time.Since(t0).Seconds()
+	b1, err := tile8SysBusy()
+	if err != nil {
+		return 0, err
+	}
+	s1, err := tile8SelfTicks()
+	if err != nil {
+		return 0, err
+	}
+	return (float64(b1-b0) - float64(s1-s0)) / 100 / time.Since(t0).Seconds(), nil
 }
 
 // tile8SysBusy is /proc/stat's aggregate non-idle jiffies (user, nice, system, irq, softirq, steal).
-func tile8SysBusy() int64 {
-	f, err := os.Open("/proc/stat")
+func tile8SysBusy() (int64, error) {
+	b, err := os.ReadFile("/proc/stat")
 	if err != nil {
-		return 0
+		return 0, err
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Scan()
-	fs := strings.Fields(sc.Text())
+	line, _, _ := strings.Cut(string(b), "\n")
+	fs := strings.Fields(line)
+	if len(fs) < 9 || fs[0] != "cpu" {
+		return 0, fmt.Errorf("/proc/stat: unexpected first line %q", line)
+	}
 	var busy int64
 	for _, i := range []int{1, 2, 3, 6, 7, 8} {
-		v, _ := strconv.ParseInt(fs[i], 10, 64)
+		v, err := strconv.ParseInt(fs[i], 10, 64)
+		if err != nil {
+			return 0, fmt.Errorf("/proc/stat field %d: %w", i, err)
+		}
 		busy += v
 	}
-	return busy
+	return busy, nil
 }
 
 // tile8SelfTicks is this process's utime+stime in jiffies.
-func tile8SelfTicks() int64 {
+func tile8SelfTicks() (int64, error) {
 	b, err := os.ReadFile("/proc/self/stat")
 	if err != nil {
-		return 0
+		return 0, err
 	}
 	s := string(b)
 	fs := strings.Fields(s[strings.LastIndexByte(s, ')')+2:])
-	u, _ := strconv.ParseInt(fs[11], 10, 64)
-	st, _ := strconv.ParseInt(fs[12], 10, 64)
-	return u + st
+	if len(fs) < 13 {
+		return 0, fmt.Errorf("/proc/self/stat: %d fields after the command name", len(fs))
+	}
+	u, err := strconv.ParseInt(fs[11], 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("/proc/self/stat utime: %w", err)
+	}
+	st, err := strconv.ParseInt(fs[12], 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("/proc/self/stat stime: %w", err)
+	}
+	return u + st, nil
 }
 
-// tile8Tctl reads the k10temp Tctl sensor in degrees C, or -1.
-func tile8Tctl() float64 {
+// tile8Tctl reads the k10temp Tctl sensor in degrees C. It returns -1 when the host has no k10temp sensor, and an
+// error when the sensor exists but cannot be read.
+func tile8Tctl() (float64, error) {
 	for i := range 16 {
 		dir := fmt.Sprintf("/sys/class/hwmon/hwmon%d/", i)
-		if name, _ := os.ReadFile(dir + "name"); strings.TrimSpace(string(name)) != "k10temp" {
-			continue
+		name, err := os.ReadFile(dir + "name")
+		if err != nil || strings.TrimSpace(string(name)) != "k10temp" {
+			continue // no such hwmon device, or not the CPU sensor
 		}
 		v, err := os.ReadFile(dir + "temp1_input")
 		if err != nil {
-			return -1
+			return 0, err
 		}
-		mc, _ := strconv.Atoi(strings.TrimSpace(string(v)))
-		return float64(mc) / 1000
+		mc, err := strconv.Atoi(strings.TrimSpace(string(v)))
+		if err != nil {
+			return 0, fmt.Errorf("%stemp1_input: %w", dir, err)
+		}
+		return float64(mc) / 1000, nil
 	}
-	return -1
+	return -1, nil
 }
 
-func tile8Load1() float64 {
+func tile8Load1() (float64, error) {
 	b, err := os.ReadFile("/proc/loadavg")
 	if err != nil {
-		return -1
+		return 0, err
 	}
-	v, _ := strconv.ParseFloat(strings.Fields(string(b))[0], 64)
-	return v
+	fs := strings.Fields(string(b))
+	if len(fs) == 0 {
+		return 0, fmt.Errorf("/proc/loadavg is empty")
+	}
+	return strconv.ParseFloat(fs[0], 64)
 }
