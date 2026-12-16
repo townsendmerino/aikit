@@ -9,6 +9,15 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Changed
+
+- `linalg`: on amd64 AVX2 cores without AVX-512 VNNI, the int4 (W4A8) prompt tile now runs eight activation rows per
+  weight-row unpack (`dotW4A8Tile8RowW16AVX2`), then one 4-row tile when `M % 8 >= 4`. Activation panels are now the old
+  row count rounded up to a multiple of 8, so a panel can run up to 4 rows past `w4a8TilePanelBytes`. Outputs are
+  bit-identical to before at every `M`. Measured on a Ryzen 9 5900XT against the replaced driver: Qwen2.5 1.5B gate
+  1.06-1.12x, down 1.08-1.24x, at M 32/512 and 1/8/16 workers. The opt-in LayoutRow4 driver takes the same tiles and
+  panel rule.
+
 ## [2.2.1] — 2026-12-11
 
 `perfgate` VERDICT: PASS — no regression vs v2.2.0 above each shape's floor — 73/103 shapes resolve the 5.0% class
