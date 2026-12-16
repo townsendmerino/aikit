@@ -143,7 +143,9 @@ func (w *WeightMat) ggmlRow(f *ggmlFormat, i int, dst []float32) {
 }
 
 // matmulGGML computes dst[M, N] = a[M, K] · W[N, K]ᵀ · s for native GGUF weights (raw: N rows of f's blocks),
-// with f32 activations. Columns fan out over the workspace; each worker dequantizes one weight row at a time.
+// with f32 activations. Columns fan out over the workspace. For M = 1, arches with a fused row-dot kernel
+// multiply each row in registers without a scratch buffer; otherwise each worker dequantizes one weight row
+// into scratch and reuses it across the M activation rows.
 func matmulGGML(ws *Workspace, f *ggmlFormat, a []float32, raw []byte, dst []float32, M, K, N int, s float32) {
 	shape.RequireLen("matmulGGML", "a", len(a), shape.Mul(M, K))
 	shape.RequireLen("matmulGGML", "dst", len(dst), shape.Mul(M, N))
@@ -151,21 +153,36 @@ func matmulGGML(ws *Workspace, f *ggmlFormat, a []float32, raw []byte, dst []flo
 		ws = new(Workspace)
 	}
 	rb := K / f.blockElems * f.blockBytes
-	span := func(n0, n1 int, deq []float32) {
-		for n := n0; n < n1; n++ {
+	if M == 1 && ggmlHasDotSpan(f.code) {
+		aRow := a[:K]
+		if N*K < ws.thr() || N < 2 {
+			ggmlDotSpan(f.code, raw, rb, aRow, dst, 0, N, s)
+			return
+		}
+		ws.parallel(N, func(n0, n1 int) {
+			ggmlDotSpan(f.code, raw, rb, aRow, dst, n0, n1, s)
+		})
+		return
+	}
+	if M*N*K < ws.thr() || N < 2 {
+		deq := ws.deqBuf(K)
+		for n := range N {
 			dequantGGMLRow(f, raw[n*rb:(n+1)*rb], K, deq)
 			for m := range M {
 				dst[m*N+n] = dotLanes8(deq, a[m*K:m*K+K]) * s
 			}
 		}
-	}
-	if M*N*K < ws.thr() || N < 2 {
-		span(0, N, ws.deqBuf(K))
 		return
 	}
 	ws.parallel(N, func(n0, n1 int) {
 		deq := q8SpanScratchGet(K)
-		span(n0, n1, *deq)
+		d := *deq
+		for n := n0; n < n1; n++ {
+			dequantGGMLRow(f, raw[n*rb:(n+1)*rb], K, d)
+			for m := range M {
+				dst[m*N+n] = dotLanes8(d, a[m*K:m*K+K]) * s
+			}
+		}
 		q8SpanScratchPut(deq)
 	})
 }
@@ -175,6 +192,13 @@ func matmulGGML(ws *Workspace, f *ggmlFormat, a []float32, raw []byte, dst []flo
 // (the conversion forbids a fused multiply-add), and the lanes reduce as ((l0+l4)+(l2+l6)) + ((l1+l5)+(l3+l7)).
 // len(w) must be a multiple of 8 and len(a) >= len(w); every native kind's block size is.
 func dotLanes8(w, a []float32) float32 {
+	if len(w) == 0 {
+		return 0
+	}
+	return dotLanes8Arch(w, a)
+}
+
+func dotLanes8Scalar(w, a []float32) float32 {
 	a = a[:len(w)]
 	var l0, l1, l2, l3, l4, l5, l6, l7 float32
 	for k := 0; k+8 <= len(w); k += 8 {
