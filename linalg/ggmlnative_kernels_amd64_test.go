@@ -1,0 +1,91 @@
+//go:build amd64
+
+package linalg
+
+import (
+	"math/rand/v2"
+
+	"github.com/townsendmerino/aikit/v2/internal/cpufeat"
+	"github.com/townsendmerino/aikit/v2/internal/ggmltab"
+	"github.com/townsendmerino/aikit/v2/internal/kernreg"
+)
+
+func ggmlnativeAdapters() []kernreg.Adapter {
+	avx2 := func() bool { return cpufeat.HasAVX2 }
+	avx2f16 := func() bool { return cpufeat.HasAVX2 && cpufeat.HasF16C }
+	blkCounts := []int{0, 1, 2, 3, 5, 9}
+	makeRaw := func(k Kind, nblk int) []byte {
+		f := ggmlFormatOfKind(k)
+		if nblk == 0 {
+			return nil
+		}
+		return randomGGMLBlocks(f, nblk, rand.New(rand.NewPCG(uint64(f.code), uint64(nblk))))
+	}
+	return []kernreg.Adapter{
+		{
+			Symbol: "dotLanes8AVX2", Needs: avx2,
+			Lengths: upTo(8, 64, 256, 1152),
+			Call: func(p *kernreg.Placer, n int) any {
+				w := kernreg.Put(p, "w", seqF32(n, 1))
+				a := kernreg.Put(p, "a", seqF32(n, 2))
+				return dotLanes8AVX2(ptr(w), ptr(a), n)
+			},
+		},
+		{
+			Symbol: "dotIQ2SAVX2", Needs: avx2f16, Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindIQ2S, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*256, 3))
+				return dotIQ2SAVX2(ptr(raw), ptr(a), nblk, &ggmltab.IQ2SGrid[0])
+			},
+		},
+		{
+			Symbol: "dotIQ2XXSAVX2", Needs: avx2f16, Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindIQ2XXS, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*256, 4))
+				return dotIQ2XXSAVX2(ptr(raw), ptr(a), nblk, &ggmltab.IQ2XXSGrid[0], &ggmltab.KSignsIQ2XS[0])
+			},
+		},
+		{
+			Symbol: "dotIQ2XSAVX2", Needs: avx2f16, Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindIQ2XS, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*256, 5))
+				return dotIQ2XSAVX2(ptr(raw), ptr(a), nblk, &ggmltab.IQ2XSGrid[0], &ggmltab.KSignsIQ2XS[0])
+			},
+		},
+		{
+			Symbol: "dotIQ1SAVX2", Needs: avx2f16, Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindIQ1S, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*256, 6))
+				return dotIQ1SAVX2(ptr(raw), ptr(a), nblk, &ggmltab.IQ1SGrid[0])
+			},
+		},
+		{
+			Symbol: "dotNVFP4AVX2", Needs: avx2, Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindNVFP4, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*64, 7))
+				return dotNVFP4AVX2(ptr(raw), ptr(a), nblk, &ggmltab.E2M1Doubled[0], &ggmltab.UE4M3HalfTab[0])
+			},
+		},
+		{
+			Symbol: "dotMXFP4AVX2", Needs: avx2, Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindMXFP4, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*32, 8))
+				return dotMXFP4AVX2(ptr(raw), ptr(a), nblk, &ggmltab.E2M1Doubled[0], &ggmltab.E8M0HalfTab[0])
+			},
+		},
+		{
+			Symbol: "dotQ2_0AVX2", Needs: avx2f16, Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindQ2_0, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*64, 9))
+				return dotQ2_0AVX2(ptr(raw), ptr(a), nblk, &q2_0Values[0])
+			},
+		},
+	}
+}

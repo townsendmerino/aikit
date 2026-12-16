@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-125 entry points: 65 amd64, 60 arm64.
+141 entry points: 73 amd64, 68 arm64.
 
-## linalg (81)
+## linalg (97)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -28,6 +28,14 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `dotI8Scaled32x2AVX2` | dot_i8_scaled_amd64.s | `w8a8GroupedSpan` | `TestDotI8Scaled32x2_matchesGo` |
 | amd64 | `dotI8Tile4x1AVX2` | dot_i8_tile_amd64.s | `w8a8TileRect` | `TestW8A8TileVsSpanAB_amd64` |
 | amd64 | `dotI8x8AVX2` | dot_i8x8_amd64.s | `dotI8x8` | `TestDotI8x8_matchesScalar` |
+| amd64 | `dotIQ1SAVX2` | ggml_native_amd64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| amd64 | `dotIQ2SAVX2` | ggml_native_amd64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| amd64 | `dotIQ2XSAVX2` | ggml_native_amd64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| amd64 | `dotIQ2XXSAVX2` | ggml_native_amd64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| amd64 | `dotLanes8AVX2` | ggml_native_amd64.s | `dotLanes8Arch` | `TestGGMLNative_dotLanes8BitIdentical` |
+| amd64 | `dotMXFP4AVX2` | ggml_native_amd64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| amd64 | `dotNVFP4AVX2` | ggml_native_amd64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| amd64 | `dotQ2_0AVX2` | ggml_native_amd64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
 | amd64 | `dotQ4KAVX2` | q4k_amd64.s | `dotQ4K` | `TestQ4K_kernelMatchesGo` |
 | amd64 | `dotQ5KAVX2` | q56k_amd64.s | `dotQ5K` | `TestQ56K_kernelMatchesGo` |
 | amd64 | `dotQ6KAVX2` | q56k_amd64.s | `dotQ6K` | `TestQ56K_kernelMatchesGo` |
@@ -59,12 +67,20 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `dotI8NEON` | dot_i8_arm64.s | `dotI8` | `TestDotI8_matchesScalar` |
 | arm64 | `dotI8SDOT` | dot_i8dp_arm64.s | `dotI8` | `TestDotI8SDOT_matchesScalar` |
 | arm64 | `dotI8Tile4x4` | dot_i8_tile_arm64.s | `w8a8TileRect` | `TestW8A8TileVsSpanAB` |
+| arm64 | `dotIQ1SNEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| arm64 | `dotIQ2SNEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| arm64 | `dotIQ2XSNEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| arm64 | `dotIQ2XXSNEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| arm64 | `dotLanes8NEON` | ggml_native_arm64.s | `dotLanes8Arch` | `TestGGMLNative_dotLanes8BitIdentical` |
+| arm64 | `dotMXFP4NEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
 | arm64 | `dotNEON2x8` | dot2x8_arm64.s | `Dot2x8` | `TestDot2x8_equalsDot8x4` |
 | arm64 | `dotNEON2x8Fold` | dot2x8_fold_arm64.s | `dot2x8Fold` | `TestDot2x8Fold_matchesDot2x8ThenFold` |
 | arm64 | `dotNEON4` | dot_arm64.s | `dotNEON` | `TestDotF32_matchesScalar` |
 | arm64 | `dotNEON4x4` | dot_arm64.s | `dot4x4` | `TestDot4x4_matchesScalar` |
 | arm64 | `dotNEON8x4` | dot_arm64.s | `Dot8x4` | `TestDot8x4_matchesScalar` |
+| arm64 | `dotNVFP4NEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
 | arm64 | `dotPartials16SDOT` | kquant_dp_arm64.s | `dotPartials16` | `TestKQuantDotPartials_matchesScalar` |
+| arm64 | `dotQ2_0NEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
 | arm64 | `dotW4A8FoldSDOT` | dot_w4a8_arm64.s | `dotW4A8` | `TestW4A8_dotMatchesScalar` |
 | arm64 | `dotW4A8FoldSDOT2Acc` | dot_w4a8_arm64.s | none: a measurement arm: the two-chain probe of the SDOT fold | `TestDotW4A8FoldSDOT2Acc_matchesOracle` |
 | arm64 | `dotW4A8FoldSDOT4Acc` | dot_w4a8_arm64.s | none: a measurement arm: the four-chain probe of the SDOT fold | `TestDotW4A8FoldSDOT4Acc_matchesOracle` |

@@ -23,6 +23,7 @@ var kernelRows = slices.Concat(
 	quantactRows,
 	quantint4Rows,
 	w4a8Rows,
+	ggmlnativeRows,
 )
 
 // TestKernelRegistry_complete fails on a TEXT symbol with no row, a row whose symbol,

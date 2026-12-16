@@ -333,3 +333,265 @@ func TestGGMLNative_wrap(t *testing.T) {
 		t.Error("IsGGMLKind true for a non-native kind")
 	}
 }
+
+// matmulGGMLScalarRef is the pure-scalar reference for matmulGGML (dequantGGMLRow + dotLanes8Scalar).
+func matmulGGMLScalarRef(f *ggmlFormat, a []float32, raw []byte, dst []float32, M, K, N int, s float32) {
+	rb := K / f.blockElems * f.blockBytes
+	deq := make([]float32, K)
+	for n := range N {
+		dequantGGMLRow(f, raw[n*rb:(n+1)*rb], K, deq)
+		for m := range M {
+			dst[m*N+n] = dotLanes8Scalar(deq, a[m*K:m*K+K]) * s
+		}
+	}
+}
+
+// randomGGMLBlocks builds nblk random valid blocks of format f whose dequantized values are finite and bounded
+// (avoiding NaN/Inf from random f16 exponent 31 or extreme e8m0 scales).
+func randomGGMLBlocks(f *ggmlFormat, nblk int, rng *rand.Rand) []byte {
+	raw := make([]byte, nblk*f.blockBytes)
+	for i := range raw {
+		raw[i] = byte(rng.Uint32())
+	}
+	for b := range nblk {
+		blk := raw[b*f.blockBytes : (b+1)*f.blockBytes]
+		switch f.kind {
+		case KindMXFP4:
+			// Keep e8m0 in [112, 136] so scales are well-conditioned (2^-16..2^8) and finite.
+			blk[0] = byte(112 + rng.IntN(25))
+		case KindNVFP4:
+			// All 256 ue4m3 values are finite; leave random bytes untouched (includes 0x00 and 0x7F zeros).
+		default:
+			// f16 scale at blk[0:2]: choose finite exponents 0..22 (includes subnormals & ±0) and random sign.
+			sign := uint16(rng.IntN(2)) << 15
+			exp := uint16(rng.IntN(23)) << 10
+			man := uint16(rng.IntN(1024))
+			u := sign | exp | man
+			blk[0] = byte(u)
+			blk[1] = byte(u >> 8)
+		}
+	}
+	return raw
+}
+
+// TestGGMLNative_dotLanes8BitIdentical verifies dotLanes8 against dotLanes8Scalar over odd and even multiples of 8,
+// including Inkling 2's expert widths (1152, 2304).
+func TestGGMLNative_dotLanes8BitIdentical(t *testing.T) {
+	rng := rand.New(rand.NewPCG(101, 202))
+	for _, n := range []int{8, 16, 24, 32, 40, 64, 128, 256, 1152, 2304} {
+		w := make([]float32, n)
+		a := make([]float32, n)
+		for i := range n {
+			w[i] = float32(rng.NormFloat64() * math.Pow(10, float64(rng.IntN(5)-2)))
+			a[i] = float32(rng.NormFloat64() * math.Pow(10, float64(rng.IntN(5)-2)))
+		}
+		got := dotLanes8(w, a)
+		want := dotLanes8Scalar(w, a)
+		if math.Float32bits(got) != math.Float32bits(want) {
+			t.Fatalf("n=%d: dotLanes8 = %v (%#08x), scalar = %v (%#08x)", n, got, math.Float32bits(got), want, math.Float32bits(want))
+		}
+	}
+}
+
+// TestGGMLNative_simdBitIdenticalRandom verifies every native kind's MatmulBTInto against the pure-scalar reference
+// across odd/even block counts, odd/even N, M = 1 and M > 1, serial and parallel fan-out, and outScale != 1.
+func TestGGMLNative_simdBitIdenticalRandom(t *testing.T) {
+	rng := rand.New(rand.NewPCG(42, 99))
+	for i := range ggmlFormats {
+		f := &ggmlFormats[i]
+		// Odd and even block counts, plus Inkling 2's K=1152 (down) or K=2304 (gate/up) when divisible.
+		bprs := []int{1, 2, 3, 5}
+		if 1152%f.blockElems == 0 {
+			bprs = append(bprs, 1152/f.blockElems)
+		}
+		if 2304%f.blockElems == 0 {
+			bprs = append(bprs, 2304/f.blockElems)
+		}
+		for _, bpr := range bprs {
+			K := bpr * f.blockElems
+			for _, N := range []int{1, 3, 7, 17} {
+				raw := randomGGMLBlocks(f, N*bpr, rng)
+				for _, s := range []float32{1, 3.0517578e-4, -0.125} {
+					w, err := WrapGGML(f.kind, raw, N, K, s)
+					if err != nil {
+						t.Fatalf("%s N=%d K=%d: %v", f.kind, N, K, err)
+					}
+					for _, M := range []int{1, 2, 5} {
+						a := make([]float32, M*K)
+						for j := range a {
+							a[j] = float32(rng.NormFloat64() * math.Pow(10, float64(rng.IntN(5)-2)))
+						}
+						want := make([]float32, M*N)
+						matmulGGMLScalarRef(f, a, raw, want, M, K, N, s)
+
+						var ser, par Workspace
+						ser.SetThreshold(1 << 60)
+						par.SetThreshold(0)
+						par.SetWorkers(4)
+						for _, mode := range []struct {
+							name string
+							ws   *Workspace
+						}{{"serial", &ser}, {"parallel", &par}} {
+							got := make([]float32, M*N)
+							w.MatmulBTInto(mode.ws, a, got, M)
+							for j := range got {
+								if math.Float32bits(got[j]) != math.Float32bits(want[j]) {
+									t.Fatalf("%s %s N=%d K=%d M=%d s=%v dst[%d] = %v (%#08x), want %v (%#08x)",
+										f.kind, mode.name, N, K, M, s, j, got[j], math.Float32bits(got[j]), want[j], math.Float32bits(want[j]))
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestGGMLNative_zeroAllocs verifies zero heap allocations per call for every native kind on the M=1 fused path
+// and for dotLanes8.
+func TestGGMLNative_zeroAllocs(t *testing.T) {
+	rng := rand.New(rand.NewPCG(13, 17))
+	var ws Workspace
+	ws.SetThreshold(1 << 60) // serial: no goroutine closure
+	for i := range ggmlFormats {
+		f := &ggmlFormats[i]
+		K := 2 * f.blockElems
+		N := 4
+		raw := randomGGMLBlocks(f, N*2, rng)
+		w, err := WrapGGML(f.kind, raw, N, K, 0.5)
+		if err != nil {
+			t.Fatalf("%s: %v", f.kind, err)
+		}
+		a := make([]float32, K)
+		dst := make([]float32, N)
+		for j := range a {
+			a[j] = float32(rng.NormFloat64())
+		}
+		w.MatmulBTInto(&ws, a, dst, 1) // warm workspace
+		allocs := testing.AllocsPerRun(50, func() {
+			w.MatmulBTInto(&ws, a, dst, 1)
+		})
+		if allocs != 0 {
+			t.Errorf("%s M=1 serial: %.1f allocs/run, want 0", f.kind, allocs)
+		}
+	}
+	wvec := make([]float32, 256)
+	avec := make([]float32, 256)
+	allocs := testing.AllocsPerRun(50, func() {
+		_ = dotLanes8(wvec, avec)
+	})
+	if allocs != 0 {
+		t.Errorf("dotLanes8: %.1f allocs/run, want 0", allocs)
+	}
+}
+
+// TestGGMLNative_simdCatchesPlants plants a defect in every lookup table read by the M=1 fused matmul path
+// and requires MatmulBT to disagree with the clean golden reference on every kind that reads that table.
+func TestGGMLNative_simdCatchesPlants(t *testing.T) {
+	golden := loadGGMLGolden(t)
+	rng := rand.New(rand.NewPCG(55, 77))
+	type fixture struct {
+		w    WeightMat
+		a    []float32
+		want []float32
+	}
+	fixtures := map[Kind]fixture{}
+	for k, c := range golden {
+		f := ggmlFormatOfKind(k)
+		raw, deq, N, K := ggmlGoldenMatrix(k, c, max(1, 128/f.blockElems))
+		w, err := WrapGGML(k, raw, N, K, 1)
+		if err != nil {
+			t.Fatalf("%s: %v", k, err)
+		}
+		a := make([]float32, K)
+		for j := range a {
+			a[j] = float32(rng.NormFloat64())
+		}
+		want := make([]float32, N)
+		for n := range N {
+			want[n] = refDotLanes8(deq[n*K:(n+1)*K], a)
+		}
+		fixtures[k] = fixture{w: w, a: a, want: want}
+	}
+
+	differs := func(k Kind) bool {
+		fx := fixtures[k]
+		got := make([]float32, len(fx.want))
+		fx.w.MatmulBT(fx.a, got, 1)
+		for i := range got {
+			if math.Float32bits(got[i]) != math.Float32bits(fx.want[i]) {
+				return true
+			}
+		}
+		return false
+	}
+
+	bumpGrid := func(g []int8) (func(), func()) {
+		saved := append([]int8(nil), g...)
+		return func() {
+				for i := range g {
+					g[i] ^= 1
+				}
+			}, func() {
+				copy(g, saved)
+			}
+	}
+	type plantCase struct {
+		name    string
+		plant   func()
+		restore func()
+		kinds   []Kind
+	}
+	var cases []plantCase
+	q2 := q2_0Values
+	cases = append(cases, plantCase{"q2_0Values[3]=3", func() { q2_0Values[3] = 3 }, func() { q2_0Values = q2 }, []Kind{KindQ2_0}})
+	e2 := ggmltab.E2M1Doubled
+	cases = append(cases, plantCase{"E2M1Doubled[7]=11", func() { ggmltab.E2M1Doubled[7] = 11 }, func() { ggmltab.E2M1Doubled = e2 }, []Kind{KindMXFP4, KindNVFP4}})
+	ue := ggmltab.UE4M3HalfTab
+	cases = append(cases, plantCase{"UE4M3HalfTab scaled", func() {
+		for i := range ggmltab.UE4M3HalfTab {
+			ggmltab.UE4M3HalfTab[i] *= 2
+		}
+	}, func() { ggmltab.UE4M3HalfTab = ue }, []Kind{KindNVFP4}})
+	e8 := ggmltab.E8M0HalfTab
+	cases = append(cases, plantCase{"E8M0HalfTab scaled", func() {
+		for i := range ggmltab.E8M0HalfTab {
+			ggmltab.E8M0HalfTab[i] *= 2
+		}
+	}, func() { ggmltab.E8M0HalfTab = e8 }, []Kind{KindMXFP4}})
+	for _, g := range []struct {
+		name string
+		grid []int8
+		kind Kind
+	}{
+		{"IQ1SGrid", ggmltab.IQ1SGrid, KindIQ1S},
+		{"IQ2XXSGrid", ggmltab.IQ2XXSGrid, KindIQ2XXS},
+		{"IQ2XSGrid", ggmltab.IQ2XSGrid, KindIQ2XS},
+		{"IQ2SGrid", ggmltab.IQ2SGrid, KindIQ2S},
+	} {
+		p, r := bumpGrid(g.grid)
+		cases = append(cases, plantCase{g.name + " flipped", p, r, []Kind{g.kind}})
+	}
+	ks := append([]byte(nil), ggmltab.KSignsIQ2XS...)
+	cases = append(cases, plantCase{"KSignsIQ2XS flipped", func() {
+		for i := range ggmltab.KSignsIQ2XS {
+			ggmltab.KSignsIQ2XS[i] ^= 1
+		}
+	}, func() { copy(ggmltab.KSignsIQ2XS, ks) }, []Kind{KindIQ2XXS, KindIQ2XS}})
+
+	for _, pc := range cases {
+		for _, k := range pc.kinds {
+			var caught bool
+			plantGGML(pc.plant, pc.restore, func() { caught = differs(k) })
+			if !caught {
+				t.Errorf("%s: plant %q left M=1 MatmulBT green", k, pc.name)
+			}
+		}
+	}
+	for k := range fixtures {
+		if differs(k) {
+			t.Fatalf("%s: red after plants were restored", k)
+		}
+	}
+}
