@@ -9,14 +9,27 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [2.2.4] — 2026-12-15
+
+`perfgate` VERDICT: FAIL — 1 regression(s) vs v2.2.3 across 103 shapes, confirmed on a second measurement
+
+sensitivity: 69/103 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), e7c5254 vs v2.2.3, 2026-12-15 (20:02–20:23 PST), under the exclusive timing lock, Go 1.27.5.
+
+A first run the same evening (19:38–19:59 PST) read the same verdict on the same shape, with 66/103 shapes resolving the 5.0% class.
+
+> **PERFGATE EXCEPTION: 1 shape.** `QuantizeRowInt8/scalar/K32` read +4.2% (floor ±2.0%) and then +4.8% (floor ±3.4%),
+> about 82.5 ns against 86 ns. Neither #147 nor #148 changes `linalg/quant.go`, and the other `QuantizeRowInt8` shapes
+> (scalar K1536 and K8960, dispatched K32, K1536 and K8960) are flat. The same scalar shapes were in v2.2.0's exception.
+> Their cause was not investigated.
+
+RETRIEVAL: yes — vs v2.2.3, 10 of 25 changed files are in the retrieval zone (internal/ggmltab/fp4.go, linalg/dot_w4a8_tile8_amd64.s, linalg/ggml_native.go, linalg/ggml_native_amd64.go, and 6 more)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at e7c5254 +dirty (2026-12-16T05:17:06Z)
+
 ### Changed
 
-- `linalg`: on amd64 AVX2 cores without AVX-512 VNNI, the int4 (W4A8) prompt tile now runs eight activation rows per
-  weight-row unpack (`dotW4A8Tile8RowW16AVX2`), then one 4-row tile when `M % 8 >= 4`. Activation panels are now the old
-  row count rounded up to a multiple of 8, so a panel can run up to 4 rows past `w4a8TilePanelBytes`. Outputs are
-  bit-identical to before at every `M`. Measured on a Ryzen 9 5900XT against the replaced driver: Qwen2.5 1.5B gate
-  1.06-1.12x, down 1.08-1.24x, at M 32/512 and 1/8/16 workers. The opt-in LayoutRow4 driver takes the same tiles and
-  panel rule.
+- `linalg`: on amd64 AVX2 cores without AVX-512 VNNI the int4 (W4A8) prompt tile runs eight activation rows per weight-row unpack, with activation panels rounded up to 8 rows; outputs are bit-identical at every `M` (#147).
+- `linalg`: AVX2 (amd64) and NEON (arm64) row-dot kernels for the native GGUF low-bit formats (IQ2_S, IQ2_XXS, IQ2_XS, IQ1_S, NVFP4, MXFP4, Q2_0) and for `dotLanes8`, bit-identical to the scalar path (#148).
 
 ## [2.2.1] — 2026-12-11
 
@@ -6938,7 +6951,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.2.4...HEAD
+[2.2.4]: https://github.com/townsendmerino/aikit/compare/v2.2.3...v2.2.4
 [2.2.1]: https://github.com/townsendmerino/aikit/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/townsendmerino/aikit/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/townsendmerino/aikit/compare/v2.0.0...v2.1.0
