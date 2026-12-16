@@ -77,16 +77,16 @@ func w4a8PanelRows(panelBytes, K int) int {
 }
 
 // w4a8TileRowsPanel is w4a8TileRows with the activation panel bound given. It covers the first M&^3 rows: within
-// each panel, 8-row tiles, then one 4-row tile when M%8 >= 4; the M%4 rows left are the caller's. Both tiles are
-// bit-identical to the one-row AVX2 fold row for row, so the result does not depend on M.
+// each panel, 8-row tiles, then one 4-row tile when M%8 >= 4 (always in the last panel, since panels are whole
+// multiples of 8 rows); the M%4 rows left are the caller's. Both tiles are bit-identical to the one-row AVX2 fold
+// row for row, so the result does not depend on M.
 func w4a8TileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst []float32, M, K, N, group, nGroups, bpr, j0, j1, panelBytes int) int {
 	if !cpufeat.HasAVX2 || cpufeat.HasAVX512VNNIVL || M < 4 || group != 32 || K < 32 {
 		return 0
 	}
 	mFull := M &^ 3
+	m8 := M &^ 7
 	nFull := K / 32
-	done := nFull * 32
-	var out [8]float32
 	wp := w16RowPool.Get().(*[]int16)
 	if cap(*wp) < nFull*32 {
 		*wp = make([]int16, nFull*32)
@@ -95,47 +95,88 @@ func w4a8TileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst []f
 	defer w16RowPool.Put(wp)
 	mb := w4a8PanelRows(panelBytes, K)
 	for i0 := 0; i0 < mFull; i0 += mb {
-		i1 := min(i0+mb, mFull)
-		for j := j0; j < j1; j++ {
-			prow := w4[j*bpr : j*bpr+bpr]
-			srow := wScales[j*nGroups : j*nGroups+nGroups]
-			unpackW4A8RowI16AVX2(&prow[0], &w16[0], nFull)
-			for i := i0; i < i1; {
-				rows := 8
-				if i+8 <= i1 {
-					dotW4A8Tile8RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
-				} else {
-					rows = 4
-					dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
-				}
-				for m := range rows {
-					aScale := aScales[i+m]
-					if aScale == 0 {
-						dst[(i+m)*N+j] = 0
-						continue
-					}
-					total := out[m]
-					if done < K {
-						// The ragged final group, mopped up exactly as dotW4A8 does it after the AVX2 kernel:
-						// same nibble extraction, same scales[nFull], added to the kernel's total in the same
-						// place, so a K%32 != 0 shape stays bit-identical too.
-						arow := aq[(i+m)*K : (i+m)*K+K]
-						var acc int32
-						for k := done; k < K; k++ {
-							b := prow[k>>1]
-							nib := b & 0x0F
-							if k&1 == 1 {
-								nib = b >> 4
-							}
-							acc += int32(arow[k]) * int32(int(nib)-8)
-						}
-						total += float32(acc) * srow[nFull]
-					}
-					dst[(i+m)*N+j] = total * aScale
-				}
-				i += rows
-			}
+		i1 := min(i0+mb, m8)
+		tail4 := mFull > m8 && i0+mb >= mFull
+		if nFull*32 == K {
+			w4a8TilePanelFull(aq, aScales, w4, wScales, w16, dst, K, N, nGroups, bpr, i0, i1, tail4, j0, j1)
+		} else {
+			w4a8TilePanelRagged(aq, aScales, w4, wScales, w16, dst, K, N, nGroups, bpr, i0, i1, tail4, j0, j1)
 		}
 	}
 	return mFull
+}
+
+// w4a8TilePanelFull runs one panel for a K that is a whole number of groups: 8-row tiles over rows [i0, i1), then,
+// when tail4, one 4-row tile over rows i1..i1+3, for every column of [j0, j1).
+func w4a8TilePanelFull(aq []int8, aScales []float32, w4 []byte, wScales []float32, w16 []int16, dst []float32, K, N, nGroups, bpr, i0, i1 int, tail4 bool, j0, j1 int) {
+	var out [8]float32
+	for j := j0; j < j1; j++ {
+		prow := w4[j*bpr : j*bpr+bpr]
+		srow := wScales[j*nGroups : j*nGroups+nGroups]
+		unpackW4A8RowI16AVX2(&prow[0], &w16[0], nGroups)
+		for i := i0; i < i1; i += 8 {
+			dotW4A8Tile8RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nGroups)
+			for m := range 8 {
+				if aScale := aScales[i+m]; aScale == 0 {
+					dst[(i+m)*N+j] = 0
+				} else {
+					dst[(i+m)*N+j] = out[m] * aScale
+				}
+			}
+		}
+		if tail4 {
+			dotW4A8Tile4RowW16AVX2(&aq[i1*K], K, &w16[0], &srow[0], &out[0], nGroups)
+			for m := range 4 {
+				if aScale := aScales[i1+m]; aScale == 0 {
+					dst[(i1+m)*N+j] = 0
+				} else {
+					dst[(i1+m)*N+j] = out[m] * aScale
+				}
+			}
+		}
+	}
+}
+
+// w4a8TilePanelRagged is w4a8TilePanelFull for a K with a partial final group, which each row adds after the
+// kernel's total exactly as dotW4A8 does it after the AVX2 kernel (same nibble extraction, same scales[nFull],
+// added in the same place), so a K%32 != 0 shape stays bit-identical too.
+func w4a8TilePanelRagged(aq []int8, aScales []float32, w4 []byte, wScales []float32, w16 []int16, dst []float32, K, N, nGroups, bpr, i0, i1 int, tail4 bool, j0, j1 int) {
+	nFull := K / 32
+	done := nFull * 32
+	var out [8]float32
+	rowsOut := func(prow []byte, srow []float32, i, rows, j int) {
+		for m := range rows {
+			aScale := aScales[i+m]
+			if aScale == 0 {
+				dst[(i+m)*N+j] = 0
+				continue
+			}
+			arow := aq[(i+m)*K : (i+m)*K+K]
+			var acc int32
+			for k := done; k < K; k++ {
+				b := prow[k>>1]
+				nib := b & 0x0F
+				if k&1 == 1 {
+					nib = b >> 4
+				}
+				acc += int32(arow[k]) * int32(int(nib)-8)
+			}
+			total := out[m]
+			total += float32(acc) * srow[nFull]
+			dst[(i+m)*N+j] = total * aScale
+		}
+	}
+	for j := j0; j < j1; j++ {
+		prow := w4[j*bpr : j*bpr+bpr]
+		srow := wScales[j*nGroups : j*nGroups+nGroups]
+		unpackW4A8RowI16AVX2(&prow[0], &w16[0], nFull)
+		for i := i0; i < i1; i += 8 {
+			dotW4A8Tile8RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
+			rowsOut(prow, srow, i, 8, j)
+		}
+		if tail4 {
+			dotW4A8Tile4RowW16AVX2(&aq[i1*K], K, &w16[0], &srow[0], &out[0], nFull)
+			rowsOut(prow, srow, i1, 4, j)
+		}
+	}
 }

@@ -229,9 +229,11 @@ func w4a8Row4TileRowsPanel(aq []int8, aScales []float32, w4Row4 []byte, s4 []uin
 	defer scaleBufPool.Put(sp)
 
 	var out [8]float32
+	m8 := M &^ 7
 	mb := w4a8PanelRows(panelBytes, K)
 	for i0 := 0; i0 < mFull; i0 += mb {
-		i1 := min(i0+mb, mFull)
+		i1 := min(i0+mb, m8)
+		tail4 := mFull > m8 && i0+mb >= mFull
 		for q := q0; q < q1; q++ {
 			blk := w4Row4[q*4*bpr : q*4*bpr+4*bpr]
 			sb := s4[q*4*nGroups : q*4*nGroups+4*nGroups]
@@ -247,23 +249,25 @@ func w4a8Row4TileRowsPanel(aq []int8, aScales []float32, w4Row4 []byte, s4 []uin
 				j := q*4 + r
 				w16 := w16Quad[r*nGroups*32 : (r+1)*nGroups*32]
 				srow := sRows[r*nGroups : (r+1)*nGroups]
-				for i := i0; i < i1; {
-					rows := 8
-					if i+8 <= i1 {
-						dotW4A8Tile8RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nGroups)
-					} else {
-						rows = 4
-						dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nGroups)
-					}
-					for m := range rows {
-						aScale := aScales[i+m]
-						if aScale == 0 {
+				for i := i0; i < i1; i += 8 {
+					dotW4A8Tile8RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nGroups)
+					for m := range 8 {
+						if aScale := aScales[i+m]; aScale == 0 {
 							dst[(i+m)*N+j] = 0
-							continue
+						} else {
+							dst[(i+m)*N+j] = out[m] * aScale
 						}
-						dst[(i+m)*N+j] = out[m] * aScale
 					}
-					i += rows
+				}
+				if tail4 {
+					dotW4A8Tile4RowW16AVX2(&aq[i1*K], K, &w16[0], &srow[0], &out[0], nGroups)
+					for m := range 4 {
+						if aScale := aScales[i1+m]; aScale == 0 {
+							dst[(i1+m)*N+j] = 0
+						} else {
+							dst[(i1+m)*N+j] = out[m] * aScale
+						}
+					}
 				}
 			}
 		}

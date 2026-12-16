@@ -41,9 +41,9 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `dotW4A8SplitHalfScaledAVX2` | dot_w4a8_amd64.s | `matmulBTW4A8SplitHalfGroupedQ` | `TestActGroup_splitHalfScaledKernelOddGroups` |
 | amd64 | `dotW4A8SplitHalfTile4RowAVX2` | dot_w4a8_splithalf_tile_amd64.s | `w4a8SplitHalfTileRows` | `TestMatmulBTW4A8SplitHalfTile_bitIdenticalToCanonical` |
 | amd64 | `dotW4A8Tile16PairVNNI` | dot_w4a8_tile_avx512vnni_amd64.s | `w4a8TileRowsVNNI` | `TestDotW4A8TileVNNI_bitIdenticalToFold` |
-| amd64 | `dotW4A8Tile4RowW16AVX2` | dot_w4a8_tile_amd64.s | `w4a8TileRowsPanel` | `TestW4A8TileRowsIndexHoisted_isBitIdentical` |
+| amd64 | `dotW4A8Tile4RowW16AVX2` | dot_w4a8_tile_amd64.s | `w4a8TilePanelFull` | `TestW4A8TileRowsIndexHoisted_isBitIdentical` |
 | amd64 | `dotW4A8Tile8RowVNNI` | dot_w4a8_tile_avx512vnni_amd64.s | `w4a8TileRowsVNNI` | `TestDotW4A8TileVNNI_bitIdenticalToFold` |
-| amd64 | `dotW4A8Tile8RowW16AVX2` | dot_w4a8_tile8_amd64.s | `w4a8TileRowsPanel` | `TestDotW4A8Tile8RowW16_bitIdenticalToTile4` |
+| amd64 | `dotW4A8Tile8RowW16AVX2` | dot_w4a8_tile8_amd64.s | `w4a8TilePanelFull` | `TestDotW4A8Tile8RowW16_bitIdenticalToTile4` |
 | amd64 | `fmaPeakAMD64` | fmapeak_amd64.s | none (a register-only FMA peak probe (takes an iteration count)) | none (not swept: a register-only FMA peak probe (takes an iteration count)) |
 | amd64 | `maxAbsF32AVX2` | quant_act_amd64.s | `maxAbsF32` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `q4kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
@@ -52,7 +52,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `quantizeF32AVX2` | quant_act_amd64.s | `quantizeRowScaled` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `quantizeInt4F32AVX2` | quant_int4_amd64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
 | amd64 | `unpackW4A8Row4QuadI16AVX2` | dot_w4a8_row4_amd64.s | `w4a8Row4TileRowsPanel` | `TestW4A8F16_everyPathMatchesF32` |
-| amd64 | `unpackW4A8RowI16AVX2` | dot_w4a8_tile_amd64.s | `w4a8TileRowsPanel` | `TestDotW4A8Tile4RowW16_bitIdenticalToFold` |
+| amd64 | `unpackW4A8RowI16AVX2` | dot_w4a8_tile_amd64.s | `w4a8TilePanelFull` | `TestDotW4A8Tile4RowW16_bitIdenticalToFold` |
 | arm64 | `cvtBF16ToF32x8NEON` | widen_bf16_arm64.s | `widenBF16` | `TestWidenBF16_everyLengthAndNoOverrun` |
 | arm64 | `cvtF16ToF32x8NEON` | f16scale_arm64.s | `widenF16` | `TestWidenF16_exhaustive` |
 | arm64 | `dequantI8NEON` | dequant_i8_arm64.s | `dequantRowInt8` | `TestDequantizeRowsInt8_bitIdentical` |
