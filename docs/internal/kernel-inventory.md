@@ -43,7 +43,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `dotW4A8Tile16PairVNNI` | dot_w4a8_tile_avx512vnni_amd64.s | `w4a8TileRowsVNNI` | `TestDotW4A8TileVNNI_bitIdenticalToFold` |
 | amd64 | `dotW4A8Tile4RowW16AVX2` | dot_w4a8_tile_amd64.s | `w4a8TileRowsPanel` | `TestW4A8TileRowsIndexHoisted_isBitIdentical` |
 | amd64 | `dotW4A8Tile8RowVNNI` | dot_w4a8_tile_avx512vnni_amd64.s | `w4a8TileRowsVNNI` | `TestDotW4A8TileVNNI_bitIdenticalToFold` |
-| amd64 | `dotW4A8Tile8RowW16AVX2` | dot_w4a8_tile8_amd64.s | `w4a8TileRowsPanel8` | `TestDotW4A8Tile8RowW16_bitIdenticalToTile4` |
+| amd64 | `dotW4A8Tile8RowW16AVX2` | dot_w4a8_tile8_amd64.s | `w4a8TileRowsPanel` | `TestDotW4A8Tile8RowW16_bitIdenticalToTile4` |
 | amd64 | `fmaPeakAMD64` | fmapeak_amd64.s | none (a register-only FMA peak probe (takes an iteration count)) | none (not swept: a register-only FMA peak probe (takes an iteration count)) |
 | amd64 | `maxAbsF32AVX2` | quant_act_amd64.s | `maxAbsF32` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `q4kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |

@@ -25,8 +25,8 @@ var (
 	tile8ABBAMaxBusy = flag.Float64("tile8.maxbusy", 1.0, "a pair is void when other processes used more than this many CPUs in the quiet second before it")
 )
 
-// TestW4A8Tile8ABBA times three arms on each real projection in -tile8.realdir: base (tile4, today's driver),
-// P (tile4m: the 4-row tile on the 8-row driver's panel) and T (tile8). Each pair runs base P T T P base, so
+// TestW4A8Tile8ABBA times tile8Run's three arms on each real projection in -tile8.realdir: base (the replaced
+// 4-row driver), P (that driver on the new panel) and T (the production driver). Each pair runs base P T T P base, so
 // both ratios are time-symmetric and a linear drift cancels; a ratio above 1 means the new arm is faster. Before
 // each pair the test idles one second and records the CPU busy time of every other process in it, Tctl and the
 // load average (which counts this process's own workers, so it is context, not the void test). One discarded base
@@ -129,7 +129,7 @@ func TestW4A8Tile8Memory(t *testing.T) {
 	for _, name := range []string{"gate", "down"} {
 		m := loadTile8Mat(t, name)
 		mb4 := max(4, (w4a8TilePanelBytes/m.K)&^3)
-		mb8 := (mb4 + 7) &^ 7
+		mb8 := w4a8PanelRows(w4a8TilePanelBytes, m.K)
 		for _, M := range []int{32, 512} {
 			aq, as := tile8Acts(rand.New(rand.NewPCG(1, uint64(M))), M, m.K, -1)
 			dst := make([]float32, M*m.N)

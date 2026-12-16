@@ -83,19 +83,19 @@ func tile8Acts(r *rand.Rand, M, K, zeroRow int) ([]int8, []float32) {
 	return aq, as
 }
 
-// tile8Run fills dst over all N columns with the 4-row (rows == 4) or 8-row tile panel driver, split over
-// workers column spans the way matmulBTW4A8Into splits them. rows == -4 is the 4-row driver given the
-// 8-row driver's panel row count, so the two unpack each weight row equally often.
+// tile8Run fills dst's first M&^3 rows over all N columns, split over workers column spans the way
+// matmulBTW4A8Into splits them: rows == 4 is the replaced 4-row driver (w4a8TileRowsPanelRef) on its own panel,
+// rows == -4 is that driver on w4a8PanelRows' panel (the panel change alone), and rows == 8 is the production
+// w4a8TileRowsPanel.
 func tile8Run(m tile8Mat, aq []int8, as []float32, dst []float32, M, workers, rows int) {
 	span := func(j0, j1 int) {
 		switch rows {
 		case 8:
-			w4a8TileRowsPanel8(aq, as, m.q4, m.scales, dst, M, m.K, m.N, 32, m.nGroups, m.bpr, j0, j1, w4a8TilePanelBytes)
-		case -4:
-			mb8 := (max(4, (w4a8TilePanelBytes/m.K)&^3) + 7) &^ 7
-			w4a8TileRowsPanel(aq, as, m.q4, m.scales, dst, M, m.K, m.N, 32, m.nGroups, m.bpr, j0, j1, mb8*m.K)
-		default:
 			w4a8TileRowsPanel(aq, as, m.q4, m.scales, dst, M, m.K, m.N, 32, m.nGroups, m.bpr, j0, j1, w4a8TilePanelBytes)
+		case -4:
+			w4a8TileRowsPanelRef(aq, as, m.q4, m.scales, dst, M, m.K, m.N, 32, m.nGroups, m.bpr, j0, j1, w4a8PanelRows(w4a8TilePanelBytes, m.K)*m.K)
+		default:
+			w4a8TileRowsPanelRef(aq, as, m.q4, m.scales, dst, M, m.K, m.N, 32, m.nGroups, m.bpr, j0, j1, w4a8TilePanelBytes)
 		}
 	}
 	if workers <= 1 {
@@ -173,6 +173,7 @@ func tile8Compare(t *testing.T, m tile8Mat, Ms []int, workers []int) {
 			got := make([]float32, M*m.N)
 			for i := range got {
 				got[i] = float32(math.NaN())
+				want[i] = float32(math.NaN())
 			}
 			tile8Run(m, aq, as, want, M, w, 4)
 			for _, rows := range []int{8, -4} {
@@ -187,9 +188,9 @@ func tile8Compare(t *testing.T, m tile8Mat, Ms []int, workers []int) {
 	}
 }
 
-// TestW4A8TileRowsPanel8_bitIdenticalRandom covers the 8-row panel driver against the 4-row one on random
-// weights, including a K whose panel row count differs between the two (8-row panels round down to 8).
-func TestW4A8TileRowsPanel8_bitIdenticalRandom(t *testing.T) {
+// TestW4A8TileRowsPanel_tile8BitIdenticalRandom covers the production driver and the replaced one on the new
+// panel against the replaced driver on random weights, including a K whose panel row count differs between them.
+func TestW4A8TileRowsPanel_tile8BitIdenticalRandom(t *testing.T) {
 	tile8Skip(t)
 	r := rand.New(rand.NewPCG(9, 13))
 	for _, sh := range [][2]int{{40, 96}, {37, 1536}, {64, 8960}} {
@@ -197,20 +198,21 @@ func TestW4A8TileRowsPanel8_bitIdenticalRandom(t *testing.T) {
 	}
 }
 
-// TestW4A8TileRowsPanel8_bitIdenticalReal is the same comparison on the real projections in -tile8.realdir.
-func TestW4A8TileRowsPanel8_bitIdenticalReal(t *testing.T) {
+// TestW4A8TileRowsPanel_tile8BitIdenticalReal is the same comparison on the real projections in -tile8.realdir,
+// at M values with and without a 4-row tail.
+func TestW4A8TileRowsPanel_tile8BitIdenticalReal(t *testing.T) {
 	tile8Skip(t)
 	if *tile8RealDir == "" {
 		t.Skip("-tile8.realdir not set")
 	}
 	for _, name := range []string{"gate", "down"} {
-		tile8Compare(t, loadTile8Mat(t, name), []int{32, 512}, []int{1, 8, 16})
+		tile8Compare(t, loadTile8Mat(t, name), []int{32, 36, 509, 512}, []int{1, 8, 16})
 	}
 }
 
 // BenchmarkW4A8Tile8AB times the tile alone (activations quantized once, outside the loop) on a real
-// projection from -tile8.realdir: arm tile4 is w4a8TileRowsPanel, arm tile8 is w4a8TileRowsPanel8, and arm
-// tile4m is w4a8TileRowsPanel on tile8's panel rows (the same unpack count as tile8).
+// projection from -tile8.realdir, with tile8Run's three arms: tile4 (the replaced driver), tile4m (the replaced
+// driver on the new panel) and tile8 (the production driver).
 func BenchmarkW4A8Tile8AB(b *testing.B) {
 	tile8Skip(b)
 	if *tile8RealDir == "" {

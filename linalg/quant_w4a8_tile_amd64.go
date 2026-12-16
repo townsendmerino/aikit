@@ -24,7 +24,7 @@ func unpackW4A8RowI16AVX2(packed *byte, dst *int16, nGroups int)
 func dotW4A8Tile4RowW16AVX2(act *int8, actStride int, w16 *int16, scales *float32, dst *float32, nGroups int)
 
 // w16RowPool holds the per-call int16 row w4a8TileRowsPanel unpacks into (K*2 bytes, 17.5 KB at K = 8960),
-// so a weight row is unpacked once per panel pass rather than once per four activation rows.
+// so a weight row is unpacked once per panel pass rather than once per tile of activation rows.
 var w16RowPool = sync.Pool{New: func() any { b := make([]int16, 0); return &b }}
 
 // w4a8TileRows runs this core's activation-blocked tile over the leading
@@ -53,15 +53,32 @@ func w4a8TileRows(aq []int8, aScales []float32, w4 []byte, wScales, dst []float3
 	return w4a8TileRowsPanel(aq, aScales, w4, wScales, dst, M, K, N, group, nGroups, bpr, j0, j1, w4a8TilePanelBytes)
 }
 
-// w4a8TilePanelBytes bounds the activation rows one pass of a span's columns sweeps (rows * K int8 bytes), so
-// the panel stays in the core's L2 while every column of the span reads it, instead of each column re-reading
-// all M rows from L3 or DRAM (2.5 MB at M = 512, K = 4864; 34.9 MB at M = 3900, K = 8960). Sized at 128 KB
-// so two SMT siblings' panels fit inside a 512 KB per-core L2 alongside unpacked weight rows. Only the order
-// outputs are written changes; each output is still one tile call over all of K, so the result is bit-identical.
+// dotW4A8Tile8RowW16AVX2 is dotW4A8Tile4RowW16AVX2 over eight activation rows, actStride bytes apart, into
+// dst[0..7], bit-identical to it row for row. Only safe when cpufeat.HasAVX2. See dot_w4a8_tile8_amd64.s.
+//
+//go:noescape
+func dotW4A8Tile8RowW16AVX2(act *int8, actStride int, w16 *int16, scales *float32, dst *float32, nGroups int)
+
+// w4a8TilePanelBytes sets the activation rows one pass of a span's columns sweeps, so the panel stays in the
+// core's L2 while every column of the span reads it, instead of each column re-reading all M rows from L3 or
+// DRAM (34.9 MB at M = 3900, K = 8960). A panel is w4a8PanelRows(panelBytes, K) rows: this bound's row count
+// rounded up to a multiple of 8, so a panel can run up to 4 rows (4*K bytes) past it. The largest such panel on
+// the Qwen shapes is 148 KB (K = 18944, 8 rows). Two SMT siblings' panels plus their unpacked weight rows
+// (2 * 37 KB at that K) come to about 370 KB: inside a 512 KB per-core L2 (Zen 3), but over a 256 KB one (an
+// i5-8257U's). Only the order outputs are written changes; each output is still one tile call over all of K, so
+// the result is bit-identical.
 const w4a8TilePanelBytes = 128 << 10
 
-// w4a8TileRowsPanel is w4a8TileRows with the activation panel bound given: the M rows are taken in panels of
-// panelBytes/K rows (a multiple of 4, at least 4), and the span's columns run over one panel before the next.
+// w4a8PanelRows is the activation rows of one panel: panelBytes/K rounded down to a multiple of 4 (at least 4),
+// then up to a multiple of 8, so the 8-row tile never straddles two panels and no weight row is unpacked more
+// often than with the multiple of 4.
+func w4a8PanelRows(panelBytes, K int) int {
+	return (max(4, (panelBytes/K)&^3) + 7) &^ 7
+}
+
+// w4a8TileRowsPanel is w4a8TileRows with the activation panel bound given. It covers the first M&^3 rows: within
+// each panel, 8-row tiles, then one 4-row tile when M%8 >= 4; the M%4 rows left are the caller's. Both tiles are
+// bit-identical to the one-row AVX2 fold row for row, so the result does not depend on M.
 func w4a8TileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst []float32, M, K, N, group, nGroups, bpr, j0, j1, panelBytes int) int {
 	if !cpufeat.HasAVX2 || cpufeat.HasAVX512VNNIVL || M < 4 || group != 32 || K < 32 {
 		return 0
@@ -69,23 +86,29 @@ func w4a8TileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst []f
 	mFull := M &^ 3
 	nFull := K / 32
 	done := nFull * 32
-	var out [4]float32
+	var out [8]float32
 	wp := w16RowPool.Get().(*[]int16)
 	if cap(*wp) < nFull*32 {
 		*wp = make([]int16, nFull*32)
 	}
 	w16 := (*wp)[:nFull*32]
 	defer w16RowPool.Put(wp)
-	mb := max(4, (panelBytes/K)&^3)
+	mb := w4a8PanelRows(panelBytes, K)
 	for i0 := 0; i0 < mFull; i0 += mb {
 		i1 := min(i0+mb, mFull)
 		for j := j0; j < j1; j++ {
 			prow := w4[j*bpr : j*bpr+bpr]
 			srow := wScales[j*nGroups : j*nGroups+nGroups]
 			unpackW4A8RowI16AVX2(&prow[0], &w16[0], nFull)
-			for i := i0; i < i1; i += 4 {
-				dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
-				for m := range 4 {
+			for i := i0; i < i1; {
+				rows := 8
+				if i+8 <= i1 {
+					dotW4A8Tile8RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
+				} else {
+					rows = 4
+					dotW4A8Tile4RowW16AVX2(&aq[i*K], K, &w16[0], &srow[0], &out[0], nFull)
+				}
+				for m := range rows {
 					aScale := aScales[i+m]
 					if aScale == 0 {
 						dst[(i+m)*N+j] = 0
@@ -93,10 +116,9 @@ func w4a8TileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst []f
 					}
 					total := out[m]
 					if done < K {
-						// The ragged final group, mopped up exactly as dotW4A8 does
-						// it after the AVX2 kernel — same nibble extraction, same
-						// scales[nFull], added to the kernel's total in the same
-						// place, so a K%32!=0 shape stays bit-identical too.
+						// The ragged final group, mopped up exactly as dotW4A8 does it after the AVX2 kernel:
+						// same nibble extraction, same scales[nFull], added to the kernel's total in the same
+						// place, so a K%32 != 0 shape stays bit-identical too.
 						arow := aq[(i+m)*K : (i+m)*K+K]
 						var acc int32
 						for k := done; k < K; k++ {
@@ -111,6 +133,7 @@ func w4a8TileRowsPanel(aq []int8, aScales []float32, w4 []byte, wScales, dst []f
 					}
 					dst[(i+m)*N+j] = total * aScale
 				}
+				i += rows
 			}
 		}
 	}
