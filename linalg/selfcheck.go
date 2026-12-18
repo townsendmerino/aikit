@@ -53,6 +53,7 @@ var (
 	scDotI8   = dotI8
 	scDotW4A8 = dotW4A8
 	scQuant   = quantizeRowInt8Core
+	scDotQ8_0 = dotQ8_0
 )
 
 // SelfCheck runs the checks once, or until repair has no tier left to turn off. See the package comment above for what it compares.
@@ -80,7 +81,7 @@ func SelfCheck(repair bool) SelfCheckReport {
 
 func runSelfChecks() []Mismatch {
 	var out []Mismatch
-	for _, c := range []func() *Mismatch{checkDotI8, checkDotW4A8, checkDotW4A8Centering, checkQuantizeRowInt8} {
+	for _, c := range []func() *Mismatch{checkDotI8, checkDotW4A8, checkDotW4A8Centering, checkQuantizeRowInt8, checkDotQ8_0} {
 		if m := c(); m != nil {
 			out = append(out, *m)
 		}
@@ -249,6 +250,60 @@ func checkQuantizeRowInt8() *Mismatch {
 	}
 	if bad > 0 {
 		return &Mismatch{Kernel: "quantizeRowInt8", Observed: float64(bad), Allowed: 0, Detail: first}
+	}
+	return nil
+}
+
+// checkDotQ8_0 holds the dispatched Q8_0 dot bit-identical to dotQ8_0Go across block counts
+// straddling the 8-group loop, 4-group and 1-group tails, and the q = -128 edge.
+func checkDotQ8_0() *Mismatch {
+	rng := rand.New(rand.NewSource(80))
+	bad, first := 0, ""
+	check := func(tag string, row []byte, aq []int8, aS []float32, K int) {
+		got, want := scDotQ8_0(row, aq, aS, K), dotQ8_0Go(row, aq, aS, K)
+		if math.Float32bits(got) != math.Float32bits(want) {
+			if bad == 0 {
+				first = fmt.Sprintf("%s: dispatched %v (%#08x), ref %v (%#08x)", tag, got, math.Float32bits(got), want, math.Float32bits(want))
+			}
+			bad++
+		}
+	}
+	for _, nG := range []int{1, 2, 3, 4, 5, 7, 8, 9, 12, 15, 16, 64} {
+		K := nG * q8_0BlockElems
+		row := make([]byte, nG*q8_0BlockBytes)
+		aq := make([]int8, K)
+		aS := make([]float32, nG)
+		for g := range nG {
+			h := uint16(9+rng.Intn(7))<<10 | uint16(rng.Intn(1024))
+			if g%3 == 0 {
+				h |= 0x8000
+			}
+			row[g*q8_0BlockBytes] = byte(h)
+			row[g*q8_0BlockBytes+1] = byte(h >> 8)
+			for k := range q8_0BlockElems {
+				row[g*q8_0BlockBytes+2+k] = byte(rng.Intn(256))
+				aq[g*q8_0BlockElems+k] = int8(rng.Intn(255) - 127)
+			}
+			aS[g] = float32(rng.NormFloat64())
+		}
+		check(fmt.Sprintf("nG=%d", nG), row, aq, aS, K)
+	}
+	// Edge: q = -128 against -127, 127 and 0.
+	row := make([]byte, 3*q8_0BlockBytes)
+	aq := make([]int8, 3*q8_0BlockElems)
+	aS := []float32{0.25, -0.5, 1.0}
+	for g, av := range []int8{-127, 127, 0} {
+		h := uint16(0x3C00) // 1.0
+		row[g*q8_0BlockBytes] = byte(h)
+		row[g*q8_0BlockBytes+1] = byte(h >> 8)
+		for k := range q8_0BlockElems {
+			row[g*q8_0BlockBytes+2+k] = 0x80 // -128
+			aq[g*q8_0BlockElems+k] = av
+		}
+	}
+	check("edge-128", row, aq, aS, 3*q8_0BlockElems)
+	if bad > 0 {
+		return &Mismatch{Kernel: "dotQ8_0", Observed: float64(bad), Allowed: 0, Detail: first}
 	}
 	return nil
 }

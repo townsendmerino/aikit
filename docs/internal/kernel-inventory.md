@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-141 entry points: 73 amd64, 68 arm64.
+143 entry points: 73 amd64, 70 arm64.
 
-## linalg (97)
+## linalg (99)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -81,6 +81,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `dotNVFP4NEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
 | arm64 | `dotPartials16SDOT` | kquant_dp_arm64.s | `dotPartials16` | `TestKQuantDotPartials_matchesScalar` |
 | arm64 | `dotQ2_0NEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
+| arm64 | `dotQ8_0SDOT` | q8_0_arm64.s | `dotQ8_0` | `TestQ8_0_kernelMatchesGo` |
 | arm64 | `dotW4A8FoldSDOT` | dot_w4a8_arm64.s | `dotW4A8` | `TestW4A8_dotMatchesScalar` |
 | arm64 | `dotW4A8FoldSDOT2Acc` | dot_w4a8_arm64.s | none: a measurement arm: the two-chain probe of the SDOT fold | `TestDotW4A8FoldSDOT2Acc_matchesOracle` |
 | arm64 | `dotW4A8FoldSDOT4Acc` | dot_w4a8_arm64.s | none: a measurement arm: the four-chain probe of the SDOT fold | `TestDotW4A8FoldSDOT4Acc_matchesOracle` |
@@ -106,6 +107,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `q4kTile4x2SDOT` | act32_tile_arm64.s | `q4kTileSpan` | `TestQ4KTile_matmulBitIdentical` |
 | arm64 | `q5kIntDotsSDOT` | q56k_arm64.s | `dotQ5K` | `TestQ56K_kernelMatchesGo` |
 | arm64 | `q6kIntDotsSDOT` | q56k_arm64.s | `dotQ6K` | `TestQ56K_kernelMatchesGo` |
+| arm64 | `q8_0Tile4x1SDOT` | q8_0_arm64.s | `q8_0DotSpan` | `TestQ8_0_matmulBitIdenticalToNaive` |
 | arm64 | `quantizeF32NEON` | quant_act_arm64.s | `quantizeRowScaled` | `TestQuantActNEONKernels_matchScalar` |
 | arm64 | `quantizeInt4F32NEON` | quant_int4_arm64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
 | arm64 | `sdotIssuePeak` | sdot_peak_arm64.s | none (a register-only SDOT issue-rate probe (takes an iteration count)) | none (not swept: a register-only SDOT issue-rate probe (takes an iteration count)) |

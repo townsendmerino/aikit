@@ -158,7 +158,11 @@ func quantizeActGrouped(ws *Workspace, g int, a []float32, M, K int) ([]int8, []
 	nG := (K + g - 1) / g
 	aq := ws.int8Buf(M * K)
 	aS := ws.f32Buf(M * nG)
-	actRows(ws, M, K, func(m0, m1 int) { quantizeGroupedRows(aq, aS, a, K, g, m0, m1) })
+	if M < 2 || int64(M)*int64(K) < quantRowsParallelMinElems {
+		quantizeGroupedRows(aq, aS, a, K, g, 0, M)
+	} else {
+		actRows(ws, M, K, func(m0, m1 int) { quantizeGroupedRows(aq, aS, a, K, g, m0, m1) })
+	}
 	return aq, aS, nG
 }
 

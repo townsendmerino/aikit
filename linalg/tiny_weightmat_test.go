@@ -176,6 +176,17 @@ func twKinds() []twKind {
 			w, err := WrapQ6K(kernreg.Put(p, "raw", twKQuantRaw(s, 210, 208, false)), s.rows, s.cols)
 			return w, err == nil, errMsg(err)
 		}},
+		{name: "WrapQ8_0", shapes: kq, build: func(p *kernreg.Placer, s twShape) (WeightMat, bool, string) {
+			nb := s.rows * s.cols / q8_0BlockElems
+			raw := seqU8(nb*q8_0BlockBytes, 5)
+			d := F32ToF16(0.0078125)
+			for b := range nb {
+				o := b * q8_0BlockBytes
+				raw[o], raw[o+1] = byte(d), byte(d>>8)
+			}
+			w, err := WrapQ8_0(kernreg.Put(p, "raw", raw), s.rows, s.cols)
+			return w, err == nil, errMsg(err)
+		}},
 	}
 	// The native GGUF kinds through WrapGGML, one adapter per kind; all but the first carry a lowercase suffix, which
 	// keeps them out of the completeness count that WrapGGML answers.
@@ -508,6 +519,7 @@ var tinyWeightMatExempt = map[string]string{
 	"WeightMat.Q4K":              twField,
 	"WeightMat.Q5K":              twField,
 	"WeightMat.Q6K":              twField,
+	"WeightMat.Q8_0":             twField,
 	"WeightMat.GGML":             twField,
 	"WeightMat.SetActQuantGroup": "stores a setting; takes no shape",
 	"WeightMat.MappedSpan":       "returns a page-aligned sub-slice of the weight's bytes by address arithmetic; reads none of them",

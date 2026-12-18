@@ -6,8 +6,8 @@
 //
 // A weight matrix is a [WeightMat], built once and multiplied many times:
 //
-//   - Build: [WrapF32], [WrapF16], [WrapBF16], [WrapInt8], [WrapInt4], [WrapQ4K], [WrapQ5K] and [WrapQ6K] wrap bytes
-//     the caller already holds (a file mapping, a loader's buffer) without copying; [QuantizeInt8], [QuantizeInt4],
+//   - Build: [WrapF32], [WrapF16], [WrapBF16], [WrapInt8], [WrapInt4], [WrapQ4K], [WrapQ5K], [WrapQ6K] and [WrapQ8_0]
+//     wrap bytes the caller already holds (a file mapping, a loader's buffer) without copying; [QuantizeInt8], [QuantizeInt4],
 //     [QuantizeF16] and [QuantizeBF16] quantize f32 weights. [RepackInt4InPlace] permutes canonical int4 bytes into
 //     the layout this CPU's kernel runs, and [PreferredInt4Layout] reports which one that is.
 //   - Multiply: [WeightMat.MatmulBTInto] computes dst = a · Wᵀ for any kind; [MatmulBTBatchInto] runs several weights
@@ -32,8 +32,10 @@
 //	int8        1 + a scale per row       W8A8 (int8 activations) or weight-only Q8 (f32 activations)
 //	int4        ½ + a binary16 scale per  W4A8; in the canonical, row4 (arm64 DotProd) or split-half
 //	            group of 32               (amd64 AVX2) layout, all three bit-identical
-//	q4k, q5k,   the GGUF K-quant blocks   an integer dot over the blocks (native on amd64 AVX2; see
-//	q6k         as the file stores them   [KQuantNative])
+//	q4k, q5k,   the GGUF K-quant blocks   an integer dot over the blocks (native on amd64 AVX2 and
+//	q6k         as the file stores them   arm64 DotProd; see [KQuantNative])
+//	q8_0        34 B per 32 weights       an integer dot over the blocks with per-32 int8 activations
+//	            (f16 d + 32 int8 q)       (native on arm64 DotProd; see [Q8_0Native])
 //
 // # What is bit-identical to what
 //

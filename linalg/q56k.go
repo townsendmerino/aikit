@@ -78,11 +78,12 @@ func (w *WeightMat) Q5K() (raw []byte, ok bool) { return w.kquantRaw(kqQ5K) }
 // Q6K returns the raw Q6_K super-blocks (ok=false unless this is a Q6_K WeightMat).
 func (w *WeightMat) Q6K() (raw []byte, ok bool) { return w.kquantRaw(kqQ6K) }
 
-// The K-quant kinds a WeightMat's kq holds (kqKind). Zero is none of them.
+// The K-quant and Q8_0 kinds a WeightMat's kq holds (kqKind). Zero is none of them.
 const (
-	kqQ4K uint8 = 4
-	kqQ5K uint8 = 5
-	kqQ6K uint8 = 6
+	kqQ8_0 uint8 = 3
+	kqQ4K  uint8 = 4
+	kqQ5K  uint8 = 5
+	kqQ6K  uint8 = 6
 )
 
 // kquantRaw returns kq when it holds kind k.
@@ -93,52 +94,66 @@ func (w *WeightMat) kquantRaw(k uint8) ([]byte, bool) {
 	return w.kq, true
 }
 
-// kquantKind is Kind's label for the K-quant kinds.
+// kquantKind is Kind's label for the K-quant, Q8_0 and native GGUF kinds.
 func (w *WeightMat) kquantKind() Kind {
 	if f := ggmlFormatOf(w.kqKind); f != nil {
 		return f.kind
 	}
 	switch w.kqKind {
+	case kqQ4K:
+		return KindQ4K
 	case kqQ5K:
 		return KindQ5K
 	case kqQ6K:
 		return KindQ6K
+	case kqQ8_0:
+		return KindQ8_0
+	default:
+		panic(fmt.Sprintf("linalg: unknown kqKind %d", w.kqKind))
 	}
-	return KindQ4K
 }
 
-// matmulKQuant is MatmulBT / MatmulBTInto for the K-quant and native GGUF kinds; ws may be nil.
+// matmulKQuant is MatmulBT / MatmulBTInto for the K-quant, Q8_0 and native GGUF kinds; ws may be nil.
 func (w *WeightMat) matmulKQuant(ws *Workspace, a, dst []float32, M int) {
 	if f := ggmlFormatOf(w.kqKind); f != nil {
 		matmulGGML(ws, f, a, w.kq, dst, M, w.cols, w.rows, w.ggmlScale())
 		return
 	}
 	switch w.kqKind {
+	case kqQ4K:
+		matmulQ4K(ws, a, w.kq, dst, M, w.cols, w.rows)
 	case kqQ5K:
 		matmulQ5K(ws, a, w.kq, dst, M, w.cols, w.rows)
 	case kqQ6K:
 		matmulQ6K(ws, a, w.kq, dst, M, w.cols, w.rows)
+	case kqQ8_0:
+		matmulQ8_0(ws, a, w.kq, dst, M, w.cols, w.rows)
 	default:
-		matmulQ4K(ws, a, w.kq, dst, M, w.cols, w.rows)
+		panic(fmt.Sprintf("linalg: unknown kqKind %d", w.kqKind))
 	}
 }
 
-// kquantRow is Row for the K-quant and native GGUF kinds.
+// kquantRow is Row for the K-quant, Q8_0 and native GGUF kinds.
 func (w *WeightMat) kquantRow(i int, dst []float32) {
 	if f := ggmlFormatOf(w.kqKind); f != nil {
 		w.ggmlRow(f, i, dst)
 		return
 	}
 	switch w.kqKind {
+	case kqQ4K:
+		rb := Q4KRowBytes(w.cols)
+		dequantQ4KRow(w.kq[i*rb:(i+1)*rb], w.cols, dst)
 	case kqQ5K:
 		rb := Q5KRowBytes(w.cols)
 		dequantQ5KRow(w.kq[i*rb:(i+1)*rb], w.cols, dst)
 	case kqQ6K:
 		rb := Q6KRowBytes(w.cols)
 		dequantQ6KRow(w.kq[i*rb:(i+1)*rb], w.cols, dst)
+	case kqQ8_0:
+		rb := Q8_0RowBytes(w.cols)
+		dequantQ8_0Row(w.kq[i*rb:(i+1)*rb], w.cols, dst)
 	default:
-		rb := Q4KRowBytes(w.cols)
-		dequantQ4KRow(w.kq[i*rb:(i+1)*rb], w.cols, dst)
+		panic(fmt.Sprintf("linalg: unknown kqKind %d", w.kqKind))
 	}
 }
 
