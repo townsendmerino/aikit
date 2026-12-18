@@ -1,4 +1,4 @@
-//go:build !arm64
+//go:build !arm64 && !amd64
 
 package linalg
 
@@ -18,3 +18,6 @@ func q8_0DotSpan(raw []byte, aq []int8, aS, dst []float32, M, K, N, nG, n0, n1 i
 		}
 	}
 }
+
+// q8_0PrepScales does nothing here: q8_0DotSpan takes the activation scales as quantized.
+func q8_0PrepScales(*Workspace, []float32, int, int) {}

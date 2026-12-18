@@ -2,7 +2,6 @@ package linalg
 
 import (
 	"fmt"
-	"math"
 	"math/rand/v2"
 	"runtime"
 	"slices"
@@ -27,10 +26,10 @@ func BenchmarkQ8_0_vsInt8ABBA(b *testing.B) {
 	shapes := []shapeSpec{
 		// In-cache (~1 MiB per weight matrix)
 		{name: "in-cache_1024x1024", K: 1024, N: 1024, bank: 1, reps: 20, pairs: 10},
-		// Out-of-cache (4 × ~18.9 MiB = ~75 MiB, well past M1 Pro's 12 MiB L2)
+		// Out of cache (4 × ~18.9 MiB)
 		{name: "cold_2048x9216", K: 2048, N: 9216, bank: 4, reps: 4, pairs: 10},
 	}
-	Ms := []int{1, 8}
+	Ms := []int{1, 8, 64}
 	widths := []struct {
 		name    string
 		workers int
@@ -39,7 +38,6 @@ func BenchmarkQ8_0_vsInt8ABBA(b *testing.B) {
 		{"1T", 1, 1 << 60},
 		{fmt.Sprintf("%dT", runtime.NumCPU()), 0, 1},
 	}
-
 	b.Logf("Q8_0Native=%v KQuantNative=%v GOARCH=%s NumCPU=%d", Q8_0Native(), KQuantNative(), runtime.GOARCH, runtime.NumCPU())
 
 	for _, sh := range shapes {
@@ -139,7 +137,6 @@ func BenchmarkQ8_0_vsInt8ABBA(b *testing.B) {
 				medB := med(i8g32Ms)
 				medC := med(i8defMs)
 				medR := med(ratios)
-				_ = math.IsNaN(medR)
 				b.Logf("%-18s M=%-2d %-3s | Q8_0=%.3f ms  Int8(g32)=%.3f ms  Int8(def)=%.3f ms | Q8_0/Int8(g32)=%.3fx (Q8_0 faster %d/%d)",
 					sh.name, M, wd.name, medA, medB, medC, medR, wins, sh.pairs)
 			}

@@ -103,7 +103,7 @@ func TestQ8_0_rowMatchesGolden(t *testing.T) {
 
 // TestQ8_0_kernelMatchesGo verifies dotQ8_0 is bit-identical to dotQ8_0Go across random and
 // extreme blocks (zero, negative zero, negative, subnormal and largest finite d; q = -128 against
-// -127, 127, 0 and -128).
+// -127, 127, 0 and 1).
 func TestQ8_0_kernelMatchesGo(t *testing.T) {
 	rng := rand.New(rand.NewPCG(80, 1))
 	for _, nG := range []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 16, 17, 31, 32, 64, 65} {
@@ -125,8 +125,8 @@ func TestQ8_0_kernelMatchesGo(t *testing.T) {
 
 	// Extreme d values: +0, -0, +subnormal, -subnormal, -1, +1, +max finite, -max finite.
 	extremeDs := []uint16{0x0000, 0x8000, 0x0001, 0x8001, 0xBC00, 0x3C00, 0x7BFF, 0xFBFF}
-	// Edge q = -128 against -127, 127, 0, -128.
-	edgeActs := []int8{-127, 127, 0, -128}
+	// Edge q = -128 against the ends of the activation range and 0.
+	edgeActs := []int8{-127, 127, 0, 1}
 	for _, nG := range []int{1, 3, 4, 5, 7, 8, 9, 12} {
 		K := nG * q8_0BlockElems
 		row := make([]byte, nG*q8_0BlockBytes)
@@ -154,8 +154,8 @@ func TestQ8_0_kernelMatchesGo(t *testing.T) {
 // MatmulBTBatchInto against the independent naive loop across M, K and N, including K=32 and K=96.
 func TestQ8_0_matmulBitIdenticalToNaive(t *testing.T) {
 	rng := rand.New(rand.NewPCG(80, 2))
-	Ms := []int{1, 2, 3, 4, 5, 8}
-	Ks := []int{32, 64, 96, 256, 2048}
+	Ms := []int{1, 2, 3, 4, 5, 8, 70}
+	Ks := []int{32, 64, 96, 160, 192, 224, 256, 2048}
 	Ns := []int{1, 7, 129}
 
 	for _, K := range Ks {
@@ -427,4 +427,62 @@ func TestQ8_0_unknownKqKindPanics(t *testing.T) {
 	assertPanics("Kind", func() { _ = bad.Kind() })
 	assertPanics("Row", func() { bad.Row(0, make([]float32, 32)) })
 	assertPanics("MatmulBTInto", func() { bad.MatmulBTInto(new(Workspace), make([]float32, 32), make([]float32, 1), 1) })
+}
+
+// TestQ8_0_tileSaturationEdge runs the tile and the one-row dot over the largest pair sums (every code ±128 or ±127
+// against activations at ±127), where a saturating int16 step would show.
+func TestQ8_0_tileSaturationEdge(t *testing.T) {
+	const M, N = 9, 4
+	for _, nG := range []int{1, 2, 3, 5, 7, 8, 9, 15, 16, 17} {
+		K := nG * q8_0BlockElems
+		raw := make([]byte, N*Q8_0RowBytes(K))
+		qs := [N]int8{-128, 127, -127, -128}
+		for n := range N {
+			for g := range nG {
+				blk := raw[n*Q8_0RowBytes(K)+g*q8_0BlockBytes:]
+				blk[0], blk[1] = 0x55, 0x2E+byte(g%8) // finite, with low mantissa bits set
+				for k := range q8_0BlockElems {
+					blk[2+k] = byte(qs[n])
+				}
+			}
+		}
+		a := make([]float32, M*K)
+		for i := range a {
+			a[i] = 1 + float32(i/K)
+			if (i/K)&1 == 1 {
+				a[i] = -a[i]
+			}
+		}
+		w, err := WrapQ8_0(raw, N, K)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, want := make([]float32, M*N), q8_0NaiveMatmul(raw, a, M, K, N)
+		w.MatmulBTInto(new(Workspace), a, got, M)
+		for i := range want {
+			if math.Float32bits(got[i]) != math.Float32bits(want[i]) {
+				t.Fatalf("nG=%d m=%d n=%d: got %v, want %v", nG, i/N, i%N, got[i], want[i])
+			}
+		}
+	}
+}
+
+// TestQ8_0_activationCodesInRange holds the quantizer to the kernels' input range: no code is -128, for ordinary,
+// infinite and NaN activations alike.
+func TestQ8_0_activationCodesInRange(t *testing.T) {
+	inf, nan := float32(math.Inf(1)), float32(math.NaN())
+	rows := [][]float32{{-1, 1}, {-inf, 1}, {inf, -inf}, {nan, -3}, {-1e-45, 1e-45}, {-math.MaxFloat32, 1}}
+	for _, r := range rows {
+		a := make([]float32, 64)
+		for i := range a {
+			a[i] = r[i%2]
+		}
+		aq, aS := make([]int8, 64), make([]float32, 2)
+		QuantizeActivationsGroupedInto(aq, aS, a, 1, 64, 32)
+		for i, c := range aq {
+			if c == -128 {
+				t.Fatalf("activation %v quantized to -128 (element %d)", a[i], i)
+			}
+		}
+	}
 }

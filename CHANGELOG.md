@@ -12,7 +12,7 @@ excluded from that promise and may change in any release until it graduates.
 ### Added
 
 - `gguf`: `(*GGUFFile).Q8_0Raw` returns a Q8_0 tensor's raw 34-byte-per-32-weight blocks aliasing the file mapping without copying (Experimental).
-- `linalg`: native `Q8_0` weight kind — `KindQ8_0`, `Q8_0RowBytes`, `WrapQ8_0`, `Q8_0Native` (Experimental) and `(*WeightMat).Q8_0` (Hard, method on `WeightMat`) — multiplying GGUF `Q8_0` blocks directly with per-32 int8 activations, fused batching in `MatmulBTBatchInto`, and bit-identical arm64 NEON SDOT row and 4×1 prefill kernels (`dotQ8_0SDOT`, `q8_0Tile4x1SDOT`).
+- `linalg`: native `Q8_0` weight kind — `KindQ8_0`, `Q8_0RowBytes`, `WrapQ8_0`, `Q8_0Native` (Experimental) and `(*WeightMat).Q8_0` (Hard, method on `WeightMat`) — multiplying GGUF `Q8_0` blocks directly with per-32 int8 activations, fused batching in `MatmulBTBatchInto`, and bit-identical arm64 NEON SDOT (`dotQ8_0SDOT`, `q8_0Tile4x1SDOT`) and amd64 AVX2 (`dotQ8_0AVX2`, `q8_0Cols4AVX2`, `q8_0Tile4AVX2`) row and 4-row kernels.
 
 ## [2.2.4] — 2026-12-15
 

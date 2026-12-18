@@ -12,6 +12,7 @@ func kernelAdapters() []kernreg.Adapter {
 	return slices.Concat(
 		dotAdapters(),
 		kquantAdapters(),
+		q8_0Adapters(),
 		widenAdapters(),
 		f16scaleAdapters(),
 		doti8Adapters(),

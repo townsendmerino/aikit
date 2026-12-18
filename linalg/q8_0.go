@@ -67,6 +67,7 @@ func dequantQ8_0Row(row []byte, cols int, dst []float32) {
 }
 
 // dotQ8_0Go is one row's Q8_0 × per-32-int8 dot, the portable reference and every kernel's oracle.
+// The arch kernels take activation codes in [-127, 127], the range every quantizer here produces.
 // Group g accumulates into lane g&7 with separate float32 multiplications and addition (explicit
 // float32 conversions forbid FMA contraction), reduced in the same 8-lane tree as dotLanes8Scalar.
 func dotQ8_0Go(row []byte, aq []int8, aS []float32, K int) float32 {
@@ -98,6 +99,7 @@ func matmulQ8_0(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N i
 		ws = new(Workspace)
 	}
 	aq, aS, nG := quantizeActGrouped(ws, q4kGroup, a, M, K)
+	q8_0PrepScales(ws, aS, M, nG)
 	if M*N*K < ws.thr() || N < 2 {
 		q8_0DotSpan(raw, aq, aS, dst, M, K, N, nG, 0, N)
 		return
@@ -129,6 +131,7 @@ func matmulQ8_0Batch(ws *Workspace, a []float32, M, K int, ops []q8_0Op) {
 		ws = new(Workspace)
 	}
 	aq, aS, nG := quantizeActGrouped(ws, q4kGroup, a, M, K)
+	q8_0PrepScales(ws, aS, M, nG)
 	if M*totalN*K < ws.thr() || totalN < 2 {
 		for _, op := range ops {
 			q8_0DotSpan(op.Raw, aq, aS, op.Dst, M, K, op.N, nG, 0, op.N)
