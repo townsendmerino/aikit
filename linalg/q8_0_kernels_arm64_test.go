@@ -36,12 +36,3 @@ func q8_0Adapters() []kernreg.Adapter {
 		},
 	}
 }
-
-// q8_0FiniteRow is seqBytes' pattern as nG Q8_0 blocks whose f16 scale d is finite.
-func q8_0FiniteRow(nG int) []byte {
-	row := seqBytes(nG*q8_0BlockBytes, 1)
-	for g := range nG {
-		row[g*q8_0BlockBytes+1] &^= 0x40
-	}
-	return row
-}

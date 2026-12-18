@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-143 entry points: 73 amd64, 70 arm64.
+145 entry points: 75 amd64, 70 arm64.
 
-## linalg (99)
+## linalg (101)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -39,6 +39,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `dotQ4KAVX2` | q4k_amd64.s | `dotQ4K` | `TestQ4K_kernelMatchesGo` |
 | amd64 | `dotQ5KAVX2` | q56k_amd64.s | `dotQ5K` | `TestQ56K_kernelMatchesGo` |
 | amd64 | `dotQ6KAVX2` | q56k_amd64.s | `dotQ6K` | `TestQ56K_kernelMatchesGo` |
+| amd64 | `dotQ8_0AVX2` | q8_0_amd64.s | `dotQ8_0` | `TestQ8_0_kernelMatchesGo` |
 | amd64 | `dotW4A8Fold2AccAVX2` | dot_w4a8_amd64.s | none: a measurement arm: two chains sum in a different order, so not wired into dotW4A8's bit-identity-gated dispatch | `TestDotW4A8Fold2AccAVX2_matchesOracle` |
 | amd64 | `dotW4A8FoldAVX2` | dot_w4a8_amd64.s | `dotW4A8` | `TestW4A8_dotMatchesScalar` |
 | amd64 | `dotW4A8FoldAVX512VNNI` | dot_w4a8_avx512vnni_amd64.s | `dotW4A8` | `TestAVX512VNNI_dotW4A8FoldAVX512VNNI_matchesScalar` |
@@ -57,6 +58,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `q4kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
 | amd64 | `q5kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
 | amd64 | `q6kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
+| amd64 | `q8_0Tile4AVX2` | q8_0_amd64.s | `q8_0DotSpan` | `TestQ8_0_matmulBitIdenticalToNaive` |
 | amd64 | `quantizeF32AVX2` | quant_act_amd64.s | `quantizeRowScaled` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `quantizeInt4F32AVX2` | quant_int4_amd64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
 | amd64 | `unpackW4A8Row4QuadI16AVX2` | dot_w4a8_row4_amd64.s | `w4a8Row4TileRowsPanel` | `TestW4A8F16_everyPathMatchesF32` |

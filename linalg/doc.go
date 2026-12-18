@@ -35,7 +35,7 @@
 //	q4k, q5k,   the GGUF K-quant blocks   an integer dot over the blocks (native on amd64 AVX2 and
 //	q6k         as the file stores them   arm64 DotProd; see [KQuantNative])
 //	q8_0        34 B per 32 weights       an integer dot over the blocks with per-32 int8 activations
-//	            (f16 d + 32 int8 q)       (native on arm64 DotProd; see [Q8_0Native])
+//	            (f16 d + 32 int8 q)       (native on amd64 AVX2 and arm64 DotProd; see [Q8_0Native])
 //
 // # What is bit-identical to what
 //
