@@ -21,5 +21,6 @@ func kernelAdapters() []kernreg.Adapter {
 		quantint4Adapters(),
 		w4a8Adapters(),
 		ggmlnativeAdapters(),
+		q8_0Adapters(),
 	)
 }

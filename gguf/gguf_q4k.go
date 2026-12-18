@@ -22,6 +22,12 @@ func (g *GGUFFile) Q6KRaw(name string) (dims []int, raw []byte, ok bool, err err
 	return g.kQuantRaw(name, ggmlTypeQ6_K)
 }
 
+// Q8_0Raw is Q4KRaw for a tensor stored as Q8_0: ggml's block_q8_0, 34 bytes per 32 elements (f16 scale d,
+// then 32 int8 qs). A block is not 4-byte aligned.
+func (g *GGUFFile) Q8_0Raw(name string) (dims []int, raw []byte, ok bool, err error) {
+	return g.kQuantRaw(name, ggmlTypeQ8_0)
+}
+
 // kQuantRaw returns tensor name's raw blocks when it is stored as typ, aliasing the file mapping.
 func (g *GGUFFile) kQuantRaw(name string, typ uint32) (dims []int, raw []byte, ok bool, err error) {
 	info, found := g.tensors[name]

@@ -274,6 +274,7 @@ func tinyOtherAdapters() []kernreg.Adapter {
 		toAd("Q4KRowBytes", toQK(), func(_ *kernreg.Placer, s toShape) []any { return []any{Q4KRowBytes(s.C)} }),
 		toAd("Q5KRowBytes", toQK(), func(_ *kernreg.Placer, s toShape) []any { return []any{Q5KRowBytes(s.C)} }),
 		toAd("Q6KRowBytes", toQK(), func(_ *kernreg.Placer, s toShape) []any { return []any{Q6KRowBytes(s.C)} }),
+		toAd("Q8_0RowBytes", toQK(), func(_ *kernreg.Placer, s toShape) []any { return []any{Q8_0RowBytes(s.C)} }),
 		toAd("GGMLRowBytes", toQK(), func(_ *kernreg.Placer, s toShape) []any {
 			var out []any
 			for _, f := range ggmlFormats {
@@ -319,7 +320,7 @@ var tinyOtherExempt = func() map[string]string {
 		"SetActQuantGroup": config, "SetParallelThreshold": config,
 		"SetParallelWidth": config, "SetW4A8RowFoldForTest": config,
 		"Kind.String": scalar, "Layout.String": scalar, "IsGGMLKind": scalar,
-		"ActiveKernels": report, "ForcedFallbacks": report, "KQuantNative": report,
+		"ActiveKernels": report, "ForcedFallbacks": report, "KQuantNative": report, "Q8_0Native": report,
 		"SelfCheck": report, "SelfCheckReport.OK": report, "Mismatch.String": report,
 	}
 	maps.Copy(m, toArchExempt)

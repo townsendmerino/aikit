@@ -46,6 +46,9 @@ func TestWeightMat_concurrentSharedWeights(t *testing.T) {
 	if q, err := WrapQ6K(q6kTestRows(r, N, K, 0), N, K); err == nil {
 		add("q6k", q)
 	}
+	if q, err := WrapQ8_0(q8_0TestRows(r, N, K), N, K); err == nil {
+		add("q8_0", q)
+	}
 	Ms := []int{1, 2, 5, 9}
 	a := make([]float32, 9*K)
 	for i := range a {

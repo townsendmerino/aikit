@@ -204,7 +204,7 @@ func BenchmarkWeightMat_half16_cold(b *testing.B) {
 // TestKind_stringsAreStable: each Kind's String is the name consumers compare, byte for byte.
 func TestKind_stringsAreStable(t *testing.T) {
 	for k, want := range map[Kind]string{KindNone: "", KindF32: "f32", KindF16: "f16", KindBF16: "bf16", KindInt8: "int8",
-		KindInt4: "int4", KindQ4K: "q4k", KindQ5K: "q5k", KindQ6K: "q6k"} {
+		KindInt4: "int4", KindQ4K: "q4k", KindQ5K: "q5k", KindQ6K: "q6k", KindQ8_0: "q8_0"} {
 		if got := k.String(); got != want {
 			t.Errorf("%q.String() = %q, want %q", string(k), got, want)
 		}

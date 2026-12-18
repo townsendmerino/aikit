@@ -54,6 +54,14 @@ func MatmulBTBatchInto(ws *Workspace, a []float32, M int, ops []BatchOp) {
 			defer clear(bops)
 			matmulBTW4A8Batch(ws, a, M, w0.cols, w0.group, bops)
 		})
+	case batchQ8_0:
+		w0 := ops[0].W
+		bops := growOps(&ws.batchQ8_0, len(ops))
+		for i, op := range ops {
+			bops[i] = q8_0Op{Raw: op.W.kq, Dst: op.Dst, N: op.W.rows}
+		}
+		defer clear(bops)
+		matmulQ8_0Batch(ws, a, M, w0.cols, bops)
 	default:
 		for _, op := range ops {
 			op.W.MatmulBTInto(ws, a, op.Dst, M)
@@ -67,34 +75,41 @@ const (
 	batchPerOp batchKindT = iota
 	batchW8A8
 	batchW4A8
+	batchQ8_0
 )
 
-// batchKind reports whether ops can share one quantized activation: all W8A8 int8, or all int4 with one group, with
-// one K and one activation-group stamp. An int4 batch holding a repacked-only weight (no canonical bytes) also needs
-// M = 1 and every op's row count a multiple of 4: the fused int4 kernel serves a repacked layout only at M = 1, and only
-// over whole row4 quads, falling back to canonical bytes for anything else.
+// batchKind reports whether ops can share one quantized activation: all W8A8 int8, all int4 with one group, or all
+// Q8_0, with one K and (for W8A8/int4) one activation-group stamp. An int4 batch holding a repacked-only weight (no
+// canonical bytes) also needs M = 1 and every op's row count a multiple of 4: the fused int4 kernel serves a repacked
+// layout only at M = 1, and only over whole row4 quads, falling back to canonical bytes for anything else.
 func batchKind(ops []BatchOp, M int) batchKindT {
 	w0 := ops[0].W
 	isW8 := func(w *WeightMat) bool { return w.kq == nil && w.q8 != nil && w.w8a8 }
 	isW4 := func(w *WeightMat) bool {
 		return w.kq == nil && (w.q4 != nil || w.q4Row4 != nil || w.q4SplitHalf != nil)
 	}
+	isQ8_0 := func(w *WeightMat) bool { return w.kq != nil && w.kqKind == kqQ8_0 }
 	var kind batchKindT
 	switch {
 	case isW8(w0):
 		kind = batchW8A8
 	case isW4(w0):
 		kind = batchW4A8
+	case isQ8_0(w0):
+		kind = batchQ8_0
 	default:
 		return batchPerOp
 	}
 	repackedOnly, quadAligned := false, true
 	for _, op := range ops {
 		w := op.W
-		if w.cols != w0.cols || w.actGroup != w0.actGroup {
+		if w.cols != w0.cols {
 			return batchPerOp
 		}
-		if (kind == batchW8A8 && !isW8(w)) || (kind == batchW4A8 && (!isW4(w) || w.group != w0.group)) {
+		if kind != batchQ8_0 && w.actGroup != w0.actGroup {
+			return batchPerOp
+		}
+		if (kind == batchW8A8 && !isW8(w)) || (kind == batchW4A8 && (!isW4(w) || w.group != w0.group)) || (kind == batchQ8_0 && !isQ8_0(w)) {
 			return batchPerOp
 		}
 		repackedOnly = repackedOnly || (kind == batchW4A8 && w.q4 == nil)

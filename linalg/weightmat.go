@@ -42,7 +42,7 @@ type WeightMat struct {
 	w8a8    bool      // int8 weights run full int8×int8 (W8A8) instead of weight-only Q8
 	h16     []uint16  // non-nil ⇒ 16-bit weights (weightmat_half16.go): bf16 or binary16 bit patterns, widened a tile at a time
 	h16Kind uint8     // half16BF16 or half16F16 when h16 is set
-	kqKind  uint8     // kqQ4K, kqQ5K, kqQ6K or a native GGUF code (kqQ2_0...) when kq is set (it sits in padding: the struct does not grow)
+	kqKind  uint8     // kqQ8_0, kqQ4K, kqQ5K, kqQ6K or a native GGUF code (kqQ2_0...) when kq is set (it sits in padding: the struct does not grow)
 	// actGroup is this weight's per-group activation-quantization size (SetActQuantGroup): the
 	// consumer stamps it per model at load, and the WeightMat methods use it when the workspace
 	// sets none. 0 = defer to the workspace / process-wide setting.
@@ -358,6 +358,7 @@ const (
 	KindQ4K  Kind = "q4k"
 	KindQ5K  Kind = "q5k"
 	KindQ6K  Kind = "q6k"
+	KindQ8_0 Kind = "q8_0"
 
 	// The native GGUF kinds (WrapGGML): ggml's block formats, each named by its ggml type name lower-cased (the
 	// name embed.GGUFFile.LowBitRaw returns).
