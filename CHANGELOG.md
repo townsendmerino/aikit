@@ -9,10 +9,22 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-18
+
+`perfgate` VERDICT: PASS — no regression vs v2.2.4 above each shape's floor — 70/103 shapes resolve the 5.0% class
+
+sensitivity: 70/103 shapes have a floor ≤ 5.0% (the class this gate targets) Ryzen 9 5900XT (linux/amd64), f4b510d vs v2.2.4, 2026-12-18 (22:42–22:56 PST), under the exclusive timing lock, Go 1.27.5.
+
+A first run the same day (14:38–14:58 PST, on a box still loaded by the job before it) read INCONCLUSIVE: one regression, `MatmulBTW8A8Batch_prefill/qkv/M32`, that its second measurement did not reproduce.
+
+RETRIEVAL: yes — vs v2.2.4, 11 of 30 changed files are in the retrieval zone (linalg/actgroup.go, linalg/q56k.go, linalg/q8_0.go, linalg/q8_0_amd64.s, and 7 more)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at f4b510d (2026-12-18T21:55:49Z)
+
 ### Added
 
 - `gguf`: `(*GGUFFile).Q8_0Raw` returns a Q8_0 tensor's raw 34-byte-per-32-weight blocks aliasing the file mapping without copying (Experimental).
-- `linalg`: native `Q8_0` weight kind — `KindQ8_0`, `Q8_0RowBytes`, `WrapQ8_0`, `Q8_0Native` (Experimental) and `(*WeightMat).Q8_0` (Hard, method on `WeightMat`) — multiplying GGUF `Q8_0` blocks directly with per-32 int8 activations, fused batching in `MatmulBTBatchInto`, and bit-identical arm64 NEON SDOT (`dotQ8_0SDOT`, `q8_0Tile4x1SDOT`) and amd64 AVX2 (`dotQ8_0AVX2`, `q8_0Tile4AVX2`) row and 4-row prompt kernels.
+- `linalg`: native `Q8_0` weight kind — `KindQ8_0`, `Q8_0RowBytes`, `WrapQ8_0`, `Q8_0Native` (Experimental) and `(*WeightMat).Q8_0` (Hard, method on `WeightMat`) — multiplying GGUF `Q8_0` blocks directly with per-32 int8 activations, fused batching in `MatmulBTBatchInto`, and bit-identical arm64 NEON SDOT (`dotQ8_0SDOT`, `q8_0Tile4x1SDOT`) and amd64 AVX2 (`dotQ8_0AVX2`, `q8_0Tile4AVX2`) row and 4-row prompt kernels (#150, #151). On amd64 at one activation row it is slower than `KindInt8`: 1.20× the time on weights read from memory at full width (Ryzen 9 5900XT, #151), so choose it for the file's exact weights and in-place memory.
 
 ## [2.2.4] — 2026-12-15
 
@@ -6956,7 +6968,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.2.4...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/townsendmerino/aikit/compare/v2.2.4...v2.3.0
 [2.2.4]: https://github.com/townsendmerino/aikit/compare/v2.2.3...v2.2.4
 [2.2.1]: https://github.com/townsendmerino/aikit/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/townsendmerino/aikit/compare/v2.1.0...v2.2.0
