@@ -86,38 +86,51 @@ const (
 // panels of kqPanelRows, the rest through its one-row dot. sums and asumf are nil for Q6_K.
 func kqTiled(ws *Workspace, kind int, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
 	kqInterleave4(ws, aq, K, mt)
-	rb := [...]int{kqQ4: Q4KRowBytes(K), kqQ5: Q5KRowBytes(K), kqQ6: Q6KRowBytes(K)}[kind]
-	nSB, panel := K/qkK, kqPanelRows(K)
+	kqKind := [...]uint8{kqQ4: kqQ4K, kqQ5: kqQ5K, kqQ6: kqQ6K}[kind]
 	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
-		for m0 := 0; m0 < mt; m0 += panel {
-			m1 := min(m0+panel, mt)
-			for n := n0; n < n1; n++ {
-				w := &raw[n*rb]
-				for m := m0; m < m1; m += 4 {
-					switch kind {
-					case kqQ4:
-						q4kTile4AVX2(w, &aq[m*K], &aS[m*nG], &asumf[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
-					case kqQ5:
-						q5kTile4AVX2(w, &aq[m*K], &aS[m*nG], &asumf[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
-					default:
-						q6kTile4AVX2(w, &aq[m*K], &aS[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
-					}
-				}
-			}
-		}
-		for n := n0; n < n1 && mt < M; n++ {
-			row := raw[n*rb : (n+1)*rb]
-			for m := mt; m < M; m++ {
-				g := m * nG
-				switch kind {
-				case kqQ4:
-					dst[m*N+n] = dotQ4K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
-				case kqQ5:
-					dst[m*N+n] = dotQ5K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
-				default:
-					dst[m*N+n] = dotQ6K(row, aq[m*K:m*K+K], aS[g:g+nG], K)
-				}
-			}
-		}
+		kqTiledSpan(kqKind, aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt, n0, n1)
 	})
+}
+
+func kqTiledSpan(kqKind uint8, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt, n0, n1 int) {
+	var rb int
+	switch kqKind {
+	case kqQ4K:
+		rb = Q4KRowBytes(K)
+	case kqQ5K:
+		rb = Q5KRowBytes(K)
+	default:
+		rb = Q6KRowBytes(K)
+	}
+	nSB, panel := K/qkK, kqPanelRows(K)
+	for m0 := 0; m0 < mt; m0 += panel {
+		m1 := min(m0+panel, mt)
+		for n := n0; n < n1; n++ {
+			w := &raw[n*rb]
+			for m := m0; m < m1; m += 4 {
+				switch kqKind {
+				case kqQ4K:
+					q4kTile4AVX2(w, &aq[m*K], &aS[m*nG], &asumf[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
+				case kqQ5K:
+					q5kTile4AVX2(w, &aq[m*K], &aS[m*nG], &asumf[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
+				default:
+					q6kTile4AVX2(w, &aq[m*K], &aS[m*nG], nG*4, nSB, &dst[m*N+n], N*4)
+				}
+			}
+		}
+	}
+	for n := n0; n < n1 && mt < M; n++ {
+		row := raw[n*rb : (n+1)*rb]
+		for m := mt; m < M; m++ {
+			g := m * nG
+			switch kqKind {
+			case kqQ4K:
+				dst[m*N+n] = dotQ4K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
+			case kqQ5K:
+				dst[m*N+n] = dotQ5K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
+			default:
+				dst[m*N+n] = dotQ6K(row, aq[m*K:m*K+K], aS[g:g+nG], K)
+			}
+		}
+	}
 }

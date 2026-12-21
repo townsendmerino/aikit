@@ -130,7 +130,11 @@ func matmulQ4K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 	}
 	aq, aS, nG := quantizeActGrouped(ws, q4kGroup, a, M, K)
 	sums := ws.int32Buf(M * nG)
-	actRows(ws, M, K, func(m0, m1 int) { q4kActSumsRows(aq, sums, K, m0, m1) })
+	if M < 2 || int64(M)*int64(K) < quantRowsParallelMinElems {
+		q4kActSumsRows(aq, sums, K, 0, M)
+	} else {
+		actRows(ws, M, K, func(m0, m1 int) { q4kActSumsRows(aq, sums, K, m0, m1) })
+	}
 	asumf := ws.q4kSumBuf(M * nG)
 	mt := act32TileRows(M, K) // the arch tile's rows: interleaved in place, with Σ aq itself in asumf
 	for i := mt * nG; i < len(asumf); i++ {
@@ -144,21 +148,11 @@ func matmulQ4K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 		act32Interleave(ws, aq, aS, M, K, nG)
 		q4kTileSums(sums, asumf, M, K, nG)
 	}
-	rb := Q4KRowBytes(K)
-	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
-		if mt > 0 {
-			q4kTileSpan(raw, aq, aS, asumf, dst, M, K, N, nG, n0, n1)
-		}
-		for n := n0; n < n1 && mt < M; n++ {
-			if k := q4kDot4Cols(raw, aq, aS, sums, dst, mt, M, K, N, nG, n, n1); k > 0 {
-				n += k - 1
-				continue
-			}
-			row := raw[n*rb : (n+1)*rb]
-			for m := mt; m < M; m++ {
-				g := m * nG
-				dst[m*N+n] = dotQ4K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
-			}
-		}
+	if M*N*K < ws.thr() || N < 2 {
+		kquantSpan(kqQ4K, raw, aq, aS, sums, asumf, dst, M, K, N, nG, mt, 0, N)
+		return
+	}
+	ws.parallel(N, func(n0, n1 int) {
+		kquantSpan(kqQ4K, raw, aq, aS, sums, asumf, dst, M, K, N, nG, mt, n0, n1)
 	})
 }

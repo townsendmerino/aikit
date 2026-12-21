@@ -8,9 +8,9 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-145 entry points: 75 amd64, 70 arm64.
+156 entry points: 75 amd64, 81 arm64.
 
-## linalg (101)
+## linalg (106)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -55,9 +55,9 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `dotW4A8Tile8RowW16AVX2` | dot_w4a8_tile8_amd64.s | `w4a8TilePanelFull` | `TestDotW4A8Tile8RowW16_bitIdenticalToTile4` |
 | amd64 | `fmaPeakAMD64` | fmapeak_amd64.s | none (a register-only FMA peak probe (takes an iteration count)) | none (not swept: a register-only FMA peak probe (takes an iteration count)) |
 | amd64 | `maxAbsF32AVX2` | quant_act_amd64.s | `maxAbsF32` | `TestQuantActAVX2Kernels_matchScalar` |
-| amd64 | `q4kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
-| amd64 | `q5kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
-| amd64 | `q6kTile4AVX2` | kq_tile_amd64.s | `kqTiled` | `TestMatmulKQ_amd64TileBitIdentical` |
+| amd64 | `q4kTile4AVX2` | kq_tile_amd64.s | `kqTiledSpan` | `TestMatmulKQ_amd64TileBitIdentical` |
+| amd64 | `q5kTile4AVX2` | kq_tile_amd64.s | `kqTiledSpan` | `TestMatmulKQ_amd64TileBitIdentical` |
+| amd64 | `q6kTile4AVX2` | kq_tile_amd64.s | `kqTiledSpan` | `TestMatmulKQ_amd64TileBitIdentical` |
 | amd64 | `q8_0Tile4AVX2` | q8_0_amd64.s | `q8_0DotSpan` | `TestQ8_0_matmulBitIdenticalToNaive` |
 | amd64 | `quantizeF32AVX2` | quant_act_amd64.s | `quantizeRowScaled` | `TestQuantActAVX2Kernels_matchScalar` |
 | amd64 | `quantizeInt4F32AVX2` | quant_int4_amd64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
@@ -107,8 +107,13 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `q4kIntDotsSDOT` | q4k_dot_arm64.s | `dotQ4K` | `TestQ4K_arm64BitIdentical` |
 | arm64 | `q4kRowConstsNEON` | act32_tile_arm64.s | `q4kTileSpan` | `TestQ4KRowConsts_matchesGo` |
 | arm64 | `q4kTile4x2SDOT` | act32_tile_arm64.s | `q4kTileSpan` | `TestQ4KTile_matmulBitIdentical` |
+| arm64 | `q5kDot4RowsSDOT` | q56k_dot4_arm64.s | `q5kDot4Cols` | `TestQ56KDot4Rows_bitIdentical` |
 | arm64 | `q5kIntDotsSDOT` | q56k_arm64.s | `dotQ5K` | `TestQ56K_kernelMatchesGo` |
+| arm64 | `q5kRowConstsNEON` | act32_tile_arm64.s | `q5kTileSpan` | `TestQ5KRowConsts_matchesGo` |
+| arm64 | `q5kTile4x2SDOT` | act32_tile_arm64.s | `q5kTileSpan` | `TestQ56KTile_matmulBitIdentical` |
+| arm64 | `q6kDot4RowsSDOT` | q56k_dot4_arm64.s | `q6kDot4Cols` | `TestQ56KDot4Rows_bitIdentical` |
 | arm64 | `q6kIntDotsSDOT` | q56k_arm64.s | `dotQ6K` | `TestQ56K_kernelMatchesGo` |
+| arm64 | `q6kTile4x2SDOT` | act32_tile_arm64.s | `q6kTileSpan` | `TestQ56KTile_matmulBitIdentical` |
 | arm64 | `q8_0Tile4x1SDOT` | q8_0_arm64.s | `q8_0DotSpan` | `TestQ8_0_matmulBitIdenticalToNaive` |
 | arm64 | `quantizeF32NEON` | quant_act_arm64.s | `quantizeRowScaled` | `TestQuantActNEONKernels_matchScalar` |
 | arm64 | `quantizeInt4F32NEON` | quant_int4_arm64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
@@ -116,7 +121,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `unpackW4A8Row4QuadI8` | dot_w4a8_tile_arm64.s | `w4a8Row4TileSpan` | `TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row` |
 | arm64 | `w4a8LaneCorrNeg8` | dot_w4a8_fold_arm64.s | `matmulBTW4A8Row4Into` | `TestW4A8LaneCorrNeg8_matchesScalar` |
 
-## linalg/attn (26)
+## linalg/attn (32)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -140,11 +145,17 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `avAcc64NEON32` | attn_acc64_arm64.s | `avAcc64Blocks` | `TestAVAcc64NEON32_matchesGo` |
 | arm64 | `avAcc64NEON32F16` | attn_acc64_arm64.s | `avAcc64BlocksF16` | `TestAcc64F16NEON_isLoadBearing` |
 | arm64 | `avAcc64NEON8G6` | attn_acc64_group_arm64.s | `avAcc64GroupBlocks` | `TestAVAcc64NEON8G6_matchesGo` |
+| arm64 | `avAcc64NEON8G6F16` | attn_acc64_group_arm64.s | `avAcc64GroupBlocksF16` | `TestAVAcc64NEONGroup_f16AndG7MatchesUngrouped` |
+| arm64 | `avAcc64NEON8G7` | attn_acc64_group_arm64.s | `avAcc64GroupBlocks` | `TestAVAcc64NEONGroup_f16AndG7MatchesUngrouped` |
+| arm64 | `avAcc64NEON8G7F16` | attn_acc64_group_arm64.s | `avAcc64GroupBlocksF16` | `TestAVAcc64NEONGroup_f16AndG7MatchesUngrouped` |
 | arm64 | `fusedScaleMaxNEON` | fused_softmax_arm64.s | `scaleMaxBlocks` | `TestFusedScaleMax_matchesScalarLoop` |
 | arm64 | `fusedSubNEON` | fused_softmax_arm64.s | `subBlocks` | `TestFusedSub_matchesScalarLoop` |
 | arm64 | `qkAcc64NEON16` | attn_acc64_arm64.s | `qkAcc64Keys` | `TestQKAcc64NEON16_matchesGo` |
 | arm64 | `qkAcc64NEON16F16` | attn_acc64_arm64.s | `qkAcc64KeysF16` | `TestAcc64F16NEON_isLoadBearing` |
+| arm64 | `qkAcc64NEON4G7` | attn_acc64_group_arm64.s | `qkAcc64GroupKeys` | `TestQKAcc64NEONGroup_f16AndG7MatchesUngrouped` |
+| arm64 | `qkAcc64NEON4G7F16` | attn_acc64_group_arm64.s | `qkAcc64GroupKeysF16` | `TestQKAcc64NEONGroup_f16AndG7MatchesUngrouped` |
 | arm64 | `qkAcc64NEON8G6` | attn_acc64_group_arm64.s | `qkAcc64GroupKeys` | `TestQKAcc64NEON8G6_matchesGo` |
+| arm64 | `qkAcc64NEON8G6F16` | attn_acc64_group_arm64.s | `qkAcc64GroupKeysF16` | `TestQKAcc64NEONGroup_f16AndG7MatchesUngrouped` |
 | arm64 | `softmaxExpNEON` | softmax_exp_acc64_arm64.s | `softmaxExpBlocks` | `TestSoftmaxExpAcc64_matchesMathExp` |
 
 ## linalg/elem (10)

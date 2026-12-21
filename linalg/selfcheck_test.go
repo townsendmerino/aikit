@@ -24,7 +24,10 @@ func TestSelfCheck_healthyHostPasses(t *testing.T) {
 
 // Each check goes red on the defect it exists for. The kernels under check are swapped through the seams for broken ones.
 func TestSelfCheck_detectsBrokenKernels(t *testing.T) {
-	restore := func() { scDotI8, scDotW4A8, scQuant = dotI8, dotW4A8, quantizeRowInt8Core }
+	restore := func() {
+		scDotI8, scDotW4A8, scQuant = dotI8, dotW4A8, quantizeRowInt8Core
+		scDotQ4K, scDotQ5K, scDotQ6K = dotQ4K, dotQ5K, dotQ6K
+	}
 	t.Cleanup(restore)
 
 	t.Run("dotI8 off by one at a length that straddles the wide loop", func(t *testing.T) {
@@ -70,6 +73,23 @@ func TestSelfCheck_detectsBrokenKernels(t *testing.T) {
 		scDotW4A8 = func(act []int8, packed []byte, scales []float32, group, K int) float32 { return float32(math.NaN()) }
 		if rep := SelfCheck(false); rep.OK() {
 			t.Fatal("a kernel returning NaN passed")
+		}
+	})
+	t.Run("dotQ5K and dotQ6K off by 1e-4 relative", func(t *testing.T) {
+		defer restore()
+		scDotQ5K = func(row []byte, aq []int8, aS []float32, sums []int32, asumf []float32, K int) float32 {
+			return dotQ5K(row, aq, aS, sums, asumf, K) * 1.0001
+		}
+		scDotQ6K = func(row []byte, aq []int8, aS []float32, K int) float32 {
+			return dotQ6K(row, aq, aS, K) * 1.0001
+		}
+		rep := SelfCheck(false)
+		var got []string
+		for _, m := range rep.Mismatches {
+			got = append(got, m.Kernel)
+		}
+		if !slices.Equal(got, []string{"dotQ5K", "dotQ6K"}) {
+			t.Fatalf("want dotQ5K and dotQ6K mismatches, got %v", rep.Mismatches)
 		}
 	})
 }

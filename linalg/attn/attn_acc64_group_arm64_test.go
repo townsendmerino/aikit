@@ -6,6 +6,8 @@ import (
 	"math"
 	"math/rand"
 	"testing"
+
+	"github.com/townsendmerino/aikit/v2/linalg"
 )
 
 // The G=6 NEON kernel against the Go kernel it replaces, called directly so
@@ -212,6 +214,103 @@ func TestQKAcc64NEON8G6_publicKernelMixedShapes(t *testing.T) {
 		for i := range want {
 			if math.Float32bits(got[i]) != math.Float32bits(want[i]) {
 				t.Fatalf("%+v idx %d: grouped %08x vs ungrouped %08x", sh, i, math.Float32bits(got[i]), math.Float32bits(want[i]))
+			}
+		}
+	}
+}
+
+// TestQKAcc64NEONGroup_f16AndG7MatchesUngrouped exercises qkAcc64NEON8G6F16, qkAcc64NEON4G7 and qkAcc64NEON4G7F16 directly
+// and through MatmulQKAcc64Group / MatmulQKAcc64GroupF16 (including subnormal f16 keys and non-multiple-of-block tails),
+// pinning bit-identity against ungrouped MatmulQKAcc64 / MatmulQKAcc64F16 and proving the NEON dispatch fired.
+func TestQKAcc64NEONGroup_f16AndG7MatchesUngrouped(t *testing.T) {
+	rng := rand.New(rand.NewSource(0x5120))
+	for _, G := range []int{6, 7} {
+		for _, K := range []int{4, 12, 64, 96, 128} {
+			for _, N := range []int{4, 5, 8, 9, 16, 17, 130} {
+				rowStride := 2*K + 4
+				bOff := K
+				q := adversarialF32(rng, G*K)
+				bF32 := adversarialF32(rng, N*rowStride)
+				bH := make([]uint16, len(bF32))
+				linalg.F32ToF16Slice(bH, bF32)
+				// Plant subnormal binary16 values inside the read key columns.
+				bH[bOff] = 0x0001
+				bH[bOff+(N-1)*rowStride+K-1] = 0x8042
+				bWidened := make([]float32, len(bH))
+				linalg.F16ToF32Slice(bWidened, bH)
+
+				if got := qkAcc64GroupKeys(q, bF32, make([]float32, G*N), G, K, N, bOff, rowStride); (G == 7 && got == 0) || (G == 6 && N >= 8 && got == 0) {
+					t.Fatalf("qkAcc64GroupKeys G=%d K=%d N=%d did not dispatch NEON", G, K, N)
+				}
+				if got := qkAcc64GroupKeysF16(q, bH, make([]float32, G*N), G, K, N, bOff, rowStride); (G == 7 && got == 0) || (G == 6 && N >= 8 && got == 0) {
+					t.Fatalf("qkAcc64GroupKeysF16 G=%d K=%d N=%d did not dispatch NEON", G, K, N)
+				}
+
+				wantF32, gotF32 := make([]float32, G*N), make([]float32, G*N)
+				wantF16, gotF16 := make([]float32, G*N), make([]float32, G*N)
+				for g := range G {
+					MatmulQKAcc64(q[g*K:(g+1)*K], bF32, wantF32[g*N:(g+1)*N], 1, K, N, bOff, rowStride)
+					MatmulQKAcc64(q[g*K:(g+1)*K], bWidened, wantF16[g*N:(g+1)*N], 1, K, N, bOff, rowStride)
+				}
+				MatmulQKAcc64Group(q, bF32, gotF32, G, K, N, bOff, rowStride)
+				MatmulQKAcc64GroupF16(q, bH, gotF16, G, K, N, bOff, rowStride)
+				for i := range wantF32 {
+					if math.Float32bits(gotF32[i]) != math.Float32bits(wantF32[i]) {
+						t.Fatalf("F32 G=%d K=%d N=%d i=%d: got %08x want %08x", G, K, N, i, math.Float32bits(gotF32[i]), math.Float32bits(wantF32[i]))
+					}
+					if math.Float32bits(gotF16[i]) != math.Float32bits(wantF16[i]) {
+						t.Fatalf("F16 G=%d K=%d N=%d i=%d: got %08x want %08x", G, K, N, i, math.Float32bits(gotF16[i]), math.Float32bits(wantF16[i]))
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestAVAcc64NEONGroup_f16AndG7MatchesUngrouped exercises avAcc64NEON8G6F16, avAcc64NEON8G7 and avAcc64NEON8G7F16
+// (including subnormal f16 values and non-multiple-of-8 hd tails), pinning bit-identity against ungrouped MatmulAVAcc64[F16]
+// and proving the NEON dispatch fired.
+func TestAVAcc64NEONGroup_f16AndG7MatchesUngrouped(t *testing.T) {
+	rng := rand.New(rand.NewSource(0x5121))
+	for _, G := range []int{6, 7} {
+		for _, hd := range []int{8, 12, 16, 64, 96, 128} {
+			for _, nKeys := range []int{1, 3, 8, 17, 130} {
+				rowStride := 2*hd + 6
+				headOff := hd
+				scores := adversarialF32(rng, G*nKeys)
+				vF32 := adversarialF32(rng, nKeys*rowStride)
+				vH := make([]uint16, len(vF32))
+				linalg.F32ToF16Slice(vH, vF32)
+				vH[headOff] = 0x0001
+				vH[headOff+(nKeys-1)*rowStride+7] = 0x8055
+				vWidened := make([]float32, len(vH))
+				linalg.F16ToF32Slice(vWidened, vH)
+
+				if got := avAcc64GroupBlocks(scores, vF32, make([]float32, G*hd), G, nKeys, hd, headOff, rowStride); got == 0 {
+					t.Fatalf("avAcc64GroupBlocks G=%d hd=%d nKeys=%d did not dispatch NEON", G, hd, nKeys)
+				}
+				if got := avAcc64GroupBlocksF16(scores, vH, make([]float32, G*hd), G, nKeys, hd, headOff, rowStride); got == 0 {
+					t.Fatalf("avAcc64GroupBlocksF16 G=%d hd=%d nKeys=%d did not dispatch NEON", G, hd, nKeys)
+				}
+
+				wantF32, gotF32 := make([]float32, G*hd), make([]float32, G*hd)
+				wantF16, gotF16 := make([]float32, G*hd), make([]float32, G*hd)
+				acc1 := make([]float64, hd)
+				accG := make([]float64, G*hd)
+				for g := range G {
+					MatmulAVAcc64(scores[g*nKeys:(g+1)*nKeys], vF32, wantF32[g*hd:(g+1)*hd], acc1, 1, nKeys, hd, headOff, rowStride)
+					MatmulAVAcc64(scores[g*nKeys:(g+1)*nKeys], vWidened, wantF16[g*hd:(g+1)*hd], acc1, 1, nKeys, hd, headOff, rowStride)
+				}
+				MatmulAVAcc64Group(scores, vF32, gotF32, accG, G, nKeys, hd, headOff, rowStride)
+				MatmulAVAcc64GroupF16(scores, vH, gotF16, accG, G, nKeys, hd, headOff, rowStride)
+				for i := range wantF32 {
+					if math.Float32bits(gotF32[i]) != math.Float32bits(wantF32[i]) {
+						t.Fatalf("F32 G=%d hd=%d nKeys=%d i=%d: got %08x want %08x", G, hd, nKeys, i, math.Float32bits(gotF32[i]), math.Float32bits(wantF32[i]))
+					}
+					if math.Float32bits(gotF16[i]) != math.Float32bits(wantF16[i]) {
+						t.Fatalf("F16 G=%d hd=%d nKeys=%d i=%d: got %08x want %08x", G, hd, nKeys, i, math.Float32bits(gotF16[i]), math.Float32bits(wantF16[i]))
+					}
+				}
 			}
 		}
 	}

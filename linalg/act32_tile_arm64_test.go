@@ -144,3 +144,94 @@ func TestQ4KRowConsts_matchesGo(t *testing.T) {
 		}
 	}
 }
+
+// TestQ5KRowConsts_matchesGo asserts that q5kRowConstsNEON produces the exact products dotQ5KGo forms across 176-byte Q5_K blocks.
+func TestQ5KRowConsts_matchesGo(t *testing.T) {
+	r := rand.New(rand.NewPCG(87, 88))
+	const nSB = 64
+	for range 200 {
+		row := make([]byte, nSB*q5kBlockB)
+		for i := range row {
+			row[i] = byte(r.Uint32())
+		}
+		for b := range nSB {
+			row[b*q5kBlockB+1] &^= 0x40
+			row[b*q5kBlockB+3] &^= 0x40
+		}
+		got := make([]float32, 16*nSB)
+		q5kRowConstsNEON(&row[0], &got[0], nSB)
+		for b := range nSB {
+			blk := row[b*q5kBlockB:]
+			d, dmin := half.ToF32(u16le(blk[0:])), half.ToF32(u16le(blk[2:]))
+			for j := range 8 {
+				sc, mn := q4kScaleMin(j, blk[4:16])
+				if w := d * float32(sc); math.Float32bits(got[16*b+j]) != math.Float32bits(w) {
+					t.Fatalf("block %d scale %d: %v, want %v", b, j, got[16*b+j], w)
+				}
+				if w := dmin * float32(mn); math.Float32bits(got[16*b+8+j]) != math.Float32bits(w) {
+					t.Fatalf("block %d min %d: %v, want %v", b, j, got[16*b+8+j], w)
+				}
+			}
+		}
+	}
+}
+
+// TestQ56KTile_matmulBitIdentical asserts that matmulQ5K and matmulQ6K equal dotQ5KGo and dotQ6KGo bit for bit on every output,
+// for M below, at and past the tile and panel boundaries, odd and even N, K past q4kDotChunk, and random and saturated blocks.
+func TestQ56KTile_matmulBitIdentical(t *testing.T) {
+	if !cpufeat.HasDotProd {
+		t.Skip("no DotProd: every row runs the Go oracle here")
+	}
+	r := rand.New(rand.NewPCG(89, 90))
+	for _, nSB := range []int{1, 3, 12, 33} {
+		for _, N := range []int{1, 2, 7, 16} {
+			for _, M := range tileMs {
+				K := nSB * qkK
+				nG := K / q4kGroup
+				a := tileActs(r, M, K)
+				aq, aS, sums := make([]int8, M*K), make([]float32, M*nG), make([]int32, M*nG)
+				QuantizeActivationsGroupedInto(aq, aS, a, M, K, q4kGroup)
+				q4kActSums(aq, sums, M, K)
+				rb5, rb6 := Q5KRowBytes(K), Q6KRowBytes(K)
+				for _, sat := range []bool{false, true} {
+					raw5 := q5kTestRows(r, N, K, sat)
+					for _, workers := range []int{1, 3} {
+						var ws Workspace
+						ws.SetWorkers(workers)
+						ws.SetThreshold(0)
+						got := make([]float32, M*N)
+						matmulQ5K(&ws, a, raw5, got, M, K, N)
+						for m := range M {
+							for n := range N {
+								want := dotQ5KGo(raw5[n*rb5:(n+1)*rb5], aq[m*K:(m+1)*K], aS[m*nG:(m+1)*nG], sums[m*nG:(m+1)*nG], K)
+								if math.Float32bits(got[m*N+n]) != math.Float32bits(want) {
+									t.Fatalf("Q5K K=%d N=%d M=%d sat=%v workers=%d m=%d n=%d: %v (%#x), oracle %v (%#x)",
+										K, N, M, sat, workers, m, n, got[m*N+n], math.Float32bits(got[m*N+n]), want, math.Float32bits(want))
+								}
+							}
+						}
+					}
+				}
+				for _, sat := range []int{0, 1, 2} {
+					raw6 := q6kTestRows(r, N, K, sat)
+					for _, workers := range []int{1, 3} {
+						var ws Workspace
+						ws.SetWorkers(workers)
+						ws.SetThreshold(0)
+						got := make([]float32, M*N)
+						matmulQ6K(&ws, a, raw6, got, M, K, N)
+						for m := range M {
+							for n := range N {
+								want := dotQ6KGo(raw6[n*rb6:(n+1)*rb6], aq[m*K:(m+1)*K], aS[m*nG:(m+1)*nG], K)
+								if math.Float32bits(got[m*N+n]) != math.Float32bits(want) {
+									t.Fatalf("Q6K K=%d N=%d M=%d sat=%d workers=%d m=%d n=%d: %v (%#x), oracle %v (%#x)",
+										K, N, M, sat, workers, m, n, got[m*N+n], math.Float32bits(got[m*N+n]), want, math.Float32bits(want))
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

@@ -97,6 +97,70 @@ func kquantAdapters() []kernreg.Adapter {
 				return out
 			},
 		},
+		{
+			Symbol: "q5kDot4RowsSDOT", Needs: func() bool { return cpufeat.HasDotProd },
+			Lengths: upTo(1, 9, 16, 17, 32, 33),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				w := kernreg.Put(p, "w", q5kFiniteRow(4*nSB))
+				aq := kernreg.Put(p, "aq", seqI8(nSB*qkK, 2))
+				aS := kernreg.Put(p, "aS", seqF32(8*nSB, 3))
+				sums := kernreg.Put(p, "sums", seqI32(8*nSB, 4))
+				out := kernreg.Put(p, "out", make([]float32, 4))
+				q5kDot4RowsSDOT(ptr(w), nSB*q5kBlockB, ptr(aq), ptr(aS), ptr(sums), ptr(out), nSB)
+				return out
+			},
+		},
+		{
+			Symbol: "q6kDot4RowsSDOT", Needs: func() bool { return cpufeat.HasDotProd },
+			Lengths: upTo(1, 9, 16, 17, 32, 33),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				w := kernreg.Put(p, "w", q6kFiniteRow(4*nSB))
+				aq := kernreg.Put(p, "aq", seqI8(nSB*qkK, 2))
+				aS := kernreg.Put(p, "aS", seqF32(8*nSB, 3))
+				out := kernreg.Put(p, "out", make([]float32, 4))
+				q6kDot4RowsSDOT(ptr(w), nSB*q6kBlockB, ptr(aq), ptr(aS), ptr(out), nSB)
+				return out
+			},
+		},
+		{
+			Symbol:  "q5kRowConstsNEON",
+			Lengths: upTo(1, 9, 16, 17, 32),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				row := kernreg.Put(p, "row", q5kFiniteRow(nSB))
+				out := kernreg.Put(p, "out", make([]float32, 16*nSB))
+				q5kRowConstsNEON(ptr(row), ptr(out), nSB)
+				return out
+			},
+		},
+		{
+			Symbol: "q5kTile4x2SDOT", Needs: func() bool { return cpufeat.HasDotProd },
+			Lengths: upTo(1, 9, 16, 17, 32),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				w0 := kernreg.Put(p, "w0", seqBytes(nSB*q5kBlockB, 1))
+				w1 := kernreg.Put(p, "w1", seqBytes(nSB*q5kBlockB, 2))
+				aq := kernreg.Put(p, "aq", seqI8(4*nSB*qkK, 3))
+				aS := kernreg.Put(p, "aS", seqF32(32*nSB, 4))
+				sumf := kernreg.Put(p, "sumf", seqF32(32*nSB, 5))
+				c0 := kernreg.Put(p, "c0", seqF32(16*nSB, 6))
+				c1 := kernreg.Put(p, "c1", seqF32(16*nSB, 7))
+				acc := kernreg.Put(p, "acc", make([]float32, 8))
+				q5kTile4x2SDOT(ptr(w0), ptr(w1), ptr(aq), ptr(aS), ptr(sumf), ptr(c0), ptr(c1), ptr(acc), nSB)
+				return acc
+			},
+		},
+		{
+			Symbol: "q6kTile4x2SDOT", Needs: func() bool { return cpufeat.HasDotProd },
+			Lengths: upTo(1, 9, 16, 17, 32, 33),
+			Call: func(p *kernreg.Placer, nSB int) any {
+				w0 := kernreg.Put(p, "w0", q6kFiniteRow(nSB))
+				w1 := kernreg.Put(p, "w1", q6kFiniteRow(nSB))
+				aq := kernreg.Put(p, "aq", seqI8(4*nSB*qkK, 3))
+				aS := kernreg.Put(p, "aS", seqF32(32*nSB, 4))
+				acc := kernreg.Put(p, "acc", make([]float32, 8))
+				q6kTile4x2SDOT(ptr(w0), ptr(w1), ptr(aq), ptr(aS), ptr(acc), nSB)
+				return acc
+			},
+		},
 	}
 }
 
@@ -115,6 +179,25 @@ func q4kFiniteRow(nSB int) []byte {
 	for b := range nSB {
 		row[b*q4kBlockB+1] &^= 0x40
 		row[b*q4kBlockB+3] &^= 0x40
+	}
+	return row
+}
+
+// q5kFiniteRow is seqBytes' pattern as nSB Q5_K super-blocks whose d and dmin are finite half floats.
+func q5kFiniteRow(nSB int) []byte {
+	row := seqBytes(nSB*q5kBlockB, 1)
+	for b := range nSB {
+		row[b*q5kBlockB+1] &^= 0x40
+		row[b*q5kBlockB+3] &^= 0x40
+	}
+	return row
+}
+
+// q6kFiniteRow is seqBytes' pattern as nSB Q6_K super-blocks whose d (+208..+210) is a finite half float.
+func q6kFiniteRow(nSB int) []byte {
+	row := seqBytes(nSB*q6kBlockB, 1)
+	for b := range nSB {
+		row[b*q6kBlockB+209] &^= 0x40
 	}
 	return row
 }

@@ -7,6 +7,7 @@ func attnAdapters() []kernreg.Adapter {
 	av8 := avShapes(8)
 	qk16 := qkShapes(3)
 	qk8 := qkShapes(4)
+	qk4 := qkShapes(4)
 	const g = 6
 	avCall := func(s avShape, p *kernreg.Placer, f16 bool) any {
 		scores := kernreg.Put(p, "scores["+s.String()+"]", seqF32(s.nKeys, 1))
@@ -90,6 +91,81 @@ func attnAdapters() []kernreg.Adapter {
 				rows := kernreg.Put(p, "rows["+s.String()+"]", seqF32(rowsLen(nk, k, s.stride), 2))
 				dst := kernreg.Put(p, "dst", make([]float32, rowsLen(g, nk, nk)))
 				qkAcc64NEON8G6(ptr(q), 4*k, ptr(rows), 4*s.stride, s.k4, s.blocks, ptr(dst), 4*nk)
+				return dst
+			},
+		},
+		{
+			Symbol: "avAcc64NEON8G6F16", Lengths: shapeIndices(len(av8)),
+			Call: func(p *kernreg.Placer, i int) any {
+				s := av8[i]
+				scores := kernreg.Put(p, "scores["+s.String()+"]", seqF32(rowsLen(6, s.nKeys, s.nKeys), 1))
+				vals := kernreg.Put(p, "vals["+s.String()+"]", seqF16(rowsLen(s.nKeys, 8, s.stride), 2))
+				dstStride := 8 + i%3
+				dst := kernreg.Put(p, "dst", make([]float32, rowsLen(6, 8, dstStride)))
+				avAcc64NEON8G6F16(ptr(scores), 4*s.nKeys, ptr(vals), s.nKeys, 2*s.stride, ptr(dst), 4*dstStride)
+				return dst
+			},
+		},
+		{
+			Symbol: "qkAcc64NEON8G6F16", Lengths: shapeIndices(len(qk8)),
+			Call: func(p *kernreg.Placer, i int) any {
+				s := qk8[i]
+				k := 4 * s.k4
+				nk := 8 * s.blocks
+				q := kernreg.Put(p, "q["+s.String()+"]", seqF32(rowsLen(6, k, k), 1))
+				rows := kernreg.Put(p, "rows["+s.String()+"]", seqF16(rowsLen(nk, k, s.stride), 2))
+				dst := kernreg.Put(p, "dst", make([]float32, rowsLen(6, nk, nk)))
+				qkAcc64NEON8G6F16(ptr(q), 4*k, ptr(rows), 2*s.stride, s.k4, s.blocks, ptr(dst), 4*nk)
+				return dst
+			},
+		},
+		{
+			Symbol: "avAcc64NEON8G7", Lengths: shapeIndices(len(av8)),
+			Call: func(p *kernreg.Placer, i int) any {
+				s := av8[i]
+				scores := kernreg.Put(p, "scores["+s.String()+"]", seqF32(rowsLen(7, s.nKeys, s.nKeys), 1))
+				vals := kernreg.Put(p, "vals["+s.String()+"]", seqF32(rowsLen(s.nKeys, 8, s.stride), 2))
+				dstStride := 8 + i%3
+				dst := kernreg.Put(p, "dst", make([]float32, rowsLen(7, 8, dstStride)))
+				avAcc64NEON8G7(ptr(scores), 4*s.nKeys, ptr(vals), s.nKeys, 4*s.stride, ptr(dst), 4*dstStride)
+				return dst
+			},
+		},
+		{
+			Symbol: "avAcc64NEON8G7F16", Lengths: shapeIndices(len(av8)),
+			Call: func(p *kernreg.Placer, i int) any {
+				s := av8[i]
+				scores := kernreg.Put(p, "scores["+s.String()+"]", seqF32(rowsLen(7, s.nKeys, s.nKeys), 1))
+				vals := kernreg.Put(p, "vals["+s.String()+"]", seqF16(rowsLen(s.nKeys, 8, s.stride), 2))
+				dstStride := 8 + i%3
+				dst := kernreg.Put(p, "dst", make([]float32, rowsLen(7, 8, dstStride)))
+				avAcc64NEON8G7F16(ptr(scores), 4*s.nKeys, ptr(vals), s.nKeys, 2*s.stride, ptr(dst), 4*dstStride)
+				return dst
+			},
+		},
+		{
+			Symbol: "qkAcc64NEON4G7", Lengths: shapeIndices(len(qk4)),
+			Call: func(p *kernreg.Placer, i int) any {
+				s := qk4[i]
+				k := 4 * s.k4
+				nk := 4 * s.blocks
+				q := kernreg.Put(p, "q["+s.String()+"]", seqF32(rowsLen(7, k, k), 1))
+				rows := kernreg.Put(p, "rows["+s.String()+"]", seqF32(rowsLen(nk, k, s.stride), 2))
+				dst := kernreg.Put(p, "dst", make([]float32, rowsLen(7, nk, nk)))
+				qkAcc64NEON4G7(ptr(q), 4*k, ptr(rows), 4*s.stride, s.k4, s.blocks, ptr(dst), 4*nk)
+				return dst
+			},
+		},
+		{
+			Symbol: "qkAcc64NEON4G7F16", Lengths: shapeIndices(len(qk4)),
+			Call: func(p *kernreg.Placer, i int) any {
+				s := qk4[i]
+				k := 4 * s.k4
+				nk := 4 * s.blocks
+				q := kernreg.Put(p, "q["+s.String()+"]", seqF32(rowsLen(7, k, k), 1))
+				rows := kernreg.Put(p, "rows["+s.String()+"]", seqF16(rowsLen(nk, k, s.stride), 2))
+				dst := kernreg.Put(p, "dst", make([]float32, rowsLen(7, nk, nk)))
+				qkAcc64NEON4G7F16(ptr(q), 4*k, ptr(rows), 2*s.stride, s.k4, s.blocks, ptr(dst), 4*nk)
 				return dst
 			},
 		},

@@ -29,6 +29,22 @@ func BenchmarkKQuantDecodeDots(b *testing.B) {
 				matmulQ4K(ws, a, raw, dst, 1, K, sh.N)
 			}
 		})
+		raw5 := q5kTestRows(r, sh.N, K, false)
+		b.Run("q5k/"+sh.name, func(b *testing.B) {
+			ws := serialWS()
+			b.SetBytes(int64(len(raw5)))
+			for b.Loop() {
+				matmulQ5K(ws, a, raw5, dst, 1, K, sh.N)
+			}
+		})
+		raw6 := q6kTestRows(r, sh.N, K, 0)
+		b.Run("q6k/"+sh.name, func(b *testing.B) {
+			ws := serialWS()
+			b.SetBytes(int64(len(raw6)))
+			for b.Loop() {
+				matmulQ6K(ws, a, raw6, dst, 1, K, sh.N)
+			}
+		})
 		bQ, bS := make([]int8, sh.N*K), make([]float32, sh.N)
 		for i := range bQ {
 			bQ[i] = int8(r.IntN(255) - 127)

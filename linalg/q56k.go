@@ -25,8 +25,9 @@ import (
 // two scales, so each group's dot is the integer Σ_s sc_s · Σ (q−32)·aq over its two halves, exact
 // in int32, and then aS_g · d · that.
 //
-// The arch kernels are on amd64 (AVX2 + F16C, q56k_amd64.s); elsewhere the Go oracle runs, which is
-// far slower than the int8 kinds (KQuantNative).
+// The arch kernels are on amd64 (AVX2 + F16C, q56k_amd64.s and kq_tile_amd64.s) and arm64 (NEON + DotProd,
+// q56k_arm64.s, q56k_dot4_arm64.s and act32_tile_arm64.s); elsewhere the Go oracle runs, which is far slower
+// than the int8 kinds (KQuantNative).
 
 // q5kBlockB is a Q5_K super-block's size in bytes.
 const q5kBlockB = 176
@@ -278,24 +279,30 @@ func matmulQ5K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 	}
 	aq, aS, nG := quantizeActGrouped(ws, q4kGroup, a, M, K)
 	sums := ws.int32Buf(M * nG)
-	actRows(ws, M, K, func(m0, m1 int) { q4kActSumsRows(aq, sums, K, m0, m1) })
+	if M < 2 || int64(M)*int64(K) < quantRowsParallelMinElems {
+		q4kActSumsRows(aq, sums, K, 0, M)
+	} else {
+		actRows(ws, M, K, func(m0, m1 int) { q4kActSumsRows(aq, sums, K, m0, m1) })
+	}
 	asumf := ws.q4kSumBuf(M * nG)
-	for i := range asumf {
+	mt := act32TileRows(M, K)
+	for i := mt * nG; i < len(asumf); i++ {
 		asumf[i] = aS[i] * float32(sums[i])
 	}
-	if mt := kqTileRows(M, K); mt > 0 {
-		matmulQ5KTiled(ws, aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt)
+	if xt := kqTileRows(M, K); mt == 0 && xt > 0 {
+		matmulQ5KTiled(ws, aq, aS, sums, asumf, raw, dst, M, K, N, nG, xt)
 		return
 	}
-	rb := Q5KRowBytes(K)
-	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
-		for n := n0; n < n1; n++ {
-			row := raw[n*rb : (n+1)*rb]
-			for m := range M {
-				g := m * nG
-				dst[m*N+n] = dotQ5K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
-			}
-		}
+	if mt > 0 {
+		act32Interleave(ws, aq, aS, M, K, nG)
+		q4kTileSums(sums, asumf, M, K, nG)
+	}
+	if M*N*K < ws.thr() || N < 2 {
+		kquantSpan(kqQ5K, raw, aq, aS, sums, asumf, dst, M, K, N, nG, mt, 0, N)
+		return
+	}
+	ws.parallel(N, func(n0, n1 int) {
+		kquantSpan(kqQ5K, raw, aq, aS, sums, asumf, dst, M, K, N, nG, mt, n0, n1)
 	})
 }
 
@@ -306,18 +313,161 @@ func matmulQ6K(ws *Workspace, a []float32, raw []byte, dst []float32, M, K, N in
 		ws = new(Workspace)
 	}
 	aq, aS, nG := quantizeActGrouped(ws, q4kGroup, a, M, K)
-	if mt := kqTileRows(M, K); mt > 0 {
-		matmulQ6KTiled(ws, aq, aS, raw, dst, M, K, N, nG, mt)
+	mt := act32TileRows(M, K)
+	if xt := kqTileRows(M, K); mt == 0 && xt > 0 {
+		matmulQ6KTiled(ws, aq, aS, raw, dst, M, K, N, nG, xt)
 		return
 	}
-	rb := Q6KRowBytes(K)
-	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
-		for n := n0; n < n1; n++ {
+	if mt > 0 {
+		act32Interleave(ws, aq, aS, M, K, nG)
+	}
+	if M*N*K < ws.thr() || N < 2 {
+		kquantSpan(kqQ6K, raw, aq, aS, nil, nil, dst, M, K, N, nG, mt, 0, N)
+		return
+	}
+	ws.parallel(N, func(n0, n1 int) {
+		kquantSpan(kqQ6K, raw, aq, aS, nil, nil, dst, M, K, N, nG, mt, n0, n1)
+	})
+}
+
+type kquantOp struct {
+	Raw  []byte
+	Dst  []float32
+	N    int
+	Kind uint8
+}
+
+// kquantSpan computes output columns [n0, n1) of one Q4_K, Q5_K or Q6_K op on activations prepared once for the batch.
+func kquantSpan(kind uint8, raw []byte, aq []int8, aS []float32, sums []int32, asumf []float32, dst []float32, M, K, N, nG, mt, n0, n1 int) {
+	switch kind {
+	case kqQ4K:
+		if mt > 0 {
+			q4kTileSpan(raw, aq, aS, asumf, dst, M, K, N, nG, n0, n1)
+		}
+		rb := Q4KRowBytes(K)
+		for n := n0; n < n1 && mt < M; n++ {
+			if k := q4kDot4Cols(raw, aq, aS, sums, dst, mt, M, K, N, nG, n, n1); k > 0 {
+				n += k - 1
+				continue
+			}
 			row := raw[n*rb : (n+1)*rb]
-			for m := range M {
+			for m := mt; m < M; m++ {
+				g := m * nG
+				dst[m*N+n] = dotQ4K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
+			}
+		}
+	case kqQ5K:
+		if mt > 0 {
+			q5kTileSpan(raw, aq, aS, asumf, dst, M, K, N, nG, n0, n1)
+		}
+		rb := Q5KRowBytes(K)
+		for n := n0; n < n1 && mt < M; n++ {
+			if k := q5kDot4Cols(raw, aq, aS, sums, dst, mt, M, K, N, nG, n, n1); k > 0 {
+				n += k - 1
+				continue
+			}
+			row := raw[n*rb : (n+1)*rb]
+			for m := mt; m < M; m++ {
+				g := m * nG
+				dst[m*N+n] = dotQ5K(row, aq[m*K:m*K+K], aS[g:g+nG], sums[g:g+nG], asumf[g:g+nG], K)
+			}
+		}
+	default:
+		if mt > 0 {
+			q6kTileSpan(raw, aq, aS, dst, M, K, N, nG, n0, n1)
+		}
+		rb := Q6KRowBytes(K)
+		for n := n0; n < n1 && mt < M; n++ {
+			if k := q6kDot4Cols(raw, aq, aS, dst, mt, M, K, N, nG, n, n1); k > 0 {
+				n += k - 1
+				continue
+			}
+			row := raw[n*rb : (n+1)*rb]
+			for m := mt; m < M; m++ {
 				g := m * nG
 				dst[m*N+n] = dotQ6K(row, aq[m*K:m*K+K], aS[g:g+nG], K)
 			}
+		}
+	}
+}
+
+// matmulKQuantBatch runs several Q4_K, Q5_K and/or Q6_K matmuls sharing one activation under a single per-32
+// quantization, a single activation-sum pass (when any op is Q4_K or Q5_K), a single tile interleave, and one
+// parallel fan-out across all ops' columns. Bit-identical to calling MatmulBTInto per op.
+func matmulKQuantBatch(ws *Workspace, a []float32, M, K int, ops []kquantOp) {
+	shape.RequireLen("matmulKQuantBatch", "a", len(a), shape.Mul(M, K))
+	totalN := 0
+	needSums := false
+	for _, op := range ops {
+		shape.RequireLen("matmulKQuantBatch", "dst", len(op.Dst), shape.Mul(M, op.N))
+		totalN += op.N
+		if op.Kind == kqQ4K || op.Kind == kqQ5K {
+			needSums = true
+		}
+	}
+	if M == 0 || totalN == 0 {
+		return
+	}
+	if ws == nil {
+		ws = new(Workspace)
+	}
+	aq, aS, nG := quantizeActGrouped(ws, q4kGroup, a, M, K)
+	mt := act32TileRows(M, K)
+	var sums []int32
+	var asumf []float32
+	if needSums {
+		sums = ws.int32Buf(M * nG)
+		if M < 2 || int64(M)*int64(K) < quantRowsParallelMinElems {
+			q4kActSumsRows(aq, sums, K, 0, M)
+		} else {
+			actRows(ws, M, K, func(m0, m1 int) { q4kActSumsRows(aq, sums, K, m0, m1) })
+		}
+		asumf = ws.q4kSumBuf(M * nG)
+		for i := mt * nG; i < len(asumf); i++ {
+			asumf[i] = aS[i] * float32(sums[i])
+		}
+	}
+	xt := kqTileRows(M, K)
+	if mt == 0 && xt > 0 {
+		kqInterleave4(ws, aq, K, xt)
+		if M*totalN*K < ws.thr() || totalN < 2 {
+			for _, op := range ops {
+				kqTiledSpan(op.Kind, aq, aS, sums, asumf, op.Raw, op.Dst, M, K, op.N, nG, xt, 0, op.N)
+			}
+			return
+		}
+		ws.parallel(totalN, func(g0, g1 int) {
+			base := 0
+			for _, op := range ops {
+				lo, hi := max(g0, base), min(g1, base+op.N)
+				if lo < hi {
+					kqTiledSpan(op.Kind, aq, aS, sums, asumf, op.Raw, op.Dst, M, K, op.N, nG, xt, lo-base, hi-base)
+				}
+				base += op.N
+			}
+		})
+		return
+	}
+	if mt > 0 {
+		act32Interleave(ws, aq, aS, M, K, nG)
+		if needSums {
+			q4kTileSums(sums, asumf, M, K, nG)
+		}
+	}
+	if M*totalN*K < ws.thr() || totalN < 2 {
+		for _, op := range ops {
+			kquantSpan(op.Kind, op.Raw, aq, aS, sums, asumf, op.Dst, M, K, op.N, nG, mt, 0, op.N)
+		}
+		return
+	}
+	ws.parallel(totalN, func(g0, g1 int) {
+		base := 0
+		for _, op := range ops {
+			lo, hi := max(g0, base), min(g1, base+op.N)
+			if lo < hi {
+				kquantSpan(op.Kind, op.Raw, aq, aS, sums, asumf, op.Dst, M, K, op.N, nG, mt, lo-base, hi-base)
+			}
+			base += op.N
 		}
 	})
 }

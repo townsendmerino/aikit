@@ -75,3 +75,47 @@ func dotQ6K(row []byte, aq []int8, aS []float32, K int) float32 {
 	}
 	return acc
 }
+
+// q5kDot4RowsSDOT is in q56k_dot4_arm64.s: four Q5_K weight rows, rowBytes apart, against one activation row;
+// out[r] is dotQ5KGo's bits for row r.
+//
+//go:noescape
+func q5kDot4RowsSDOT(w *byte, rowBytes int, aq *int8, aS *float32, sums *int32, out *float32, nSB int)
+
+// q6kDot4RowsSDOT is in q56k_dot4_arm64.s: four Q6_K weight rows, rowBytes apart, against one activation row;
+// out[r] is dotQ6KGo's bits for row r.
+//
+//go:noescape
+func q6kDot4RowsSDOT(w *byte, rowBytes int, aq *int8, aS *float32, out *float32, nSB int)
+
+// q5kDot4Cols computes columns n..n+3 of the one-row Q5_K dots for activation rows [m0, M), four weight rows a call,
+// and returns 4; it returns 0 without DotProd or with fewer than four columns left before n1.
+func q5kDot4Cols(raw []byte, aq []int8, aS []float32, sums []int32, dst []float32, m0, M, K, N, nG, n, n1 int) int {
+	if !cpufeat.HasDotProd || K < qkK || n+4 > n1 {
+		return 0
+	}
+	rb := Q5KRowBytes(K)
+	var out [4]float32
+	for m := m0; m < M; m++ {
+		g := m * nG
+		q5kDot4RowsSDOT(&raw[n*rb], rb, &aq[m*K], &aS[g], &sums[g], &out[0], K/qkK)
+		copy(dst[m*N+n:m*N+n+4], out[:])
+	}
+	return 4
+}
+
+// q6kDot4Cols computes columns n..n+3 of the one-row Q6_K dots for activation rows [m0, M), four weight rows a call,
+// and returns 4; it returns 0 without DotProd or with fewer than four columns left before n1.
+func q6kDot4Cols(raw []byte, aq []int8, aS []float32, dst []float32, m0, M, K, N, nG, n, n1 int) int {
+	if !cpufeat.HasDotProd || K < qkK || n+4 > n1 {
+		return 0
+	}
+	rb := Q6KRowBytes(K)
+	var out [4]float32
+	for m := m0; m < M; m++ {
+		g := m * nG
+		q6kDot4RowsSDOT(&raw[n*rb], rb, &aq[m*K], &aS[g], &out[0], K/qkK)
+		copy(dst[m*N+n:m*N+n+4], out[:])
+	}
+	return 4
+}
