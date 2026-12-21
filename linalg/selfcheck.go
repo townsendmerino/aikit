@@ -54,6 +54,9 @@ var (
 	scDotW4A8 = dotW4A8
 	scQuant   = quantizeRowInt8Core
 	scDotQ8_0 = dotQ8_0
+	scDotQ4K  = dotQ4K
+	scDotQ5K  = dotQ5K
+	scDotQ6K  = dotQ6K
 )
 
 // SelfCheck runs the checks once, or until repair has no tier left to turn off. See the package comment above for what it compares.
@@ -81,7 +84,16 @@ func SelfCheck(repair bool) SelfCheckReport {
 
 func runSelfChecks() []Mismatch {
 	var out []Mismatch
-	for _, c := range []func() *Mismatch{checkDotI8, checkDotW4A8, checkDotW4A8Centering, checkQuantizeRowInt8, checkDotQ8_0} {
+	for _, c := range []func() *Mismatch{
+		checkDotI8,
+		checkDotW4A8,
+		checkDotW4A8Centering,
+		checkQuantizeRowInt8,
+		checkDotQ8_0,
+		checkDotQ4K,
+		checkDotQ5K,
+		checkDotQ6K,
+	} {
 		if m := c(); m != nil {
 			out = append(out, *m)
 		}
@@ -304,6 +316,110 @@ func checkDotQ8_0() *Mismatch {
 	check("edge-128", row, aq, aS, 3*q8_0BlockElems)
 	if bad > 0 {
 		return &Mismatch{Kernel: "dotQ8_0", Observed: float64(bad), Allowed: 0, Detail: first}
+	}
+	return nil
+}
+
+// checkDotQ4K, checkDotQ5K and checkDotQ6K hold the dispatched K-quant dots to TestQ4K_kernelMatchesGo /
+// TestQ56K_kernelMatchesGo's 1e-6 relative bound across random and saturated super-blocks.
+func checkDotQ4K() *Mismatch {
+	return checkKQuantDot("dotQ4K", 401, q4kBlockB, func(blk []byte, sat bool) {
+		if sat {
+			for i := 4; i < len(blk); i++ {
+				blk[i] = 0xFF
+			}
+		}
+	}, func(row []byte, aq []int8, aS []float32, sums []int32, asumf []float32, K int) (float32, float32) {
+		return scDotQ4K(row, aq, aS, sums, asumf, K), dotQ4KGo(row, aq, aS, sums, K)
+	})
+}
+
+func checkDotQ5K() *Mismatch {
+	return checkKQuantDot("dotQ5K", 501, q5kBlockB, func(blk []byte, sat bool) {
+		if sat {
+			for i := 4; i < len(blk); i++ {
+				blk[i] = 0xFF
+			}
+		}
+	}, func(row []byte, aq []int8, aS []float32, sums []int32, asumf []float32, K int) (float32, float32) {
+		return scDotQ5K(row, aq, aS, sums, asumf, K), dotQ5KGo(row, aq, aS, sums, K)
+	})
+}
+
+func checkDotQ6K() *Mismatch {
+	return checkKQuantDot("dotQ6K", 601, q6kBlockB, func(blk []byte, sat bool) {
+		if sat {
+			for i := range 192 {
+				blk[i] = 0xFF
+			}
+			for i := 192; i < 208; i++ {
+				blk[i] = 0x7F
+			}
+		}
+	}, func(row []byte, aq []int8, aS []float32, _ []int32, _ []float32, K int) (float32, float32) {
+		return scDotQ6K(row, aq, aS, K), dotQ6KGo(row, aq, aS, K)
+	})
+}
+
+func checkKQuantDot(
+	name string,
+	seed int64,
+	blockB int,
+	saturate func(blk []byte, sat bool),
+	eval func(row []byte, aq []int8, aS []float32, sums []int32, asumf []float32, K int) (got, want float32),
+) *Mismatch {
+	rng := rand.New(rand.NewSource(seed))
+	worst, detail := 0.0, ""
+	for _, nSB := range []int{1, 2, 3, 9} {
+		for _, sat := range []bool{false, true} {
+			K := nSB * qkK
+			nG := K / q4kGroup
+			row := make([]byte, nSB*blockB)
+			for b := range nSB {
+				blk := row[b*blockB : (b+1)*blockB]
+				for i := range blk {
+					blk[i] = byte(rng.Intn(256))
+				}
+				if blockB == q6kBlockB {
+					h := uint16(9+rng.Intn(7))<<10 | uint16(rng.Intn(1024))
+					blk[208], blk[209] = byte(h), byte(h>>8)
+				} else {
+					for _, off := range []int{0, 2} {
+						h := uint16(9+rng.Intn(7))<<10 | uint16(rng.Intn(1024))
+						blk[off], blk[off+1] = byte(h), byte(h>>8)
+					}
+				}
+				saturate(blk, sat)
+			}
+			aq := make([]int8, K)
+			aS := make([]float32, nG)
+			for i := range aq {
+				aq[i] = int8(rng.Intn(255) - 127)
+				if sat {
+					aq[i] = -127
+				}
+			}
+			for g := range aS {
+				aS[g] = float32(rng.NormFloat64())
+			}
+			sums := make([]int32, nG)
+			q4kActSums(aq, sums, 1, K)
+			asumf := make([]float32, nG)
+			for g := range asumf {
+				asumf[g] = aS[g] * float32(sums[g])
+			}
+			got, want := eval(row, aq, aS, sums, asumf, K)
+			rel := math.Abs(float64(got)-float64(want)) / math.Max(math.Abs(float64(want)), 1e-30)
+			if math.IsNaN(rel) {
+				rel = math.Inf(1)
+			}
+			if rel > worst {
+				worst, detail = rel, fmt.Sprintf("nSB=%d sat=%v: dispatched %v, ref %v", nSB, sat, got, want)
+			}
+		}
+	}
+	if worst > 1e-6 {
+		return &Mismatch{Kernel: name, Observed: worst, Allowed: 1e-6, Detail: detail}
 	}
 	return nil
 }

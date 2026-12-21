@@ -16,7 +16,16 @@ import (
 func q4kRowConstsNEON(row *byte, out *float32, nSB int)
 
 //go:noescape
+func q5kRowConstsNEON(row *byte, out *float32, nSB int)
+
+//go:noescape
 func q4kTile4x2SDOT(w0, w1 *byte, aq *int8, aS, sumf, c0, c1, acc *float32, nSB int)
+
+//go:noescape
+func q5kTile4x2SDOT(w0, w1 *byte, aq *int8, aS, sumf, c0, c1, acc *float32, nSB int)
+
+//go:noescape
+func q6kTile4x2SDOT(w0, w1 *byte, aq *int8, aS, acc *float32, nSB int)
 
 //go:noescape
 func i8Tile4x2SDOT(w0, w1, aq *int8, aS, acc *float32, nG int)
@@ -100,6 +109,58 @@ func q4kTileSpan(raw []byte, aq []int8, aS, sumf, dst []float32, M, K, N, nG, n0
 					q4kTile4x2SDOT(&w0[b*q4kBlockB], &w1[b*q4kBlockB], &aq[m*K+4*qkK*b], &aS[s], &sumf[s],
 						&c[0][0], &c[1][0], &acc[(m-m0)/4][0], nb)
 				}
+			}
+			for m := m0; m < m1; m++ {
+				a := &acc[(m-m0)/4]
+				dst[m*N+n], dst[m*N+n2] = a[m&3], a[4+m&3]
+			}
+		}
+	}
+}
+
+// q5kTileSpan computes output columns [n0, n1) of matmulQ5K for the interleaved rows, the first act32TileRows(M, K).
+func q5kTileSpan(raw []byte, aq []int8, aS, sumf, dst []float32, M, K, N, nG, n0, n1 int) {
+	var (
+		c   [2][16 * q4kDotChunk]float32
+		acc [tilePanelRows / 4][8]float32
+	)
+	mt, rb, nSB, panel := act32TileRows(M, K), Q5KRowBytes(K), K/qkK, act32Panel(K)
+	for m0 := 0; m0 < mt; m0 += panel {
+		m1 := min(m0+panel, mt)
+		for n := n0; n < n1; n += 2 {
+			n2 := min(n+1, n1-1)
+			w0, w1 := raw[n*rb:(n+1)*rb], raw[n2*rb:(n2+1)*rb]
+			clear(acc[:])
+			for b := 0; b < nSB; b += q4kDotChunk {
+				nb := min(q4kDotChunk, nSB-b)
+				q5kRowConstsNEON(&w0[b*q5kBlockB], &c[0][0], nb)
+				q5kRowConstsNEON(&w1[b*q5kBlockB], &c[1][0], nb)
+				for m := m0; m < m1; m += 4 {
+					s := m*nG + 4*8*b
+					q5kTile4x2SDOT(&w0[b*q5kBlockB], &w1[b*q5kBlockB], &aq[m*K+4*qkK*b], &aS[s], &sumf[s],
+						&c[0][0], &c[1][0], &acc[(m-m0)/4][0], nb)
+				}
+			}
+			for m := m0; m < m1; m++ {
+				a := &acc[(m-m0)/4]
+				dst[m*N+n], dst[m*N+n2] = a[m&3], a[4+m&3]
+			}
+		}
+	}
+}
+
+// q6kTileSpan computes output columns [n0, n1) of matmulQ6K for the interleaved rows, the first act32TileRows(M, K).
+func q6kTileSpan(raw []byte, aq []int8, aS, dst []float32, M, K, N, nG, n0, n1 int) {
+	var acc [tilePanelRows / 4][8]float32
+	mt, rb, nSB, panel := act32TileRows(M, K), Q6KRowBytes(K), K/qkK, act32Panel(K)
+	for m0 := 0; m0 < mt; m0 += panel {
+		m1 := min(m0+panel, mt)
+		for n := n0; n < n1; n += 2 {
+			n2 := min(n+1, n1-1)
+			w0, w1 := raw[n*rb:(n+1)*rb], raw[n2*rb:(n2+1)*rb]
+			clear(acc[:])
+			for m := m0; m < m1; m += 4 {
+				q6kTile4x2SDOT(&w0[0], &w1[0], &aq[m*K], &aS[m*nG], &acc[(m-m0)/4][0], nSB)
 			}
 			for m := m0; m < m1; m++ {
 				a := &acc[(m-m0)/4]

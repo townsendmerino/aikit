@@ -36,6 +36,44 @@ func batchWeights(t *testing.T, kind string, rows []int, K int) []WeightMat {
 			}
 		case "f32":
 			out[i] = WrapF32(w, N, K)
+		case "q4k":
+			raw := make([]byte, N*Q4KRowBytes(K))
+			for b := range raw {
+				raw[b] = byte(rng.Intn(256))
+			}
+			for b := 0; b < len(raw); b += q4kBlockB {
+				raw[b+1] &^= 0x40
+				raw[b+3] &^= 0x40
+			}
+			var err error
+			if out[i], err = WrapQ4K(raw, N, K); err != nil {
+				t.Fatal(err)
+			}
+		case "q5k":
+			raw := make([]byte, N*Q5KRowBytes(K))
+			for b := range raw {
+				raw[b] = byte(rng.Intn(256))
+			}
+			for b := 0; b < len(raw); b += q5kBlockB {
+				raw[b+1] &^= 0x40
+				raw[b+3] &^= 0x40
+			}
+			var err error
+			if out[i], err = WrapQ5K(raw, N, K); err != nil {
+				t.Fatal(err)
+			}
+		case "q6k":
+			raw := make([]byte, N*Q6KRowBytes(K))
+			for b := range raw {
+				raw[b] = byte(rng.Intn(256))
+			}
+			for b := 0; b < len(raw); b += q6kBlockB {
+				raw[b+209] &^= 0x40
+			}
+			var err error
+			if out[i], err = WrapQ6K(raw, N, K); err != nil {
+				t.Fatal(err)
+			}
 		default:
 			t.Fatalf("unknown kind %q", kind)
 		}
@@ -72,18 +110,23 @@ func TestMatmulBTBatchInto_matchesPerOp(t *testing.T) {
 	const K = 256
 	rows := []int{64, 32, 32} // q‖k‖v-shaped
 	mixed := append(batchWeights(t, "w8a8", rows[:1], K), batchWeights(t, "int4", rows[1:], K)...)
+	mixedKQ := append(append(batchWeights(t, "q4k", []int{65}, K), batchWeights(t, "q5k", []int{33}, K)...), batchWeights(t, "q6k", []int{31}, K)...)
 	cases := map[string][]WeightMat{
 		"w8a8":               batchWeights(t, "w8a8", rows, K),
 		"int4":               batchWeights(t, "int4", rows, K),
 		"int4+repacked":      batchWeights(t, "int4+repacked", rows, K),
 		"int4 repacked-only": batchWeights(t, "int4 repacked-only", rows, K),
+		"q4k":                batchWeights(t, "q4k", rows, K),
+		"q5k":                batchWeights(t, "q5k", rows, K),
+		"q6k":                batchWeights(t, "q6k", rows, K),
+		"mixed q4k+q5k+q6k":  mixedKQ,
 		"q8 (per op)":        batchWeights(t, "q8", rows, K),
 		"f32 (per op)":       batchWeights(t, "f32", rows, K),
 		"mixed (per op)":     mixed,
 	}
 	rng := rand.New(rand.NewSource(5))
 	for name, wms := range cases {
-		for _, M := range []int{1, 3, 5} {
+		for _, M := range []int{1, 3, 4, 5, 33} {
 			for _, thr := range []int{1 << 40, 0} { // serial, then always parallel
 				a := make([]float32, M*K)
 				for i := range a {
@@ -111,7 +154,7 @@ func TestMatmulBTBatchInto_honoursActGroups(t *testing.T) {
 	for i := range a {
 		a[i] = float32(rng.NormFloat64())
 	}
-	for _, kind := range []string{"w8a8", "int4"} {
+	for _, kind := range []string{"w8a8", "int4", "q4k", "q5k", "q6k"} {
 		for _, stamps := range [][]int{{64, 64}, {64, 0}, {32, 128}} {
 			wms := batchWeights(t, kind, []int{32, 32}, K)
 			for i, g := range stamps {
@@ -144,6 +187,9 @@ func TestMatmulBTBatchInto_fusesOnlyWhatShares(t *testing.T) {
 	g64[0] = QuantizeInt4(make([]float32, 16*K), 16, K, 64)
 	stamped := batchWeights(t, "w8a8", []int{16}, K)
 	stamped[0].SetActQuantGroup(64)
+	kq4 := batchWeights(t, "q4k", []int{16}, K)
+	kq5 := batchWeights(t, "q5k", []int{16}, K)
+	kq6 := batchWeights(t, "q6k", []int{16}, K)
 	// Without a repacked layout on this CPU (no DotProd, no AVX2, or a VNNI host) the "repacked-only" weights are
 	// canonical, and canonical int4 fuses at any M.
 	repackedWant := batchPerOp
@@ -165,6 +211,8 @@ func TestMatmulBTBatchInto_fusesOnlyWhatShares(t *testing.T) {
 		{"two K", []*WeightMat{&w8[0], &otherK[0]}, 1, batchPerOp},
 		{"two int4 groups", []*WeightMat{&w4[0], &g64[0]}, 1, batchPerOp},
 		{"two act-group stamps", []*WeightMat{&w8[0], &stamped[0]}, 1, batchPerOp},
+		{"mixed kquants", []*WeightMat{&kq4[0], &kq5[0], &kq6[0]}, 4, batchKQuant},
+		{"kquant and w8a8", []*WeightMat{&kq4[0], &w8[0]}, 1, batchPerOp},
 	} {
 		ops := make([]BatchOp, len(c.ops))
 		for i, w := range c.ops {
@@ -178,7 +226,7 @@ func TestMatmulBTBatchInto_fusesOnlyWhatShares(t *testing.T) {
 
 func TestMatmulBTBatchInto_steadyStateAllocatesNothing(t *testing.T) {
 	const K, M = 256, 1
-	for _, kind := range []string{"w8a8", "int4"} {
+	for _, kind := range []string{"w8a8", "int4", "q4k", "q5k", "q6k"} {
 		wms := batchWeights(t, kind, []int{64, 32, 32}, K)
 		a := make([]float32, M*K)
 		ops := make([]BatchOp, len(wms))
@@ -199,6 +247,11 @@ func TestMatmulBTBatchInto_steadyStateAllocatesNothing(t *testing.T) {
 		for i, op := range ws.batchW4 {
 			if op.W4 != nil || op.Row4 != nil || op.SplitHalf != nil || op.Dst != nil {
 				t.Errorf("%s: batchW4[%d] still holds a weight after the call", kind, i)
+			}
+		}
+		for i, op := range ws.batchKQ {
+			if op.Raw != nil || op.Dst != nil {
+				t.Errorf("%s: batchKQ[%d] still holds a weight after the call", kind, i)
 			}
 		}
 	}

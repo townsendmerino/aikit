@@ -33,11 +33,12 @@ type Workspace struct {
 	// batchQ holds matmulBTW4A8Batch's activation, quantized once for every op (R-14), apart from the scratch the
 	// kernels draw on.
 	batchQ ActQ
-	// batchW8, batchW4 and batchQ8_0 are MatmulBTBatchInto's per-op descriptors, rebuilt from the WeightMats on every call and
-	// cleared after it, so a steady-state batch allocates nothing and the workspace keeps no weight alive.
+	// batchW8, batchW4, batchQ8_0 and batchKQ are MatmulBTBatchInto's per-op descriptors, rebuilt from the WeightMats on every
+	// call and cleared after it, so a steady-state batch allocates nothing and the workspace keeps no weight alive.
 	batchW8   []w8a8Op
 	batchW4   []w4a8Op
 	batchQ8_0 []q8_0Op
+	batchKQ   []kquantOp
 	// q4kSum is the Q4_K matmul's per-group aS·Σaq (q4k.go): its own buffer, since f32
 	// holds that call's activation scales.
 	q4kSum       []float32

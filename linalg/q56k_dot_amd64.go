@@ -28,3 +28,11 @@ func dotQ6K(row []byte, aq []int8, aS []float32, K int) float32 {
 	}
 	return dotQ6KGo(row, aq, aS, K)
 }
+
+func q5kDot4Cols(raw []byte, aq []int8, aS []float32, sums []int32, dst []float32, m0, M, K, N, nG, n, n1 int) int {
+	return 0
+}
+
+func q6kDot4Cols(raw []byte, aq []int8, aS []float32, dst []float32, m0, M, K, N, nG, n, n1 int) int {
+	return 0
+}
