@@ -374,11 +374,14 @@ func matmulW8A8Grouped(ws *Workspace, g int, a []float32, bQ []int8, bScales, ds
 	if act32TileRows(M, K) > 0 {
 		act32Interleave(ws, aq, aS, M, K, nG)
 	}
-	span := func(n0, n1 int) {
-		w8a8GroupedSpan(aq, aS, bQ, bScales, dst, M, K, N, nG, n0, n1)
+	if M*N*K < ws.thr() || N < 2 {
+		w8a8GroupedSpan(aq, aS, bQ, bScales, dst, M, K, N, nG, 0, N)
+		return
 	}
 	// The workspace's own fan-out and threshold, as the per-row W8A8 path uses.
-	parallelFor(ws, M*N*K, N, span)
+	ws.parallel(N, func(n0, n1 int) {
+		w8a8GroupedSpan(aq, aS, bQ, bScales, dst, M, K, N, nG, n0, n1)
+	})
 }
 
 // matmulW8A8GroupedBatch is matmulBTW8A8Batch with per-group activation scales: quantizes activations
@@ -397,7 +400,13 @@ func matmulW8A8GroupedBatch(ws *Workspace, g int, a []float32, ops []w8a8Op, M, 
 	if act32TileRows(M, K) > 0 {
 		act32Interleave(ws, aq, aS, M, K, nG)
 	}
-	span := func(g0, g1 int) {
+	if M*totalN*K < ws.thr() || totalN < 2 {
+		for _, op := range ops {
+			w8a8GroupedSpan(aq, aS, op.BQ, op.Scales, op.Dst, M, K, op.N, nG, 0, op.N)
+		}
+		return
+	}
+	ws.parallel(totalN, func(g0, g1 int) {
 		base := 0
 		for _, op := range ops {
 			lo, hi := max(g0, base), min(g1, base+op.N)
@@ -406,8 +415,7 @@ func matmulW8A8GroupedBatch(ws *Workspace, g int, a []float32, ops []w8a8Op, M, 
 			}
 			base += op.N
 		}
-	}
-	parallelFor(ws, M*totalN*K, totalN, span)
+	})
 }
 
 // SetActQuantGroup stamps this weight's activation group size: WeightMat's own matmul methods use it

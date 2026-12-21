@@ -115,7 +115,7 @@ func batchKind(ops []BatchOp, M int) batchKindT {
 	default:
 		return batchPerOp
 	}
-	repackedOnly, quadAligned := false, true
+	repackedSplitOnly, repackedRow4Only, quadAligned := false, false, true
 	for _, op := range ops {
 		w := op.W
 		if w.cols != w0.cols {
@@ -127,10 +127,19 @@ func batchKind(ops []BatchOp, M int) batchKindT {
 		if (kind == batchW8A8 && !isW8(w)) || (kind == batchW4A8 && (!isW4(w) || w.group != w0.group)) || (kind == batchQ8_0 && !isQ8_0(w)) || (kind == batchKQuant && !isKQ(w)) {
 			return batchPerOp
 		}
-		repackedOnly = repackedOnly || (kind == batchW4A8 && w.q4 == nil)
+		if kind == batchW4A8 && w.q4 == nil {
+			if w.q4Row4 != nil {
+				repackedRow4Only = true
+			} else {
+				repackedSplitOnly = true
+			}
+		}
 		quadAligned = quadAligned && w.rows%4 == 0
 	}
-	if repackedOnly && (M != 1 || !quadAligned) {
+	if repackedSplitOnly && (M != 1 || !quadAligned) {
+		return batchPerOp
+	}
+	if repackedRow4Only && (!quadAligned || w0.group != 32 || w0.cols%32 != 0 || w0.cols < 32) {
 		return batchPerOp
 	}
 	return kind

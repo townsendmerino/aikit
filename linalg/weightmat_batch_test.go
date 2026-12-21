@@ -191,10 +191,14 @@ func TestMatmulBTBatchInto_fusesOnlyWhatShares(t *testing.T) {
 	kq5 := batchWeights(t, "q5k", []int{16}, K)
 	kq6 := batchWeights(t, "q6k", []int{16}, K)
 	// Without a repacked layout on this CPU (no DotProd, no AVX2, or a VNNI host) the "repacked-only" weights are
-	// canonical, and canonical int4 fuses at any M.
-	repackedWant := batchPerOp
-	if PreferredInt4Layout(16, K, 32) == LayoutCanonical {
-		repackedWant = batchW4A8
+	// canonical, and canonical int4 fuses at any M. LayoutRow4 likewise fuses at any M when every op's rows%4 == 0.
+	repackedM2Want := batchPerOp
+	repackedOddWant := batchPerOp
+	switch PreferredInt4Layout(16, K, 32) {
+	case LayoutCanonical:
+		repackedM2Want, repackedOddWant = batchW4A8, batchW4A8
+	case LayoutRow4:
+		repackedM2Want = batchW4A8
 	}
 	for _, c := range []struct {
 		name string
@@ -205,8 +209,8 @@ func TestMatmulBTBatchInto_fusesOnlyWhatShares(t *testing.T) {
 		{"all w8a8", ptrs(w8), 1, batchW8A8},
 		{"all int4", ptrs(w4), 4, batchW4A8},
 		{"repacked-only at M=1", ptrs(w4ro), 1, batchW4A8},
-		{"repacked-only at M=2", ptrs(w4ro), 2, repackedWant},
-		{"repacked-only beside rows%4 != 0", ptrs(w4odd), 1, repackedWant},
+		{"repacked-only at M=2", ptrs(w4ro), 2, repackedM2Want},
+		{"repacked-only beside rows%4 != 0", ptrs(w4odd), 1, repackedOddWant},
 		{"w8a8 and int4", []*WeightMat{&w8[0], &w4[0]}, 1, batchPerOp},
 		{"two K", []*WeightMat{&w8[0], &otherK[0]}, 1, batchPerOp},
 		{"two int4 groups", []*WeightMat{&w4[0], &g64[0]}, 1, batchPerOp},
@@ -225,33 +229,52 @@ func TestMatmulBTBatchInto_fusesOnlyWhatShares(t *testing.T) {
 }
 
 func TestMatmulBTBatchInto_steadyStateAllocatesNothing(t *testing.T) {
-	const K, M = 256, 1
-	for _, kind := range []string{"w8a8", "int4", "q4k", "q5k", "q6k"} {
-		wms := batchWeights(t, kind, []int{64, 32, 32}, K)
-		a := make([]float32, M*K)
-		ops := make([]BatchOp, len(wms))
-		for i := range wms {
-			ops[i] = BatchOp{W: &wms[i], Dst: make([]float32, M*wms[i].Rows())}
-		}
-		var ws Workspace
-		ws.SetThreshold(1 << 40) // serial: a fan-out's goroutines allocate by design
-		MatmulBTBatchInto(&ws, a, M, ops)
-		if n := testing.AllocsPerRun(20, func() { MatmulBTBatchInto(&ws, a, M, ops) }); n != 0 {
-			t.Errorf("%s: %v allocations a call after warm-up, want 0", kind, n)
-		}
-		for i, op := range ws.batchW8 {
-			if op.BQ != nil || op.Dst != nil {
-				t.Errorf("%s: batchW8[%d] still holds a weight after the call", kind, i)
+	const K = 256
+	for _, M := range []int{1, 4} {
+		for _, kind := range []string{"w8a8", "int4", "int4 repacked-only", "q4k", "q5k", "q6k"} {
+			if M > 1 && (kind == "int4" || kind == "int4 repacked-only") {
+				continue // M>1 int4 tiles draw scale/quad buffers from sync.Pool, which -race drops randomly
 			}
-		}
-		for i, op := range ws.batchW4 {
-			if op.W4 != nil || op.Row4 != nil || op.SplitHalf != nil || op.Dst != nil {
-				t.Errorf("%s: batchW4[%d] still holds a weight after the call", kind, i)
+			wms := batchWeights(t, kind, []int{64, 32, 32}, K)
+			a := make([]float32, M*K)
+			ops := make([]BatchOp, len(wms))
+			perOpDst := make([][]float32, len(wms))
+			for i := range wms {
+				ops[i] = BatchOp{W: &wms[i], Dst: make([]float32, M*wms[i].Rows())}
+				perOpDst[i] = make([]float32, M*wms[i].Rows())
 			}
-		}
-		for i, op := range ws.batchKQ {
-			if op.Raw != nil || op.Dst != nil {
-				t.Errorf("%s: batchKQ[%d] still holds a weight after the call", kind, i)
+			var ws Workspace
+			ws.SetThreshold(1 << 40) // serial: a fan-out's goroutines allocate by design
+			MatmulBTBatchInto(&ws, a, M, ops)
+			for i := range wms {
+				wms[i].MatmulBTInto(&ws, a, perOpDst[i], M)
+			}
+			if n := testing.AllocsPerRun(20, func() { MatmulBTBatchInto(&ws, a, M, ops) }); n != 0 {
+				t.Errorf("%s M=%d batch: %v allocations a call after warm-up, want 0", kind, M, n)
+			}
+			if kind != "int4" || M == 1 {
+				if n := testing.AllocsPerRun(20, func() {
+					for i := range wms {
+						wms[i].MatmulBTInto(&ws, a, perOpDst[i], M)
+					}
+				}); n != 0 {
+					t.Errorf("%s M=%d per-op: %v allocations a call after warm-up, want 0", kind, M, n)
+				}
+			}
+			for i, op := range ws.batchW8 {
+				if op.BQ != nil || op.Dst != nil {
+					t.Errorf("%s: batchW8[%d] still holds a weight after the call", kind, i)
+				}
+			}
+			for i, op := range ws.batchW4 {
+				if op.W4 != nil || op.Row4 != nil || op.SplitHalf != nil || op.Dst != nil {
+					t.Errorf("%s: batchW4[%d] still holds a weight after the call", kind, i)
+				}
+			}
+			for i, op := range ws.batchKQ {
+				if op.Raw != nil || op.Dst != nil {
+					t.Errorf("%s: batchKQ[%d] still holds a weight after the call", kind, i)
+				}
 			}
 		}
 	}

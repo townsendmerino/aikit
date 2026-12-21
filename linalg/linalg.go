@@ -236,8 +236,9 @@ func parallelSpawnCols(N, workers int, fn func(j0, j1 int)) {
 	if workers > N {
 		workers = N
 	}
-	if workers < 1 {
-		workers = 1
+	if workers <= 1 {
+		fn(0, N)
+		return
 	}
 	chunk := (N + workers - 1) / workers
 	// Round the shard width up to a multiple of 8 (the blocked f32 kernel's column-
@@ -256,19 +257,20 @@ func parallelSpawnCols(N, workers int, fn func(j0, j1 int)) {
 	// static split an early-woken worker finishes its shard and then idles at the
 	// barrier while a late-woken one still has its whole shard to do. Handing out
 	// chunks from an atomic counter lets the early workers absorb the late ones'
-	// share. Measured 1.135x at six workers when S-02 evaluated it; it was
-	// recorded as "complementary rather than a substitute" for the batch form
-	// that shipped in v1.34.0, and then never built.
+	// share.
 	//
 	// NUMERICALLY INERT, for the same reason the width contract is: every output
 	// column is still computed in full by exactly one worker, and the chunks stay
 	// 8-aligned, so no 8-column group is ever split. WHICH worker takes a chunk
 	// does not enter the arithmetic.
 	//
-	// grain is smaller than chunk so there is something left to steal — one shard
-	// per worker would reduce to the static split. 8-aligned for the contract
-	// above; clamped so a tiny N does not spawn a counter per column.
-	grain := chunk / 4
+	// grain is chunk/8 (~8 grains per worker) so heterogeneous CPUs (P-cores +
+	// slower E-cores) leave only a small final grain to any late E-core at the
+	// barrier, while keeping atomic claims negligible relative to per-grain MACs.
+	// The calling goroutine participates directly as one of the workers instead of
+	// parking immediately on wg.Wait, avoiding an extra goroutine spawn and keeping
+	// the caller's already-scheduled P-core and L1d activation lines hot.
+	grain := chunk / 8
 	if r := grain % 8; r != 0 {
 		grain += 8 - r
 	}
@@ -276,19 +278,23 @@ func parallelSpawnCols(N, workers int, fn func(j0, j1 int)) {
 		grain = 8
 	}
 	var next atomic.Int64
+	drain := func() {
+		for {
+			j0 := int(next.Add(int64(grain))) - grain
+			if j0 >= N {
+				return
+			}
+			fn(j0, min(j0+grain, N))
+		}
+	}
 	var wg sync.WaitGroup
-	for range workers {
+	for range workers - 1 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for {
-				j0 := int(next.Add(int64(grain))) - grain
-				if j0 >= N {
-					return
-				}
-				fn(j0, min(j0+grain, N))
-			}
+			drain()
 		}()
 	}
+	drain()
 	wg.Wait()
 }

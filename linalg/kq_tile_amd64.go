@@ -87,7 +87,11 @@ const (
 func kqTiled(ws *Workspace, kind int, aq []int8, aS []float32, sums []int32, asumf []float32, raw []byte, dst []float32, M, K, N, nG, mt int) {
 	kqInterleave4(ws, aq, K, mt)
 	kqKind := [...]uint8{kqQ4: kqQ4K, kqQ5: kqQ5K, kqQ6: kqQ6K}[kind]
-	parallelFor(ws, M*N*K, N, func(n0, n1 int) {
+	if M*N*K < ws.thr() || N < 2 {
+		kqTiledSpan(kqKind, aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt, 0, N)
+		return
+	}
+	ws.parallel(N, func(n0, n1 int) {
 		kqTiledSpan(kqKind, aq, aS, sums, asumf, raw, dst, M, K, N, nG, mt, n0, n1)
 	})
 }

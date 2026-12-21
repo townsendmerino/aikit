@@ -84,8 +84,8 @@ func matmulBTW4A8Row4F16Q(ws *Workspace, q *ActQ, w4Row4 []byte, s4 []uint16, ds
 		w4a8Row4SpanF16(aq, corr, aScale, w4Row4, s4, dst, nGroups, bpr, 0, nQuads)
 		return
 	}
-	ws.parallel(nQuads, func(q0, q1 int) {
-		w4a8Row4SpanF16(aq, corr, aScale, w4Row4, s4, dst, nGroups, bpr, q0, q1)
+	ws.parallel(N, func(j0, j1 int) {
+		w4a8Row4SpanF16(aq, corr, aScale, w4Row4, s4, dst, nGroups, bpr, j0/4, j1/4)
 	})
 }
 
@@ -174,7 +174,9 @@ func matmulBTW4A8Row4GroupedF16Q(ws *Workspace, aq []int8, aS []float32, w4Row4 
 		span(0, nQuads)
 		return
 	}
-	ws.parallel(nQuads, span)
+	ws.parallel(N, func(j0, j1 int) {
+		span(j0/4, j1/4)
+	})
 }
 
 // matmulBTW4A8Row4TileF16Q is matmulBTW4A8Row4TileInto (M>1) over binary16 scales, on an activation already
@@ -183,23 +185,28 @@ func matmulBTW4A8Row4TileF16Q(ws *Workspace, q *ActQ, w4Row4 []byte, s4 []uint16
 	nGroups, bpr := groupsFor(K, group)
 	aq, aScales := q.Q, q.S
 	nQuads := N / 4
-	span := func(q0, q1 int) {
-		if q0 >= q1 {
-			return
-		}
-		p := getScaleBuf((q1 - q0) * 4 * nGroups)
-		widenF16(*p, s4[q0*4*nGroups:q1*4*nGroups])
-		w4a8Row4TileSpan(aq, aScales, w4Row4[q0*4*bpr:q1*4*bpr], *p, dst[q0*4:], M, K, N, nGroups, bpr, 0, q1-q0)
-		scaleBufPool.Put(p)
-	}
 	if M*N*K < ws.thr() || nQuads < 2 {
-		span(0, nQuads)
+		w4a8BatchRow4TileSpanF16(aq, aScales, w4Row4, s4, dst, M, K, N, nGroups, bpr, 0, nQuads)
 		return
 	}
-	ws.parallel(nQuads, span)
+	ws.parallel(N, func(j0, j1 int) {
+		w4a8BatchRow4TileSpanF16(aq, aScales, w4Row4, s4, dst, M, K, N, nGroups, bpr, j0/4, j1/4)
+	})
 }
 
-// w4a8BatchRow4SpanF16 is w4a8BatchRow4Span over binary16 scales.
-func w4a8BatchRow4SpanF16(aq []int8, aScale float32, row4 []byte, s4 []uint16, dst []float32, nGroups, bpr, q0, q1 int) {
-	w4a8Row4SpanF16(aq, nil, aScale, row4, s4, dst, nGroups, bpr, q0, q1)
+// w4a8BatchRow4SpanF16 is w4a8BatchRow4Span over binary16 scales, forwarding corr so M=1 batched W4A8 dispatches
+// dotW4A8SplitHalf4RowFoldF16 directly without widening scales through scaleBufPool.
+func w4a8BatchRow4SpanF16(aq []int8, corr []int32, aScale float32, row4 []byte, s4 []uint16, dst []float32, nGroups, bpr, q0, q1 int) {
+	w4a8Row4SpanF16(aq, corr, aScale, row4, s4, dst, nGroups, bpr, q0, q1)
+}
+
+// w4a8BatchRow4TileSpanF16 runs the arm64 M>1 row4 tile over quad range [q0, q1) for binary16 interleaved scales.
+func w4a8BatchRow4TileSpanF16(aq []int8, aScales []float32, w4Row4 []byte, s4 []uint16, dst []float32, M, K, N, nGroups, bpr, q0, q1 int) {
+	if q0 >= q1 {
+		return
+	}
+	p := getScaleBuf((q1 - q0) * 4 * nGroups)
+	widenF16(*p, s4[q0*4*nGroups:q1*4*nGroups])
+	w4a8Row4TileSpan(aq, aScales, w4Row4[q0*4*bpr:q1*4*bpr], *p, dst[q0*4:], M, K, N, nGroups, bpr, 0, q1-q0)
+	scaleBufPool.Put(p)
 }
