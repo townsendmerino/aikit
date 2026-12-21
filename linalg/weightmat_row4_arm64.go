@@ -132,14 +132,38 @@ func requireRow4DotProd(fn string) {
 	}
 }
 
-// w4a8BatchRow4Span is w4a8Row4Span reached from the portable batch span. It
-// exists only so matmulBTW4A8Batch can name the row4 kernel from quant.go,
-// which is compiled on every architecture; the non-arm64 twin is unreachable
-// behind row4Usable().
-func w4a8BatchRow4Span(aq []int8, aScale float32, row4 []byte, row4Scales, dst []float32, nGroups, bpr, q0, q1 int) {
-	// nil corr: the pre-S-05 kernel. The batched q‖k‖v path is opt-in and parked
-	// (goinfer R-06); it gets the S-05 fold when it is funded, not silently here.
-	w4a8Row4Span(aq, nil, aScale, row4, row4Scales, dst, nGroups, bpr, q0, q1)
+// w4a8BatchCorr computes the S-05 -8 lane-sum correction once per M=1 W4A8 batch when at least one op uses row4.
+func w4a8BatchCorr(ws *Workspace, aq []int8, M, K, group, nGroups int, ops []w4a8Op) []int32 {
+	if !w4a8RowFold || M != 1 || group != 32 || K%32 != 0 || K < 32 || !row4Usable() || nGroups <= 0 {
+		return nil
+	}
+	hasRow4 := false
+	for _, op := range ops {
+		if op.Row4 != nil && op.N%4 == 0 {
+			hasRow4 = true
+			break
+		}
+	}
+	if !hasRow4 {
+		return nil
+	}
+	corr := ws.int32Buf(4 * nGroups)
+	w4a8LaneCorrNeg8(&aq[0], &corr[0], nGroups)
+	return corr
+}
+
+// w4a8BatchRow4Span is w4a8Row4Span reached from the portable batch span, forwarding corr so M=1 batched W4A8 runs
+// dotW4A8SplitHalf4RowFold on arm64.
+func w4a8BatchRow4Span(aq []int8, corr []int32, aScale float32, row4 []byte, row4Scales, dst []float32, nGroups, bpr, q0, q1 int) {
+	w4a8Row4Span(aq, corr, aScale, row4, row4Scales, dst, nGroups, bpr, q0, q1)
+}
+
+// w4a8BatchRow4TileSpan runs the arm64 M>1 row4 tile over quad range [q0, q1) for f32 interleaved scales.
+func w4a8BatchRow4TileSpan(aq []int8, aScales []float32, row4 []byte, row4Scales, dst []float32, M, K, N, nGroups, bpr, q0, q1 int) {
+	if q0 >= q1 {
+		return
+	}
+	w4a8Row4TileSpan(aq, aScales, row4[q0*4*bpr:q1*4*bpr], row4Scales[q0*4*nGroups:q1*4*nGroups], dst[q0*4:], M, K, N, nGroups, bpr, 0, q1-q0)
 }
 
 // repackInt4Row4InPlace is RepackInt4InPlace's LayoutRow4 form. ok=false, input untouched, when

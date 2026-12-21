@@ -161,8 +161,8 @@ func matmulBTW4A8Row4F16Q(ws *Workspace, q *ActQ, w4Row4 []byte, s4 []uint16, ds
 			w4a8Row4SpanF16(aq[:K], aScale, w4Row4, s4, dst, nGroups, bpr, 0, nQuads)
 			return
 		}
-		ws.parallel(nQuads, func(q0, q1 int) {
-			w4a8Row4SpanF16(aq[:K], aScale, w4Row4, s4, dst, nGroups, bpr, q0, q1)
+		ws.parallel(N, func(j0, j1 int) {
+			w4a8Row4SpanF16(aq[:K], aScale, w4Row4, s4, dst, nGroups, bpr, j0/4, j1/4)
 		})
 		return
 	}
@@ -175,9 +175,7 @@ func matmulBTW4A8Row4F16Q(ws *Workspace, q *ActQ, w4Row4 []byte, s4 []uint16, ds
 			aScale := aScales[i]
 			drow := dst[i*N : i*N+N]
 			if aScale == 0 {
-				for j := q0 * 4; j < q1*4; j++ {
-					drow[j] = 0
-				}
+				clear(drow[q0*4 : q1*4])
 				continue
 			}
 			w4a8Row4SpanF16(aq[i*K:i*K+K], aScale, w4Row4, s4, drow, nGroups, bpr, q0, q1)
@@ -187,7 +185,9 @@ func matmulBTW4A8Row4F16Q(ws *Workspace, q *ActQ, w4Row4 []byte, s4 []uint16, ds
 		span(0, nQuads)
 		return
 	}
-	ws.parallel(nQuads, span)
+	ws.parallel(N, func(j0, j1 int) {
+		span(j0/4, j1/4)
+	})
 }
 
 func w4a8Row4SpanF16(aq []int8, aScale float32, w4Row4 []byte, s4 []uint16, dst []float32, nGroups, bpr, q0, q1 int) {
@@ -275,8 +275,10 @@ func w4a8Row4TileRowsPanel(aq []int8, aScales []float32, w4Row4 []byte, s4 []uin
 	return mFull
 }
 
+func w4a8BatchCorr(_ *Workspace, _ []int8, _, _, _, _ int, _ []w4a8Op) []int32 { return nil }
+
 // w4a8BatchRow4Span is called from MatmulBTW4A8Batch on amd64 when op.Row4 != nil.
-func w4a8BatchRow4Span(aq []int8, aScale float32, row4 []byte, row4Scales, dst []float32, nGroups, bpr, q0, q1 int) {
+func w4a8BatchRow4Span(aq []int8, _ []int32, aScale float32, row4 []byte, row4Scales, dst []float32, nGroups, bpr, q0, q1 int) {
 	if q0 >= q1 {
 		return
 	}
@@ -292,7 +294,38 @@ func w4a8BatchRow4Span(aq []int8, aScale float32, row4 []byte, row4Scales, dst [
 	}
 }
 
-// w4a8BatchRow4SpanF16 is called from MatmulBTW4A8BatchF16 on amd64 when op.Row4 != nil.
-func w4a8BatchRow4SpanF16(aq []int8, aScale float32, row4 []byte, s4 []uint16, dst []float32, nGroups, bpr, q0, q1 int) {
+// w4a8BatchRow4SpanF16 is called from MatmulBTW4A8Batch on amd64 when op.Row4 != nil.
+func w4a8BatchRow4SpanF16(aq []int8, _ []int32, aScale float32, row4 []byte, s4 []uint16, dst []float32, nGroups, bpr, q0, q1 int) {
 	w4a8Row4SpanF16(aq, aScale, row4, s4, dst, nGroups, bpr, q0, q1)
+}
+
+func w4a8BatchRow4TileSpan(aq []int8, aScales []float32, row4 []byte, row4Scales, dst []float32, M, K, N, nGroups, bpr, q0, q1 int) {
+	if q0 >= q1 {
+		return
+	}
+	for i := range M {
+		aScale := aScales[i]
+		drow := dst[i*N : i*N+N]
+		if aScale == 0 {
+			clear(drow[q0*4 : q1*4])
+			continue
+		}
+		w4a8BatchRow4Span(aq[i*K:i*K+K], nil, aScale, row4, row4Scales, drow, nGroups, bpr, q0, q1)
+	}
+}
+
+func w4a8BatchRow4TileSpanF16(aq []int8, aScales []float32, w4Row4 []byte, s4 []uint16, dst []float32, M, K, N, nGroups, bpr, q0, q1 int) {
+	if q0 >= q1 {
+		return
+	}
+	mDone := w4a8Row4TileRowsPanel(aq, aScales, w4Row4, s4, dst, M, K, N, nGroups, bpr, q0, q1, w4a8TilePanelBytes)
+	for i := mDone; i < M; i++ {
+		aScale := aScales[i]
+		drow := dst[i*N : i*N+N]
+		if aScale == 0 {
+			clear(drow[q0*4 : q1*4])
+			continue
+		}
+		w4a8Row4SpanF16(aq[i*K:i*K+K], aScale, w4Row4, s4, drow, nGroups, bpr, q0, q1)
+	}
 }

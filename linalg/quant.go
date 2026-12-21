@@ -1050,12 +1050,13 @@ func matmulBTW4A8Batch(ws *Workspace, a []float32, M, K, group int, ops []w4a8Op
 	aq := ws.int8Buf(M * K)
 	aScales := ws.f32Buf(M)
 	quantizeRowsInto(aq, aScales, a, M, K, ws.width)
+	corr := w4a8BatchCorr(ws, aq, M, K, group, nGroups, ops)
 	if M*totalN*K < ws.thr() || totalN < 2 {
-		w4a8BatchSpan(aq, aScales, ops, M, K, group, nGroups, bpr, 0, totalN)
+		w4a8BatchSpan(aq, corr, aScales, ops, M, K, group, nGroups, bpr, 0, totalN)
 		return
 	}
 	ws.parallel(totalN, func(g0, g1 int) {
-		w4a8BatchSpan(aq, aScales, ops, M, K, group, nGroups, bpr, g0, g1)
+		w4a8BatchSpan(aq, corr, aScales, ops, M, K, group, nGroups, bpr, g0, g1)
 	})
 }
 
@@ -1066,12 +1067,12 @@ func matmulBTW4A8Batch(ws *Workspace, a []float32, M, K, group int, ops []w4a8Op
 // Each op's slice is handed to w4a8Span unchanged, which is what keeps this
 // bit-identical for free and keeps amd64's M>=4 row tiling (w4a8TileRows, called
 // inside w4a8Span) working on the batched shape rather than being bypassed.
-func w4a8BatchSpan(aq []int8, aScales []float32, ops []w4a8Op, M, K, group, nGroups, bpr, g0, g1 int) {
+func w4a8BatchSpan(aq []int8, corr []int32, aScales []float32, ops []w4a8Op, M, K, group, nGroups, bpr, g0, g1 int) {
 	base := 0
 	for _, op := range ops {
 		lo, hi := max(g0, base), min(g1, base+op.N)
 		if lo < hi {
-			w4a8BatchOp(aq, aScales, op, M, K, group, nGroups, bpr, lo-base, hi-base)
+			w4a8BatchOp(aq, corr, aScales, op, M, K, group, nGroups, bpr, lo-base, hi-base)
 		}
 		base += op.N
 	}
@@ -1102,17 +1103,17 @@ func w4a8BatchSpan(aq []int8, aScales []float32, ops []w4a8Op, M, K, group, nGro
 // is 4-aligned), so this is the narrow, mixed-shape case: PANIC rather than pass
 // nil into w4a8Span's length checks three calls down, naming what a repacked-only
 // tensor cannot do here instead of an unattributed nil-slice fault.
-func w4a8BatchOp(aq []int8, aScales []float32, op w4a8Op, M, K, group, nGroups, bpr, j0, j1 int) {
+func w4a8BatchOp(aq []int8, corr []int32, aScales []float32, op w4a8Op, M, K, group, nGroups, bpr, j0, j1 int) {
 	canonical := func(c0, c1 int) {
 		if c0 >= c1 {
 			return
 		}
 		if op.W4 == nil {
 			panic(fmt.Sprintf("linalg: w4a8BatchOp: repacked-only op (N=%d) needs the canonical "+
-				"fallback for columns [%d,%d) at M=%d — the fused int4 batch only serves row4/split-half "+
-				"at M=1 (row4 additionally needs whole-quad boundaries); a repacked-only WeightMat "+
-				"cannot be used in a batch whose shard boundaries split one of its row4 quads, or at "+
-				"M>1", op.N, c0, c1, M))
+				"fallback for columns [%d,%d) at M=%d — the fused int4 batch serves split-half "+
+				"at M=1 only and row4 on whole-quad boundaries; a repacked-only WeightMat "+
+				"cannot be used in a batch whose shard boundaries split one of its row4 quads, or "+
+				"(for split-half) at M>1", op.N, c0, c1, M))
 		}
 		if op.ScalesF16 != nil {
 			w4a8SpanF16(aq, aScales, op.W4, op.ScalesF16, op.Dst, M, K, op.N, group, nGroups, bpr, c0, c1)
@@ -1128,7 +1129,7 @@ func w4a8BatchOp(aq []int8, aScales []float32, op w4a8Op, M, K, group, nGroups, 
 		w4a8BatchSplitHalfSpan(aq, aScales[0], op.SplitHalf, op.Scales, op.Dst, K, op.N, nGroups, bpr, j0, j1)
 		return
 	}
-	if op.Row4 == nil || !row4Usable() || M != 1 || group != 32 || op.N%4 != 0 || K%group != 0 {
+	if op.Row4 == nil || !row4Usable() || group != 32 || op.N%4 != 0 || K%group != 0 || K < group {
 		canonical(j0, j1)
 		return
 	}
@@ -1138,10 +1139,18 @@ func w4a8BatchOp(aq []int8, aScales []float32, op w4a8Op, M, K, group, nGroups, 
 		return
 	}
 	canonical(j0, q0*4)
-	if op.Row4ScalesF16 != nil {
-		w4a8BatchRow4SpanF16(aq, aScales[0], op.Row4, op.Row4ScalesF16, op.Dst, nGroups, bpr, q0, q1)
+	if M == 1 {
+		if aScales[0] == 0 {
+			clear(op.Dst[q0*4 : q1*4])
+		} else if op.Row4ScalesF16 != nil {
+			w4a8BatchRow4SpanF16(aq[:K], corr, aScales[0], op.Row4, op.Row4ScalesF16, op.Dst, nGroups, bpr, q0, q1)
+		} else {
+			w4a8BatchRow4Span(aq[:K], corr, aScales[0], op.Row4, op.Row4Scales, op.Dst, nGroups, bpr, q0, q1)
+		}
+	} else if op.Row4ScalesF16 != nil {
+		w4a8BatchRow4TileSpanF16(aq, aScales, op.Row4, op.Row4ScalesF16, op.Dst, M, K, op.N, nGroups, bpr, q0, q1)
 	} else {
-		w4a8BatchRow4Span(aq, aScales[0], op.Row4, op.Row4Scales, op.Dst, nGroups, bpr, q0, q1)
+		w4a8BatchRow4TileSpan(aq, aScales, op.Row4, op.Row4Scales, op.Dst, M, K, op.N, nGroups, bpr, q0, q1)
 	}
 	canonical(q1*4, j1)
 }

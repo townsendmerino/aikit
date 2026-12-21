@@ -153,8 +153,8 @@ func matmulBTW4A8Row4Into(ws *Workspace, a []float32, w4Row4 []byte, wScales4 []
 		w4a8Row4Span(aq, corr, aScale, w4Row4, wScales4, dst, nGroups, bpr, 0, nQuads)
 		return
 	}
-	ws.parallel(nQuads, func(q0, q1 int) {
-		w4a8Row4Span(aq, corr, aScale, w4Row4, wScales4, dst, nGroups, bpr, q0, q1)
+	ws.parallel(N, func(j0, j1 int) {
+		w4a8Row4Span(aq, corr, aScale, w4Row4, wScales4, dst, nGroups, bpr, j0/4, j1/4)
 	})
 }
 
@@ -223,7 +223,9 @@ func matmulBTW4A8Row4GroupedQ(ws *Workspace, aq []int8, aS []float32, w4Row4 []b
 		span(0, nQuads)
 		return
 	}
-	ws.parallel(nQuads, span)
+	ws.parallel(N, func(j0, j1 int) {
+		span(j0/4, j1/4)
+	})
 }
 
 // w4a8GroupedFastRowsQ serves matmulW4A8GroupedQ from the row4 kernels, one activation row at a time.

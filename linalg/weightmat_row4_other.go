@@ -15,18 +15,28 @@ func (w *WeightMat) RepackInt4Row4() bool { return false }
 // NEON-only. See the arm64 file's comment for why WrapInt4 needs this.
 func row4Usable() bool { return false }
 
+func w4a8BatchCorr(_ *Workspace, _ []int8, _, _, _, _ int, _ []w4a8Op) []int32 { return nil }
+
 // w4a8BatchRow4Span is unreachable off arm64: matmulBTW4A8Batch only calls it
 // behind row4Usable(), which is a constant false here. It exists to satisfy the
 // portable batch span's reference to the row4 kernel. Panicking rather than
 // silently computing nothing means a future caller that reaches it past the
 // gate finds out immediately.
-func w4a8BatchRow4Span(aq []int8, aScale float32, row4 []byte, row4Scales, dst []float32, nGroups, bpr, q0, q1 int) {
+func w4a8BatchRow4Span(_ []int8, _ []int32, _ float32, _ []byte, _, _ []float32, _, _, _, _ int) {
 	panic("linalg: w4a8BatchRow4Span reached off arm64 — row4Usable() should have gated this")
 }
 
 // w4a8BatchRow4SpanF16 is unreachable off arm64, like its f32 twin above.
-func w4a8BatchRow4SpanF16(aq []int8, aScale float32, row4 []byte, s4 []uint16, dst []float32, nGroups, bpr, q0, q1 int) {
+func w4a8BatchRow4SpanF16(_ []int8, _ []int32, _ float32, _ []byte, _ []uint16, _ []float32, _, _, _, _ int) {
 	panic("linalg: w4a8BatchRow4SpanF16 reached off arm64 — row4Usable() should have gated this")
+}
+
+func w4a8BatchRow4TileSpan(_ []int8, _ []float32, _ []byte, _, _ []float32, _, _, _, _, _, _, _ int) {
+	panic("linalg: w4a8BatchRow4TileSpan reached off arm64 — row4Usable() should have gated this")
+}
+
+func w4a8BatchRow4TileSpanF16(_ []int8, _ []float32, _ []byte, _ []uint16, _ []float32, _, _, _, _, _, _, _ int) {
+	panic("linalg: w4a8BatchRow4TileSpanF16 reached off arm64 — row4Usable() should have gated this")
 }
 
 // repackInt4Row4InPlace is always ok=false off arm64 (int4Row4Usable is false there): input untouched.

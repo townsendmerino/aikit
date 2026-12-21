@@ -60,8 +60,8 @@ func matmulBTW4A8Row4TileInto(ws *Workspace, a []float32, w4Row4 []byte, wScales
 		w4a8Row4TileSpan(aq, aScales, w4Row4, wScales4, dst, M, K, N, nGroups, bpr, 0, nQuads)
 		return
 	}
-	ws.parallel(nQuads, func(q0, q1 int) {
-		w4a8Row4TileSpan(aq, aScales, w4Row4, wScales4, dst, M, K, N, nGroups, bpr, q0, q1)
+	ws.parallel(N, func(j0, j1 int) {
+		w4a8Row4TileSpan(aq, aScales, w4Row4, wScales4, dst, M, K, N, nGroups, bpr, j0/4, j1/4)
 	})
 }
 
@@ -104,24 +104,30 @@ func w4a8Row4TileSpan(aq []int8, aScales []float32, w4Row4 []byte, wScales4 []fl
 		w8 = (*wp)[:128*nGroups]
 		defer quadI8Pool.Put(wp)
 	}
-	for q := q0; q < q1; q++ {
-		blk := w4Row4[q*4*bpr : q*4*bpr+4*bpr]
-		sblk := wScales4[q*4*nGroups : q*4*nGroups+4*nGroups]
-		if mFull > 0 {
+	const panelBytes = 256 << 10
+	panel := max((panelBytes/max(K, 1))&^3, 4)
+	for i0 := 0; i0 < mFull; i0 += panel {
+		i1 := min(i0+panel, mFull)
+		for q := q0; q < q1; q++ {
+			blk := w4Row4[q*4*bpr : q*4*bpr+4*bpr]
+			sblk := wScales4[q*4*nGroups : q*4*nGroups+4*nGroups]
 			unpackW4A8Row4QuadI8(&blk[0], &w8[0], nGroups)
-		}
-		for i := 0; i < mFull; i += 4 {
-			dotW4A8Row4Tile4x4I8(&aq[i*K], K, &w8[0], &sblk[0], &tile[0], nGroups)
-			for m := range 4 {
-				scatterRow4(dst, (i+m)*N+q*4, tile[m*4:m*4+4], aScales[i+m])
+			for i := i0; i < i1; i += 4 {
+				dotW4A8Row4Tile4x4I8(&aq[i*K], K, &w8[0], &sblk[0], &tile[0], nGroups)
+				for m := range 4 {
+					scatterRow4(dst, (i+m)*N+q*4, tile[m*4:m*4+4], aScales[i+m])
+				}
 			}
 		}
-		// M%4 leftover: the shipped four-weight-row kernel, one activation row
-		// per call — the exact M=1 path, so the remainder needs no argument of
-		// its own for why it matches.
-		for i := mFull; i < M; i++ {
-			dotW4A8SplitHalf4Row(&aq[i*K], &blk[0], &sblk[0], &one[0], nGroups)
-			scatterRow4(dst, i*N+q*4, one[:], aScales[i])
+	}
+	if mFull < M {
+		for q := q0; q < q1; q++ {
+			blk := w4Row4[q*4*bpr : q*4*bpr+4*bpr]
+			sblk := wScales4[q*4*nGroups : q*4*nGroups+4*nGroups]
+			for i := mFull; i < M; i++ {
+				dotW4A8SplitHalf4Row(&aq[i*K], &blk[0], &sblk[0], &one[0], nGroups)
+				scatterRow4(dst, i*N+q*4, one[:], aScales[i])
+			}
 		}
 	}
 }
