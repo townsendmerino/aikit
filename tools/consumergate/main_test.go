@@ -64,6 +64,46 @@ func TestBuildError_allNoiseFallsBackToFirstLine(t *testing.T) {
 	}
 }
 
+// The outputs are `go test ./...` as it prints them, with a passing package first in each: the line the gate used to
+// report.
+func TestTestError(t *testing.T) {
+	const pass = "ok  \tm/apass\t0.309s\n"
+	for _, tc := range []struct{ name, out, want string }{
+		{"a failing test, its subtest not counted again", pass +
+			"--- FAIL: TestBad (0.00s)\n    a_test.go:3: want 1\n    --- FAIL: TestBad/sub (0.00s)\n        a_test.go:3: deep\nFAIL\nFAIL\tm/bfail\t0.587s\nok  \tm/c\t0.1s\nFAIL\n",
+			"TestBad in m/bfail"},
+		{"a build failure, whose error is printed first", "# m/cbuild [m/cbuild.test]\ncbuild/a_test.go:3:29: undefined: x\n" + pass +
+			"FAIL\tm/cbuild [build failed]\nFAIL\n",
+			"FAIL m/cbuild [build failed]"},
+		{"a timeout", pass +
+			"panic: test timed out after 2s\n\trunning tests:\n\t\tTestHang (2s)\n\ngoroutine 5 [running]:\nFAIL\tm/dhang\t2.873s\nFAIL\n",
+			"FAIL m/dhang 2.873s"},
+		{"several packages, each with its own names", pass +
+			"--- FAIL: TestA (0.00s)\n--- FAIL: TestB (0.00s)\nFAIL\nFAIL\tm/b\t0.1s\nFAIL\tm/c [build failed]\nFAIL\n",
+			"TestA in m/b (+2 more)"},
+		{"no package result at all", "go: downloading m/x v1.0.0\n" + pass + "go: updates to go.mod needed\n",
+			"go: updates to go.mod needed"},
+	} {
+		if got := testError(tc.out); got != tc.want {
+			t.Errorf("%s: testError = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Only a package whose test binary ran makes a failed leg a FAIL whatever its output says; one that could not be
+// fetched or built is still judged by the text.
+func TestReTestRan(t *testing.T) {
+	for out, want := range map[string]bool{
+		"ok  \tm/a\t0.1s\nFAIL\tm/b\t0.587s\nFAIL\n":  true,
+		"ok  \tm/a\t0.1s\nFAIL\tm/b [setup failed]\n": false,
+		"FAIL\tm/b [build failed]\nFAIL\n":            false,
+	} {
+		if got := reTestRan.MatchString(out); got != want {
+			t.Errorf("reTestRan on %q = %v, want %v", out, got, want)
+		}
+	}
+}
+
 func TestTrim(t *testing.T) {
 	if got, want := trim("  hello  "), "hello"; got != want {
 		t.Errorf("trim(padded) = %q, want %q", got, want)

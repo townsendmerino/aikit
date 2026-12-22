@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -22,12 +23,14 @@ func (p Pair) String() string { return p.Module + "@" + p.Version }
 // pure w.r.t. process globals — the shape a migrated gpu_gate/gpu_device would reuse. goos
 // is the GOOS the compile subprocess actually targets (`go env GOOS`, which honors an
 // overriding GOOS env), so the n/a reason matches the header rather than the tool's own
-// build OS — they differ only when the compile tier is cross-targeted.
+// build OS — they differ only when the compile tier is cross-targeted. log receives the
+// output of a `go test` that failed, which a one-line Field cannot carry.
 type config struct {
 	proxy    string
 	attempts int
 	backoff  time.Duration
 	goos     string
+	log      io.Writer
 }
 
 // A version that does not exist is a module DEFECT (FAIL). A proxy that cannot be reached
@@ -170,6 +173,66 @@ func buildError(s string) string {
 		return trim(ln)
 	}
 	return firstLine(s)
+}
+
+// reTestRan matches the result line of a package whose test binary ran and failed. One that
+// could not be built or fetched prints "[build failed]" or "[setup failed]" and no time.
+var reTestRan = regexp.MustCompile(`(?m)^FAIL\t\S+\t[0-9.]+s`)
+
+// testFailures lists what failed in the output of a `go test` run without -v: "TestX in pkg"
+// for each failing top-level test, and the `FAIL pkg …` line of a package that names none (a
+// build failure, a timeout, an exit outside a test). A package prints its `--- FAIL` lines
+// before its own `FAIL` line, which is what ties a name to a package.
+func testFailures(out string) []string {
+	var fails, names []string
+	for ln := range strings.SplitSeq(out, "\n") {
+		if rest, ok := strings.CutPrefix(ln, "--- FAIL: "); ok {
+			name, _, _ := strings.Cut(rest, " ")
+			names = append(names, name)
+			continue
+		}
+		rest, ok := strings.CutPrefix(ln, "FAIL\t")
+		if !ok {
+			continue
+		}
+		if len(names) == 0 {
+			fails = append(fails, "FAIL "+strings.ReplaceAll(rest, "\t", " "))
+			continue
+		}
+		pkg, _, _ := strings.Cut(rest, "\t")
+		for _, n := range names {
+			fails = append(fails, n+" in "+pkg)
+		}
+		names = nil
+	}
+	return append(fails, names...) // names with no result line: the output was cut short
+}
+
+// failureOutput is the output of a `go test` run without the lines that say nothing about a
+// failure: passing packages, packages with no tests, and download progress.
+func failureOutput(out string) string {
+	var b strings.Builder
+	for ln := range strings.Lines(out) {
+		if strings.HasPrefix(ln, "ok  \t") || strings.HasPrefix(ln, "?   \t") || strings.HasPrefix(ln, "go: downloading ") {
+			continue
+		}
+		b.WriteString(ln)
+	}
+	return b.String()
+}
+
+// testError is the one-line account of a failed `go test`: the first failure and how many
+// more there are, or the go command's own error when no package got as far as a result.
+func testError(out string) string {
+	fails := testFailures(out)
+	if len(fails) == 0 {
+		return buildError(failureOutput(out))
+	}
+	detail := trim(fails[0])
+	if more := len(fails) - 1; more > 0 {
+		detail += fmt.Sprintf(" (+%d more)", more)
+	}
+	return detail
 }
 
 func trim(ln string) string {

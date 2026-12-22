@@ -4,7 +4,10 @@ import (
 	"math"
 	"math/rand"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/townsendmerino/aikit/v2/ann"
 )
@@ -64,25 +67,13 @@ func TestHarness_reportsAllocsAndQPS(t *testing.T) {
 		// TIMER-DERIVED metrics — only assert where the monotonic clock resolved the
 		// work (§1.37). QPS is a RATE: concurrentQPS returns 0 when its window
 		// underflows the clock (elapsed<=0), so "QPS>0" flakes to a spurious failure
-		// on the virtualized Windows CI runner exactly as the plausibility ratio does.
-		// The plausibility check additionally compares two INDEPENDENTLY-timed
-		// quantities (serial Mean vs concurrent QPS), which round differently and
-		// whose ratio is noise, not a result, when the clock can't resolve a sub-ms
-		// query. p50 rounding to 0.000 ms is the tell; gate both on it. (Sibling of
-		// the degenerate-latency skip in TestHarness_warmupExcluded.)
-		if r.P50 > 0 {
-			if r.QPS <= 0 {
-				t.Errorf("%s: QPS = %v, want > 0 — the concurrent pass did not run", r.Name, r.QPS)
-			}
-			// Throughput must not be a restatement of serial latency: with several
-			// cores it should beat 1/Mean, and it must not exceed cores/Mean.
-			if r.Mean > 0 {
-				serial := 1000 / r.Mean // queries/s from mean ms
-				if ceil := serial * float64(r.Concurrency) * 1.5; r.QPS > ceil {
-					t.Errorf("%s: QPS %.0f exceeds %.0f (cores × serial rate × 1.5) — implausible",
-						r.Name, r.QPS, ceil)
-				}
-			}
+		// on the virtualized Windows CI runner. p50 rounding to 0.000 ms is the tell.
+		//
+		// QPS is not compared with Mean here: the two are timed in separate windows,
+		// so load that falls on one of them alone moves their ratio without bound.
+		// TestConcurrentQPS_exactOnAFakeClock checks the arithmetic.
+		if r.P50 > 0 && r.QPS <= 0 {
+			t.Errorf("%s: QPS = %v, want > 0 — the concurrent pass did not run", r.Name, r.QPS)
 		}
 		t.Logf("%-7s p50=%.3fms QPS×%d=%.0f allocs/q=%.0f B/q=%.0f",
 			r.Name, r.P50, r.Concurrency, r.QPS, r.AllocsPerQuery, r.BytesPerQuery)
@@ -92,30 +83,55 @@ func TestHarness_reportsAllocsAndQPS(t *testing.T) {
 	}
 }
 
-// TestHarness_warmupExcluded checks the warm-up runs before timing. Without it
-// the first query's cold-start lands in the latency distribution, which shows up
-// worst at p99.
-func TestHarness_warmupExcluded(t *testing.T) {
-	corpus, queries := metricsCorpus(1000, 64)
-	results := Run(corpus, queries, 10, ann.Config{})
-	for _, r := range results {
-		if r.P50 <= 0 {
-			// p50 rounds to 0: the platform's monotonic clock can't resolve
-			// sub-millisecond work (GitHub's virtualized Windows runner ticks at
-			// ~1ms). The ratio check below divides by p50, so it is meaningless once
-			// p50 is unresolved — gate on the DENOMINATOR quantity, not on both being
-			// zero (a coarse timer that gives p50=0, p99=1ms would otherwise fail it
-			// spuriously). §1.37. The warm-up path is platform-independent and
-			// covered on the higher-resolution runners, so skip.
-			t.Skipf("%s: timer resolution too coarse to measure sub-ms queries "+
-				"(p50=%v p99=%v); warm-up exclusion is covered on higher-res runners",
-				r.Name, r.P50, r.P99)
-		}
-		// A cold first call is typically orders of magnitude slower than steady
-		// state; with warm-up excluded the spread stays bounded.
-		if r.P99 > r.P50*100 {
-			t.Errorf("%s: p99 %.4fms is >100× p50 %.4fms — is the cold first query "+
-				"still inside the measured loop?", r.Name, r.P99, r.P50)
-		}
+// TestConcurrentQPS_exactOnAFakeClock checks that QPS is the queries issued over the
+// time they took, at the concurrency asked for, and is not a restatement of serial
+// latency. Every query takes exactly 10 ms of synctest's fake clock, so the answer is
+// exact and the machine's load cannot move it.
+func TestConcurrentQPS_exactOnAFakeClock(t *testing.T) {
+	const perQuery = 10 * time.Millisecond
+	queries := make([][]float32, 8) // 4 passes: 32 queries
+	for _, tc := range []struct {
+		conc   int
+		window time.Duration // ⌈32/conc⌉ rounds of perQuery
+	}{{1, 320 * time.Millisecond}, {3, 110 * time.Millisecond}, {4, 80 * time.Millisecond}} {
+		synctest.Test(t, func(t *testing.T) {
+			var calls atomic.Int64
+			query := func([]float32, int) []ann.Hit {
+				calls.Add(1)
+				time.Sleep(perQuery)
+				return nil
+			}
+			got := concurrentQPS(query, queries, 10, tc.conc)
+			if want := 32 / tc.window.Seconds(); got != want {
+				t.Errorf("conc=%d: QPS = %v, want %v (32 queries in %v)", tc.conc, got, want, tc.window)
+			}
+			if n := calls.Load(); n != 32 {
+				t.Errorf("conc=%d: %d queries ran, want 32", tc.conc, n)
+			}
+		})
 	}
+}
+
+// TestMeasure_warmupExcluded checks the warm-up runs before timing. Without it the
+// first queries' cold start lands in the latency distribution, which shows up worst at
+// p99. The first warmupQueries calls take a second of synctest's fake clock and the rest
+// 10 ms, so every latency figure is exactly 10 ms unless a cold call was timed.
+func TestMeasure_warmupExcluded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int64
+		query := func([]float32, int) []ann.Hit {
+			if calls.Add(1) <= warmupQueries {
+				time.Sleep(time.Second)
+			} else {
+				time.Sleep(10 * time.Millisecond)
+			}
+			return nil
+		}
+		const n = 2 * warmupQueries
+		r := measure("fake", query, make([][]float32, n), 10, make([]map[int]bool, n), 0, 0, 0, 0)
+		if r.P50 != 10 || r.P95 != 10 || r.P99 != 10 || r.Mean != 10 {
+			t.Errorf("p50 %v, p95 %v, p99 %v, mean %v ms, want 10 each: a cold query is inside the measured loop",
+				r.P50, r.P95, r.P99, r.Mean)
+		}
+	})
 }
