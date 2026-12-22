@@ -68,7 +68,6 @@ func TestHarness_reportsAllocsAndQPS(t *testing.T) {
 		// work (§1.37). QPS is a RATE: concurrentQPS returns 0 when its window
 		// underflows the clock (elapsed<=0), so "QPS>0" flakes to a spurious failure
 		// on the virtualized Windows CI runner. p50 rounding to 0.000 ms is the tell.
-		// (Sibling of the degenerate-latency skip in TestHarness_warmupExcluded.)
 		//
 		// QPS is not compared with Mean here: the two are timed in separate windows,
 		// so load that falls on one of them alone moves their ratio without bound.
@@ -113,30 +112,26 @@ func TestConcurrentQPS_exactOnAFakeClock(t *testing.T) {
 	}
 }
 
-// TestHarness_warmupExcluded checks the warm-up runs before timing. Without it
-// the first query's cold-start lands in the latency distribution, which shows up
-// worst at p99.
-func TestHarness_warmupExcluded(t *testing.T) {
-	corpus, queries := metricsCorpus(1000, 64)
-	results := Run(corpus, queries, 10, ann.Config{})
-	for _, r := range results {
-		if r.P50 <= 0 {
-			// p50 rounds to 0: the platform's monotonic clock can't resolve
-			// sub-millisecond work (GitHub's virtualized Windows runner ticks at
-			// ~1ms). The ratio check below divides by p50, so it is meaningless once
-			// p50 is unresolved — gate on the DENOMINATOR quantity, not on both being
-			// zero (a coarse timer that gives p50=0, p99=1ms would otherwise fail it
-			// spuriously). §1.37. The warm-up path is platform-independent and
-			// covered on the higher-resolution runners, so skip.
-			t.Skipf("%s: timer resolution too coarse to measure sub-ms queries "+
-				"(p50=%v p99=%v); warm-up exclusion is covered on higher-res runners",
-				r.Name, r.P50, r.P99)
+// TestMeasure_warmupExcluded checks the warm-up runs before timing. Without it the
+// first queries' cold start lands in the latency distribution, which shows up worst at
+// p99. The first warmupQueries calls take a second of synctest's fake clock and the rest
+// 10 ms, so every latency figure is exactly 10 ms unless a cold call was timed.
+func TestMeasure_warmupExcluded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int64
+		query := func([]float32, int) []ann.Hit {
+			if calls.Add(1) <= warmupQueries {
+				time.Sleep(time.Second)
+			} else {
+				time.Sleep(10 * time.Millisecond)
+			}
+			return nil
 		}
-		// A cold first call is typically orders of magnitude slower than steady
-		// state; with warm-up excluded the spread stays bounded.
-		if r.P99 > r.P50*100 {
-			t.Errorf("%s: p99 %.4fms is >100× p50 %.4fms — is the cold first query "+
-				"still inside the measured loop?", r.Name, r.P99, r.P50)
+		const n = 2 * warmupQueries
+		r := measure("fake", query, make([][]float32, n), 10, make([]map[int]bool, n), 0, 0, 0, 0)
+		if r.P50 != 10 || r.P95 != 10 || r.P99 != 10 || r.Mean != 10 {
+			t.Errorf("p50 %v, p95 %v, p99 %v, mean %v ms, want 10 each: a cold query is inside the measured loop",
+				r.P50, r.P95, r.P99, r.Mean)
 		}
-	}
+	})
 }
