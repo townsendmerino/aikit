@@ -9,6 +9,26 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [2.3.1] — 2026-12-21
+
+`perfgate` VERDICT: INCONCLUSIVE — 1 regression(s) did not reproduce on a second measurement — not green, not a fail; re-run or investigate
+
+sensitivity: 61/87 shapes have a floor ≤ 5.0% (the class this gate targets) Apple M1 Pro (darwin/arm64, 16 GiB), ac94500 vs v2.3.0, 2026-12-21 (15:42–15:58 PST), under the exclusive timing lock, Go 1.27.5.
+
+> **PERFGATE EXCEPTION: 0 reproduced regressions across two consecutive runs.** In the first run (15:42–15:58 PST, 61/87 shapes resolving ≤ 5.0%), `BenchmarkMatmulBTW8A8Batch_prefill/gateup/M4` (+10.33% vs ±7.84%) did not reproduce on confirmation and read flat in the second run (+8.87% vs ±10.00%). In the second run (15:59–16:16 PST, 59/87 shapes resolving ≤ 5.0%), `BenchmarkMatmulBTW4A8Row4TilePrefill/down/M512/w1` (+3.19% vs ±3.06%) did not reproduce on confirmation and read flat in the first run (+2.48% vs ±6.52%). Across both runs, `BenchmarkKQuantPrefill/q5k` (-87.2% to -87.4%), `BenchmarkKQuantPrefill/q6k` (-86.9%), and `BenchmarkMatmulBTW4A8Row4TilePrefill/down/M2048/w6` (-18.1% to -19.9%) improved.
+
+RETRIEVAL: yes — vs v2.3.0, 22 of 39 changed files are in the retrieval zone (linalg/act32_tile_arm64.go, linalg/act32_tile_arm64.s, linalg/act32_tile_other.go, linalg/actgroup.go, and 18 more)
+
+> **VULNCHECK EXCEPTION:** Cut on an Apple M1 Pro (`darwin/arm64`) where `tools/vulncheck` declines (`*cuda` modules have no packages off `GOOS=linux`); CI's Linux `govulncheck (every module)` job on `ubuntu-latest` (`Go 1.27.5`) passed across every module in the tree at `ac94500`.
+
+### Changed
+
+- `linalg` (arm64, DotProd): 4-row `Q5_K` and `Q6_K` decode (`q5kDot4RowsSDOT`, `q6kDot4RowsSDOT`) and `4×2` prefill tile (`q5kRowConstsNEON`, `q5kTile4x2SDOT`, `q6kTile4x2SDOT`) NEON SDOT assembly kernels, bit-identical to the scalar reference and matching the `Q4_K` schedule (`#153`).
+- `linalg/attn` (arm64): binary16 KV (`qkAcc64Group6F16NEON`, `avAcc64Group6F16NEON`) and 7-head grouped (`qkAcc64Group7NEON`, `avAcc64Group7NEON`, `qkAcc64Group7F16NEON`, `avAcc64Group7F16NEON`) `float64`-accumulated NEON decode attention kernels, bit-identical to single-head `MatmulQKAcc64[F16]` and `MatmulAVAcc64[F16]` (`#153`).
+- `linalg`: `MatmulBTBatchInto` fuses any homogeneous or mixed `Q4_K`/`Q5_K`/`Q6_K` batch sharing one input dimension under one per-32 activation quantization and one column fan-out (`#153`).
+- `linalg`: `MatmulBTBatchInto` wires the `-8` lane-sum fold (`dotW4A8SplitHalf4RowFoldF16`) into `M = 1` `LayoutRow4` batched `W4A8` spans on arm64 and fuses `M > 1` `LayoutRow4` (including repacked-only `row4` weights) across arm64 and amd64; `w4a8Row4TileSpan` on arm64 panels `M`-row activations in `256 KiB` L2 chunks and shards in column space (`#154`).
+- `linalg`: `parallelSpawnCols` drains dynamic `chunk / 8` column grains with the caller participating (`workers - 1` spawned goroutines, inline fast-path when `workers <= 1`), and `kqTiled` (amd64) plus grouped `W8A8` skip escaping closure allocation below the workspace parallel threshold (`#154`).
+
 ## [2.3.0] — 2026-12-18
 
 `perfgate` VERDICT: PASS — no regression vs v2.2.4 above each shape's floor — 70/103 shapes resolve the 5.0% class
@@ -6968,7 +6988,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/townsendmerino/aikit/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/townsendmerino/aikit/compare/v2.2.4...v2.3.0
 [2.2.4]: https://github.com/townsendmerino/aikit/compare/v2.2.3...v2.2.4
 [2.2.1]: https://github.com/townsendmerino/aikit/compare/v2.2.0...v2.2.1
