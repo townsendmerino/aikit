@@ -12,7 +12,7 @@ import (
 	"github.com/townsendmerino/aikit/tools/gate"
 )
 
-// --head: THE TREE'S COPY of every published nested module, checked against the versions
+// --head: THE TREE'S COPY of every published module, checked against the versions
 // its go.mod requires.
 //
 // The other modes ask "does the TAG resolve and build for a consumer". This one asks the
@@ -31,6 +31,10 @@ import (
 //
 // A module with in-repo requires and NO replace (chunk/treesitter) has the opposite
 // gap: it is only ever built against its minimum. It gets a second leg against the tree.
+//
+// The root module is included, for its tests: it requires nothing in this repo, so its
+// go.mod has no such gap, but CI's macOS run of this mode is the only job that runs the
+// root suite on darwin.
 //
 // Retired modules (go.mod carries a `// Deprecated:` comment) get no further tags, so
 // there is no future tag to protect: reported n/a.
@@ -232,20 +236,22 @@ func checkHead(cfg config, root, mod string, dirs map[string]string) gate.Cell {
 	return cell
 }
 
+// headChecks is the --head matrix: every published module, the root included.
+func headChecks(cfg config, root string, pub []string, dirs map[string]string) []gate.Check {
+	checks := make([]gate.Check, 0, len(pub))
+	for _, m := range pub {
+		checks = append(checks, gate.Check{Name: shortLabel(m), Run: func() gate.Cell { return checkHead(cfg, root, m, dirs) }})
+	}
+	return checks
+}
+
 // runHead is the --head mode.
 func runHead(cfg config, root string, pub []string, prov, box, date string) int {
 	dirs, err := moduleDirs(root)
 	if err != nil {
 		return incon("enumerating modules: " + err.Error())
 	}
-	var checks []gate.Check
-	for _, m := range pub {
-		if m == rootPath {
-			continue // the root has no in-repo requires; its own CI jobs are this check
-		}
-		checks = append(checks, gate.Check{Name: shortLabel(m), Run: func() gate.Cell { return checkHead(cfg, root, m, dirs) }})
-	}
-	cells := gate.RunAll(checks)
+	cells := gate.RunAll(headChecks(cfg, root, pub, dirs))
 	for _, c := range cells {
 		var fs []string
 		for _, f := range c.Fields {
@@ -265,13 +271,13 @@ func runHead(cfg config, root string, pub []string, prov, box, date string) int 
 	case gate.Inconclusive:
 		fmt.Println(gate.Verdict(gate.Inconclusive, fmt.Sprintf("%d/%d module(s) could not be judged (proxy unreachable) %s", rep.Incon, applic, where)))
 	case gate.Fail:
-		fmt.Println(gate.Verdict(gate.Fail, fmt.Sprintf("%d/%d published nested module(s) on this tree do not hold against the versions their go.mod requires %s", rep.Fail, applic, where)))
+		fmt.Println(gate.Verdict(gate.Fail, fmt.Sprintf("%d/%d published module(s) on this tree do not hold against the versions their go.mod requires %s", rep.Fail, applic, where)))
 	default:
 		if applic == 0 {
 			fmt.Println(gate.Verdict(gate.Inconclusive, "no module was applicable here; an empty run is not a pass "+where))
 			return 2
 		}
-		fmt.Println(gate.Verdict(gate.OK, fmt.Sprintf("%d/%d applicable published nested module(s) hold against the versions their go.mod requires, no replace, GOWORK=off %s", rep.Pass, applic, where)))
+		fmt.Println(gate.Verdict(gate.OK, fmt.Sprintf("%d/%d applicable published module(s) hold against the versions their go.mod requires, no replace, GOWORK=off %s", rep.Pass, applic, where)))
 		fmt.Printf("         %d n/a here (retired, or needs the other OS); the other runner covers the platform-gated ones.\n", rep.NA)
 	}
 	return rep.Exit

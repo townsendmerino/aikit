@@ -392,7 +392,9 @@ published nested module out of the checkout, drops its replace directives, and
 vets it with `GOWORK=off` against the proxy (and runs its tests, outside
 `gpu/`, whose tests need a device and are hand-run). `chunk/treesitter`, which
 has no replace and so is otherwise built only at its minimum, gets a second leg
-there against the tree. The other legs already existed: `gpu mechanical gate`
+there against the tree. The root module is checked too, although it requires
+nothing in this repo: the macOS leg is the only CI job that runs its tests on
+darwin. The other legs already existed: `gpu mechanical gate`
 builds the gpu modules against the tree, and `consumer-resolution` resolves and
 builds each published *tag* from a scratch module, on every tag push and weekly.
 

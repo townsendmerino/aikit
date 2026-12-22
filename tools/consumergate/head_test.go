@@ -41,7 +41,7 @@ func TestInRepo(t *testing.T) {
 }
 
 func TestHeadTestable(t *testing.T) {
-	for dir, want := range map[string]bool{"chunk/treesitter": true, "gpu": false, "gpu/annmetal": false, "gpux": true} {
+	for dir, want := range map[string]bool{".": true, "chunk/treesitter": true, "gpu": false, "gpu/annmetal": false, "gpux": true} {
 		if got := headTestable(dir); got != want {
 			t.Errorf("headTestable(%q) = %v, want %v", dir, got, want)
 		}
@@ -78,6 +78,31 @@ func TestModuleDirs_coverPublished(t *testing.T) {
 	for m := range published {
 		if _, ok := dirs[m]; !ok {
 			t.Errorf("published module %s has no go.mod in the tree", m)
+		}
+	}
+}
+
+// --head checks every published module. The root is one of them, and its macOS run is the only CI job that runs the root
+// suite on darwin, so leaving it out would lose that without a check going red.
+func TestHeadChecks_coverEveryPublishedModule(t *testing.T) {
+	rootMod, err := modulePath(filepath.Join("..", "..", "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !published[rootMod] {
+		t.Errorf("the root module %s is not in the published list", rootMod)
+	}
+	var pub []string
+	for m := range published {
+		pub = append(pub, m)
+	}
+	names := map[string]bool{}
+	for _, c := range headChecks(config{}, "", pub, nil) {
+		names[c.Name] = true
+	}
+	for _, m := range pub {
+		if !names[shortLabel(m)] {
+			t.Errorf("--head does not check %s", m)
 		}
 	}
 }
