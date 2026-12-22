@@ -9,6 +9,11 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+### Changed
+
+- `linalg`: batched int8 (`W8A8`, amd64 AVX2 and arm64 DotProd) and `Q8_0` (arm64 DotProd) products take the activation rows in cache-sized panels, 128 KiB on amd64 and 1 MiB on arm64, instead of passing all of them under each weight row. At 2048 rows, 10 interleaved pairs: int8 takes 26–27% less time on a Ryzen 9 5900XT (12 threads), and on an Apple M1 Pro (6 threads) int8 takes 4–25% less and `Q8_0` 7–42% less. On the M1 Pro, 512 rows and fewer are unchanged. Results are bit-identical.
+- `linalg` (amd64, AVX2): int8 products with per-32 activation scales read each weight-column pair once per panel of rows rather than once per row. On the same Ryzen, at 8 to 512 rows, they take 7–25% less time at K = 3072 and 2–8% less at K = 8192, where the smaller gains are within the run's noise. Results are bit-identical.
+
 ## [2.3.2] — 2026-12-22
 
 `perfgate` VERDICT: PASS — no regression vs v2.3.1 above each shape's floor — 72/107 shapes resolve the 5.0% class

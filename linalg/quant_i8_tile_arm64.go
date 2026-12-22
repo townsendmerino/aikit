@@ -33,7 +33,23 @@ func dotI8Tile4x4(act *int8, actStride int, w *int8, wStride int, dst *int32, n 
 // because M>=4 — but the lesson stands that this must be measured in BOTH the
 // cache-resident and streamed regimes before it is believed, which is what
 // TestW8A8TileVsSpanAB does.
+//
+// The rows go in panels of w8a8PanelBytes of activation: each panel meets every weight row of the span before the next
+// one starts.
 func w8a8TileRect(aq []int8, aScales []float32, bQ []int8, bScales, dst []float32, M, K, N, j0, j1 int) (mTiled, jTiled int) {
+	return w8a8TileRectPanel(aq, aScales, bQ, bScales, dst, M, K, N, j0, j1, w8a8PanelBytes)
+}
+
+// w8a8PanelBytes is the activation bytes the W8A8 and Q8_0 tiles keep in cache while the weight rows pass. It is sized for
+// Apple silicon, whose performance cores share a multi-megabyte L2: a smaller panel reads the weight rows more often than a
+// medium prompt gains from.
+const w8a8PanelBytes = 1 << 20
+
+// tilePanelRowsFor is the rows of rowBytes bytes a panel of panelBytes holds: a multiple of 4, at least 4.
+func tilePanelRowsFor(panelBytes, rowBytes int) int { return max(panelBytes/max(rowBytes, 1)&^3, 4) }
+
+// w8a8TileRectPanel is w8a8TileRect with the panel size a parameter, which changes no output.
+func w8a8TileRectPanel(aq []int8, aScales []float32, bQ []int8, bScales, dst []float32, M, K, N, j0, j1, panelBytes int) (mTiled, jTiled int) {
 	if !cpufeat.HasDotProd || M < 4 || K < 16 {
 		return 0, j0
 	}
@@ -42,29 +58,32 @@ func w8a8TileRect(aq []int8, aScales []float32, bQ []int8, bScales, dst []float3
 	if jFull == j0 {
 		return 0, j0
 	}
-	n16 := K &^ 15
+	n16, panel := K&^15, tilePanelRowsFor(panelBytes, K)
 	var tile [16]int32
-	for j := j0; j < jFull; j += 4 {
-		for i := 0; i < mFull; i += 4 {
-			dotI8Tile4x4(&aq[i*K], K, &bQ[j*K], K, &tile[0], n16)
-			for m := range 4 {
-				aScale := aScales[i+m]
-				arow := aq[(i+m)*K : (i+m)*K+K]
-				for r := range 4 {
-					if aScale == 0 {
-						// w8a8Span's shortcut, kept exactly: a row that
-						// quantized to all zeros stores a literal 0.
-						dst[(i+m)*N+j+r] = 0
-						continue
+	for i0 := 0; i0 < mFull; i0 += panel {
+		i1 := min(i0+panel, mFull)
+		for j := j0; j < jFull; j += 4 {
+			for i := i0; i < i1; i += 4 {
+				dotI8Tile4x4(&aq[i*K], K, &bQ[j*K], K, &tile[0], n16)
+				for m := range 4 {
+					aScale := aScales[i+m]
+					arow := aq[(i+m)*K : (i+m)*K+K]
+					for r := range 4 {
+						if aScale == 0 {
+							// w8a8Span's shortcut, kept exactly: a row that
+							// quantized to all zeros stores a literal 0.
+							dst[(i+m)*N+j+r] = 0
+							continue
+						}
+						s := tile[m*4+r]
+						// K%16 tail, the same scalar mop-up dotI8 does after
+						// dotI8SDOT. Exact integer addition, so appending it to the
+						// kernel's partial gives the identical int32.
+						for k := n16; k < K; k++ {
+							s += int32(arow[k]) * int32(bQ[(j+r)*K+k])
+						}
+						dst[(i+m)*N+j+r] = float32(s) * aScale * bScales[j+r]
 					}
-					s := tile[m*4+r]
-					// K%16 tail, the same scalar mop-up dotI8 does after
-					// dotI8SDOT. Exact integer addition, so appending it to the
-					// kernel's partial gives the identical int32.
-					for k := n16; k < K; k++ {
-						s += int32(arow[k]) * int32(bQ[(j+r)*K+k])
-					}
-					dst[(i+m)*N+j+r] = float32(s) * aScale * bScales[j+r]
 				}
 			}
 		}

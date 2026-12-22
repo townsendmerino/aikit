@@ -115,7 +115,8 @@ tolerance. Tests assert exact equality.
 - **Perf campaign landed (v0.5.0–0.5.2)** in `linalg`: zero-alloc W8A8 decode
   (`Workspace`/`…Into`), batched W8A8 (now `MatmulBTBatchInto`), serial-decode
   threshold + `SetParallelThreshold`/`SetParallelWidth`, the spin-park pool, and
-  the column-outer W8A8 re-block (weight reused across M rows). See CHANGELOG.
+  the column-outer W8A8 re-block (weight reused across M rows), since then taken
+  in cache-sized panels of activation rows (`w8a8PanelBytes`). See CHANGELOG.
   goinfer's end-to-end decode is the arbiter for those (warm microbenches mislead).
 - **2026-07 CPU perf campaign (arbited across two boxes).** The CPU/SIMD-relevant
   kernel outcomes are folded into this doc: item 22a (`DequantizeRowsInt8Into` NEON
