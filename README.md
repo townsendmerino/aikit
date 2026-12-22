@@ -567,6 +567,18 @@ Per format:
 
 The reserved header flags word in each format is the way to extend a version additively without a bump.
 
+## Part of the stack
+
+aikit is the shared pure-Go substrate of a local coding stack ([goinfer.dev](https://goinfer.dev)):
+
+- **[tack](https://github.com/townsendmerino/tack)** — a coding agent for macOS that runs only on local models, built on `goinfer` and `ken` (pre-release).
+- **[goinfer](https://github.com/townsendmerino/goinfer)** — pure-Go LLM inference: output your Go structs guarantee, CLI, and local OpenAI/Anthropic server.
+- **[ken](https://github.com/townsendmerino/ken)** — hybrid lexical + semantic code search and Go type queries in one binary (`ken` CLI and `ken-mcp` MCP server).
+- **aikit** — this repository: composable retrieval, quantization, and SIMD tensor primitives that `goinfer` and `ken` build on.
+- **[refforward](https://github.com/townsendmerino/refforward)** — pinned reference forward passes anchoring per-family and encoder parity gates.
+
+**How this is built.** Most of the Go in this repository is written by AI coding sessions directed and reviewed by Francis Townsend-Merino. Every change lands behind automated lint, reference-forward parity gates, and reproducible measurement records with negative results left on the record.
+
 ## License
 
 MIT. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for Go
