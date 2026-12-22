@@ -24,7 +24,15 @@ import "github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 // Output contract: overwrites dst; do not pre-zero. Every score in the M×N (or G-row group) block it covers is written, one dot each.
 func MatmulQKAcc64(a, bMat, dst []float32, M, K, N, bOff, rowStride int) {
 	checkMatmulQKAcc64(len(a), len(bMat), len(dst), M, K, N, bOff, rowStride)
-	for i := range M {
+	// amd64: rows go through the kernels in fours and a last two (attn_acc64_rows_amd64.go), which read each key once for all of
+	// them. They return the rows covered and the keys written for each; the same sums finish below, one row at a time.
+	i0, j0 := qkAcc64Rows(a, bMat, dst, M, K, N, bOff, rowStride)
+	if j0 < N {
+		for i := range i0 {
+			MatmulQKAcc64(a[i*K:i*K+K], bMat, dst[i*N+j0:i*N+N], 1, K, N-j0, bOff+j0*rowStride, rowStride)
+		}
+	}
+	for i := i0; i < M; i++ {
 		arow := a[i*K : i*K+K]
 		drow := dst[i*N : i*N+N]
 		// arm64: whole 16-key blocks go through the NEON lane-per-key kernel

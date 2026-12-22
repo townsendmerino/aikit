@@ -2,6 +2,9 @@ package attn
 
 import "github.com/townsendmerino/aikit/v2/internal/half"
 
+// kvElem is a stored key or value: f32, or IEEE binary16 bits.
+type kvElem interface{ float32 | uint16 }
+
 // MatmulQKAcc64F16 is MatmulQKAcc64 over a key cache stored as IEEE binary16 bits: dst[M,N] = a[M,K] · b[N,K]ᵀ, f64-accumulated,
 // b's rows K-wide at bOff within rows rowStride halves apart. Each half is widened exactly to f32, so the result equals
 // MatmulQKAcc64 run on the widened cache bit for bit (every key's sum is the same d-ascending fold), while the cache is read at two
@@ -10,7 +13,13 @@ import "github.com/townsendmerino/aikit/v2/internal/half"
 // Output contract: overwrites dst; do not pre-zero.
 func MatmulQKAcc64F16(a []float32, bMat []uint16, dst []float32, M, K, N, bOff, rowStride int) {
 	checkMatmulQKAcc64(len(a), len(bMat), len(dst), M, K, N, bOff, rowStride)
-	for i := range M {
+	i0, j0 := qkAcc64Rows(a, bMat, dst, M, K, N, bOff, rowStride)
+	if j0 < N {
+		for i := range i0 {
+			MatmulQKAcc64F16(a[i*K:i*K+K], bMat, dst[i*N+j0:i*N+N], 1, K, N-j0, bOff+j0*rowStride, rowStride)
+		}
+	}
+	for i := i0; i < M; i++ {
 		arow := a[i*K : i*K+K]
 		drow := dst[i*N : i*N+N]
 		j := qkAcc64KeysF16(arow, bMat, drow, K, N, bOff, rowStride)
@@ -49,7 +58,13 @@ func MatmulQKAcc64F16(a []float32, bMat []uint16, dst []float32, M, K, N, bOff, 
 // Output contract: overwrites dst; do not pre-zero. acc is [hd] scratch, ignored on entry.
 func MatmulAVAcc64F16(scores []float32, vals []uint16, dst []float32, acc []float64, M, nKeys, hd, headOff, rowStride int) {
 	checkMatmulAVAcc64(len(scores), len(vals), len(dst), len(acc), M, nKeys, hd, headOff, rowStride)
-	for i := range M {
+	i0, dr := avAcc64Rows(scores, vals, dst, M, nKeys, hd, headOff, rowStride)
+	if dr < hd {
+		for i := range i0 {
+			MatmulAVAcc64F16(scores[i*nKeys:i*nKeys+nKeys], vals, dst[i*hd+dr:i*hd+hd], acc, 1, nKeys, hd-dr, headOff+dr, rowStride)
+		}
+	}
+	for i := i0; i < M; i++ {
 		srow := scores[i*nKeys : i*nKeys+nKeys]
 		drow := dst[i*hd : i*hd+hd]
 		d0 := avAcc64BlocksF16(srow, vals, drow, nKeys, hd, headOff, rowStride)

@@ -41,6 +41,15 @@ var attnRows = []kernreg.Row{
 	{Symbol: "qkAcc64Group7AVX4F16", Arch: "amd64", Dispatch: "qkAcc64GroupKeysF16", Oracle: "TestMatmulQKAcc64GroupF16_matchesUngrouped"},
 	{Symbol: "avAcc64Group6AVX8F16", Arch: "amd64", Dispatch: "avAcc64GroupBlocksF16", Oracle: "TestMatmulAVAcc64GroupF16_matchesUngrouped"},
 	{Symbol: "avAcc64Group7AVX8F16", Arch: "amd64", Dispatch: "avAcc64GroupBlocksF16", Oracle: "TestMatmulAVAcc64GroupF16_matchesUngrouped"},
+	{Symbol: "qkAcc64Rows4AVX8", Arch: "amd64", Dispatch: "qkAcc64RowsIn", Oracle: "TestAcc64Rows_matchReference"},
+	{Symbol: "qkAcc64Rows4AVX8F16", Arch: "amd64", Dispatch: "qkAcc64RowsIn", Oracle: "TestAcc64Rows_matchReference"},
+	{Symbol: "qkAcc64Rows2AVX16", Arch: "amd64", Dispatch: "qkAcc64RowsIn", Oracle: "TestAcc64Rows_matchReference"},
+	{Symbol: "qkAcc64Rows2AVX16F16", Arch: "amd64", Dispatch: "qkAcc64RowsIn", Oracle: "TestAcc64Rows_matchReference"},
+	{Symbol: "avAcc64Rows4AVX8", Arch: "amd64", Dispatch: "avAcc64RowsBlock", Oracle: "TestAcc64Rows_matchReference"},
+	{Symbol: "avAcc64Rows4AVX8F16", Arch: "amd64", Dispatch: "avAcc64RowsBlock", Oracle: "TestAcc64Rows_matchReference"},
+	{Symbol: "avAcc64Rows2AVX16", Arch: "amd64", Dispatch: "avAcc64RowsBlock", Oracle: "TestAcc64Rows_matchReference"},
+	{Symbol: "avAcc64Rows2AVX16F16", Arch: "amd64", Dispatch: "avAcc64RowsBlock", Oracle: "TestAcc64Rows_matchReference"},
+	{Symbol: "widenF64AVX2", Arch: "amd64", Dispatch: "widenF64", Oracle: "TestAcc64Rows_matchReference"},
 }
 
 // avShape is one call of an AV kernel: nKeys keys of a block of width dims, value rows

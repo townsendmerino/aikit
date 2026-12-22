@@ -621,6 +621,17 @@ analysis kept predicting load-reduction wins that do not exist on arm64.
   with AVX2 on and forced off. goinfer's record of the stage is
   `docs/measurements/pf8f-x86-int4-vpmaddubsw-2026-12-09` on goinfer branch `int4-pin`.
 
+### 8.15 · amd64 6- and 7-head attention group kernels rebuilt like the 2/4-row ones — **no change in a decode step**, AMD Ryzen 9 5900XT, 2026-12-22
+- **Tried:** replace `qkAcc64Group{6,7}AVX4` and `avAcc64Group{6,7}AVX8`, which convert the query
+  or score again for every multiply, with kernels that take it already widened to f64, as
+  `attn_acc64_rows_amd64.s` does for four and two rows. Bit-identical.
+- **Number / box:** up to twice as fast alone on one thread. In a goinfer decode step at 3,900
+  tokens, `GOMAXPROCS=12`, five interleaved pairs: Qwen2.5-Coder 0.5B (7 heads) ×0.998 of the time
+  [0.989-1.008], 1.5B (6 heads) ×1.000 [0.984-1.007].
+- **Lesson:** a kernel ratio at one thread does not carry to a 12-thread decode step. The 2-, 4-
+  and 8-head groups paid because they had no grouped kernel at all. Time the whole step first.
+- **Closed for this machine only:** not timed in decode on the Intel laptop.
+
 ---
 
 ## Reasoned out, not built — recorded so nobody re-chases them

@@ -1439,6 +1439,75 @@ the checkpoint is absent (CI), and run when `testdata/encoder-model` is present.
     that is not a multiple of 4. The default `GOAMD64=v1` build, which CI
     runs, is not affected.
 
+17. **amd64 multi-row kernels for the exact (acc64) attention path — ✅ DONE 2026-12-22,
+    bit-identical; exact prefill takes 15-17% less time at 2,048 tokens, and a decode step
+    9-11% less at 3,900 where 2, 4 or 8 query heads share a KV head.** The one-row kernels
+    load, transpose and widen every key and value again for each query row. `MatmulQKAcc64`
+    and `MatmulAVAcc64` (f32 and binary16) now take rows in fours and a last two
+    (`attn_acc64_rows_amd64.{go,s}`), so that work is paid once per four or two rows. The
+    rows' queries and scores are widened to f64 first, into a stack buffer, and each multiply
+    then costs one broadcast load.
+
+    **Two shapes use it, one call each.** A G-head group over one KV head is the G-row call,
+    so the `Group` entry points forward every G without its own kernel (6 and 7 keep theirs).
+    That replaced the f32 entries' Go loops, which were several times slower than separate
+    per-head calls on both architectures, and with them the one heap allocation
+    `MatmulQKAcc64Group` made per call.
+
+    **Bits.** Each output is still one f64 sum fed in the reference's order; an f32 × f32
+    product is exact in f64, so neither the fused multiply-add nor the early widening changes a
+    result. `TestAcc64Rows_matchReference` compares all eight entry points with a naive fold on
+    data built so that a changed addition order shows in the f32 result;
+    `TestAcc64Rows_takeTheKernels` pins which rows, keys and dims the kernels cover.
+
+    **Kernels alone.** One thread, ten interleaved pairs a cell, one-row calls before, multi-row
+    calls after, in GMAC/s; every pair of every cell was faster:
+
+    | shape | | Ryzen 9 5900XT | Intel Core i5-8257U |
+    |---|---|---|---|
+    | 2 heads, 3,904 keys, hd 128 | QKᵀ | 7.0 → 10.5 | 4.1 → 7.3 |
+    | | scores·V | 15.4 → 20.3 | 5.2 → 8.3 |
+    | 4 heads, 3,904 keys, hd 64 | QKᵀ | 6.3 → 15.9 | 2.5 → 7.0 |
+    | | scores·V | 15.5 → 20.6 | 1.7 → 5.2 |
+    | 8 heads, 3,904 keys, hd 128 | QKᵀ | 7.1 → 17.9 | 4.4 → 13.4 |
+    | | scores·V | 16.1 → 26.9 | 5.5 → 15.3 |
+    | 32 prompt rows, 2,048 keys, hd 64 | QKᵀ | 6.8 → 19.5 | 4.3 → 14.3 |
+    | | scores·V | 14.8 → 26.0 | 7.6 → 17.7 |
+
+    The 64-key chunk and 8-row batch were chosen against 32 and 128 keys and 4 and 16 rows.
+    No variant was better on both machines by more than a few percent. Key strides that are a
+    multiple of 4 KiB gain as well, so the drivers have no stride guard.
+
+    **Whole models, through goinfer.** Ten interleaved process pairs a cell, int4 weights,
+    aikit before against after. The Ryzen ran at `GOMAXPROCS=12`, the laptop at 4, each under its
+    timing lock:
+
+    | cell | before | after | time | pairs faster |
+    |---|---|---|---|---|
+    | exact prefill, Qwen2.5-Coder 0.5B, 2,048 tokens | 3,051 ms | 2,524 ms | −17% | 10 of 10 |
+    | exact prefill, Qwen2.5-Coder 0.5B, 500 tokens | 494 ms | 476 ms | −4% | 9 of 10 |
+    | exact prefill, Qwen2.5-Coder 1.5B, 2,048 tokens | 7,684 ms | 6,560 ms | −15% | 10 of 10 |
+    | decode step, Qwen3 1.7B (2 heads), 3,900 tokens | 99.2 ms | 89.4 ms | −10% | 10 of 10 |
+    | decode step, Llama 3.2 1B (4 heads), 3,900 tokens | 50.3 ms | 45.8 ms | −9% | 10 of 10 |
+    | decode step, Mellum 12B MoE (8 heads), 3,900 tokens | 83.3 ms | 74.6 ms | −11% | 10 of 10 |
+    | decode step, Qwen3 1.7B, 512 tokens | 50.2 ms | 48.7 ms | −3% | 10 of 10 |
+    | decode step, Llama 3.2 1B, 512 tokens | 32.8 ms | 31.9 ms | −3% | 10 of 10 |
+    | laptop: exact prefill, Qwen2.5-Coder 0.5B, 1,024 tokens | 7,210 ms | 5,883 ms | −19% | 10 of 10 |
+    | laptop: decode step, Gemma 2 2B (2 heads), 2,000 tokens | 147 ms | 139 ms | −6% | 10 of 10 |
+
+    Peak memory is level in every cell. Decode at 6 and 7 heads a group, which keeps its
+    kernels, is unchanged on the Ryzen (×1.000 and ×0.998 of the time); the laptop's 6-head cell
+    switched between two clock speeds in both arms and says nothing. The Ryzen's cells ran back
+    to back, so most started with a one-minute load average of 7 to 11 left by the cell before.
+    No machine here has AVX-512; these kernels are AVX2 and are what such a machine would run.
+
+    **The decode rows need a consumer change.** goinfer groups only 6 and 7 heads. Those cells
+    ran a goinfer edited to group 2 to 8 heads and to hand out scores·V in slices of 32 dims
+    instead of 8, because the multi-row path widens every score once per call and at 8 dims
+    that costs what the sharing saves. Groups of 6 and 7 must stay at 8 dims: at 32 their decode
+    step takes 6% longer (Qwen2.5-Coder 0.5B, 7 heads) and 4% longer (1.5B, 6 heads), 0 of 10
+    pairs faster each. The prefill rows need nothing: goinfer already passes whole row blocks.
+
 GPU follow-ups (resident buffers, tiled kernel, batch-tiling) are **goinfer's** —
 see `goinfer/gpu` and goinfer's perf docs.
 
@@ -1509,6 +1578,7 @@ linalg/matmul_blocked.go, matmul_blocked_q8.go  packed f32 GEMM + fused-widen Q8
 linalg/dot2x8_fold_{arm64.go,arm64.s,generic.go} 2×8 strip kernel with the fold, leftovers and dst add inside (15)
 linalg/attn/fusedattn.go                        fused attention tile: row fold, key-block trim (15)
 linalg/attn/fused_softmax{,_arm64,_other}.go, fused_softmax_arm64.s  score scale + max, max subtract (15)
+linalg/attn/attn_acc64_rows_{amd64.go,amd64.s,other.go}  exact attention, four and two query rows a pass (17)
 linalg/workspace.go                             reusable scratch (pool.go was pulled — dead-ends §8.1)
 linalg/bitvec/hamming*.{go,s}                 NEON Hamming (words==4/12) + generic
 linalg/{dot,dot_amd64,width,quant,batch}_test.go   kernel/parity/bench tests
