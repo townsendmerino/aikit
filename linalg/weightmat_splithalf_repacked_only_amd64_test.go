@@ -221,8 +221,7 @@ func TestRepackInt4SplitHalfInPlace_allocsIndependentOfRows(t *testing.T) {
 	rng := rand.New(rand.NewPCG(22, 14))
 
 	allocsFor := func(rows int) float64 {
-		q4, q4s := quantizeInt4Random(rng, rows, 1536, group)
-		return testing.AllocsPerRun(1, func() {
+		return repackAllocs(rng, rows, 1536, group, func(q4 []byte, q4s []float32) {
 			if _, ok := repackInt4SplitHalfInPlaceF32(q4, q4s, rows, 1536, group); !ok {
 				t.Fatal("RepackInt4InPlace(LayoutSplitHalf): ok=false")
 			}

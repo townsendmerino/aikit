@@ -1,6 +1,7 @@
 package linalg
 
 import (
+	"math"
 	"math/rand/v2"
 	"testing"
 )
@@ -321,6 +322,21 @@ func TestWeightMatRow_repackedMatchesCanonical(t *testing.T) {
 // portable twin at all (row4 is NEON-only, matmul_w4a8_row4_arm64.go /
 // repack_w4a8_row4_arm64.go).
 
+// repackAllocs is how many allocations one in-place repack of a rows × cols int4
+// matrix makes: the least of five samples. AllocsPerRun counts the whole process's
+// allocations and a single run averages none away, so one made by the runtime during
+// the call would otherwise be charged to the repack; a stray one only ever adds.
+// Each sample repacks its own matrix, twice: AllocsPerRun's warm-up call and the
+// measured one. The second sees repacked bytes, which changes no allocation.
+func repackAllocs(rng *rand.Rand, rows, cols, group int, repack func(q4 []byte, q4s []float32)) float64 {
+	least := math.Inf(1)
+	for range 5 {
+		q4, q4s := quantizeInt4Random(rng, rows, cols, group)
+		least = min(least, testing.AllocsPerRun(1, func() { repack(q4, q4s) }))
+	}
+	return least
+}
+
 // TestRepackInt4Row4InPlace_allocsIndependentOfRows is the allocation test
 // step 3 asks for: peak extra memory is the one-quad scratch, not O(rows).
 func TestRepackInt4Row4InPlace_allocsIndependentOfRows(t *testing.T) {
@@ -330,12 +346,8 @@ func TestRepackInt4Row4InPlace_allocsIndependentOfRows(t *testing.T) {
 	}
 	rng := rand.New(rand.NewPCG(22, 10))
 
-	// runs=1: RepackInt4InPlace(LayoutRow4) mutates its input, so it must only be
-	// called ONCE per (q4, q4s) pair — testing.AllocsPerRun(1, ...) does
-	// exactly that, measuring a single call in isolation.
 	allocsFor := func(rows int) float64 {
-		q4, q4s := quantizeInt4Random(rng, rows, 1536, group)
-		return testing.AllocsPerRun(1, func() {
+		return repackAllocs(rng, rows, 1536, group, func(q4 []byte, q4s []float32) {
 			if _, ok := repackInt4Row4InPlaceF32(q4, q4s, rows, 1536, group); !ok {
 				t.Fatal("RepackInt4InPlace(LayoutRow4): ok=false")
 			}
