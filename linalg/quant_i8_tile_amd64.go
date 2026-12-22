@@ -27,31 +27,45 @@ func dotI8Tile4x1AVX2(act *int8, actStride int, w *int8, dst *int32, n int)
 // four times the MACs per instruction, so an AVX2 tile would very likely be a
 // regression there, and neither project box has VNNI to measure it on. Building
 // the VNNI tile is S-08.3's "file, do not build" case: it needs a host first.
+//
+// The rows go in panels of w8a8PanelBytes of activation: each panel meets every weight row of the span before the next
+// one starts, so the activation stays in L2 however many rows there are.
 func w8a8TileRect(aq []int8, aScales []float32, bQ []int8, bScales, dst []float32, M, K, N, j0, j1 int) (mTiled, jTiled int) {
+	return w8a8TileRectPanel(aq, aScales, bQ, bScales, dst, M, K, N, j0, j1, w8a8PanelBytes)
+}
+
+// w8a8PanelBytes is the activation bytes a worker keeps in L2 while the W8A8 weight rows pass.
+const w8a8PanelBytes = 128 << 10
+
+// w8a8TileRectPanel is w8a8TileRect with the panel size a parameter, which changes no output.
+func w8a8TileRectPanel(aq []int8, aScales []float32, bQ []int8, bScales, dst []float32, M, K, N, j0, j1, panelBytes int) (mTiled, jTiled int) {
 	if !cpufeat.HasAVX2 || cpufeat.HasAVX512VNNI || M < 4 || K < 16 {
 		return 0, j0
 	}
 	mFull := M &^ 3
-	n16 := K &^ 15
+	n16, panel := K&^15, max(panelBytes/K&^3, 4)
 	var tile [4]int32
-	// Column-outer, one weight row at a time: B is walked exactly as the pre-tile
-	// span walks it. Only the activation dimension is blocked.
-	for j := j0; j < j1; j++ {
-		bj := bQ[j*K : j*K+K]
-		bScale := bScales[j]
-		for i := 0; i < mFull; i += 4 {
-			dotI8Tile4x1AVX2(&aq[i*K], K, &bj[0], &tile[0], n16)
-			for m := range 4 {
-				aScale := aScales[i+m]
-				if aScale == 0 {
-					dst[(i+m)*N+j] = 0
-					continue
+	// Within a panel, column-outer, one weight row at a time: B is walked as the
+	// pre-tile span walks it. Only the activation dimension is blocked.
+	for i0 := 0; i0 < mFull; i0 += panel {
+		i1 := min(i0+panel, mFull)
+		for j := j0; j < j1; j++ {
+			bj := bQ[j*K : j*K+K]
+			bScale := bScales[j]
+			for i := i0; i < i1; i += 4 {
+				dotI8Tile4x1AVX2(&aq[i*K], K, &bj[0], &tile[0], n16)
+				for m := range 4 {
+					aScale := aScales[i+m]
+					if aScale == 0 {
+						dst[(i+m)*N+j] = 0
+						continue
+					}
+					s := tile[m]
+					for k := n16; k < K; k++ {
+						s += int32(aq[(i+m)*K+k]) * int32(bj[k])
+					}
+					dst[(i+m)*N+j] = float32(s) * aScale * bScale
 				}
-				s := tile[m]
-				for k := n16; k < K; k++ {
-					s += int32(aq[(i+m)*K+k]) * int32(bj[k])
-				}
-				dst[(i+m)*N+j] = float32(s) * aScale * bScale
 			}
 		}
 	}

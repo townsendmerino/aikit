@@ -29,23 +29,34 @@ func dotQ8_0(row []byte, aq []int8, aS []float32, K int) float32 {
 	return dotQ8_0SDOT(&row[0], &aq[0], &aS[0], nG)
 }
 
+// q8_0DotSpan computes columns [n0, n1) of an M×N Q8_0 product: the rows the tile takes in panels of w8a8PanelBytes of
+// activation, the rest through dotQ8_0.
 func q8_0DotSpan(raw []byte, aq []int8, aS, dst []float32, M, K, N, nG, n0, n1 int) {
+	q8_0DotSpanPanel(raw, aq, aS, dst, M, K, N, nG, n0, n1, w8a8PanelBytes)
+}
+
+// q8_0DotSpanPanel is q8_0DotSpan with the panel size a parameter, which changes no output.
+func q8_0DotSpanPanel(raw []byte, aq []int8, aS, dst []float32, M, K, N, nG, n0, n1, panelBytes int) {
 	rb := Q8_0RowBytes(K)
-	useTile := cpufeat.HasDotProd && M >= 4 && nG > 0
+	mt := 0 // the rows the tile takes
+	if cpufeat.HasDotProd && nG > 0 {
+		mt = M &^ 3
+	}
+	panel := tilePanelRowsFor(panelBytes, K+4*nG)
 	var out4 [4]float32
-	for n := n0; n < n1; n++ {
-		row := raw[n*rb : (n+1)*rb]
-		m := 0
-		if useTile {
-			for ; m+4 <= M; m += 4 {
-				q8_0Tile4x1SDOT(&row[0], &aq[m*K], K, &aS[m*nG], nG, nG, &out4[0])
-				dst[m*N+n] = out4[0]
-				dst[(m+1)*N+n] = out4[1]
-				dst[(m+2)*N+n] = out4[2]
-				dst[(m+3)*N+n] = out4[3]
+	for m0 := 0; m0 < mt; m0 += panel {
+		m1 := min(m0+panel, mt)
+		for n := n0; n < n1; n++ {
+			w := &raw[n*rb]
+			for m := m0; m < m1; m += 4 {
+				q8_0Tile4x1SDOT(w, &aq[m*K], K, &aS[m*nG], nG, nG, &out4[0])
+				dst[m*N+n], dst[(m+1)*N+n], dst[(m+2)*N+n], dst[(m+3)*N+n] = out4[0], out4[1], out4[2], out4[3]
 			}
 		}
-		for ; m < M; m++ {
+	}
+	for n := n0; n < n1 && mt < M; n++ {
+		row := raw[n*rb : (n+1)*rb]
+		for m := mt; m < M; m++ {
 			g := m * nG
 			dst[m*N+n] = dotQ8_0(row, aq[m*K:m*K+K], aS[g:g+nG], K)
 		}

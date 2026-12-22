@@ -13,8 +13,8 @@ var doti8Rows = []kernreg.Row{
 	{Symbol: "i8Tile4x2SDOT", Arch: "arm64", Dispatch: "w8a8GroupedSpan", Oracle: "TestI8Tile_matmulBitIdentical"},
 	{Symbol: "interleave4RowsNEON", Arch: "arm64", Dispatch: "act32Interleave", Oracle: "TestI8Tile_matmulBitIdentical"},
 	{Symbol: "dotI8Scaled32x2AVX2", Arch: "amd64", Dispatch: "w8a8GroupedSpan", Oracle: "TestDotI8Scaled32x2_matchesGo"},
-	{Symbol: "dotI8Tile4x1AVX2", Arch: "amd64", Dispatch: "w8a8TileRect", Oracle: "TestW8A8TileVsSpanAB_amd64"},
-	{Symbol: "dotI8Tile4x4", Arch: "arm64", Dispatch: "w8a8TileRect", Oracle: "TestW8A8TileVsSpanAB"},
+	{Symbol: "dotI8Tile4x1AVX2", Arch: "amd64", Dispatch: "w8a8TileRectPanel", Oracle: "TestW8A8TileVsSpanAB_amd64"},
+	{Symbol: "dotI8Tile4x4", Arch: "arm64", Dispatch: "w8a8TileRectPanel", Oracle: "TestW8A8TileVsSpanAB"},
 	{Symbol: "dotI8x8AVX2", Arch: "amd64", Dispatch: "dotI8x8", Oracle: "TestDotI8x8_matchesScalar"},
 }
 

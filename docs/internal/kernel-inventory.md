@@ -26,7 +26,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `dotI8AVX512VNNI` | dot_i8_avx512vnni_amd64.s | `dotI8` | `TestAVX512VNNI_dotI8AVX512VNNI_matchesScalar` |
 | amd64 | `dotI8Scaled32AVX2` | dot_i8_scaled_amd64.s | `dotI8Scaled32` | `TestDotI8Scaled32_matchesGo` |
 | amd64 | `dotI8Scaled32x2AVX2` | dot_i8_scaled_amd64.s | `w8a8GroupedSpan` | `TestDotI8Scaled32x2_matchesGo` |
-| amd64 | `dotI8Tile4x1AVX2` | dot_i8_tile_amd64.s | `w8a8TileRect` | `TestW8A8TileVsSpanAB_amd64` |
+| amd64 | `dotI8Tile4x1AVX2` | dot_i8_tile_amd64.s | `w8a8TileRectPanel` | `TestW8A8TileVsSpanAB_amd64` |
 | amd64 | `dotI8x8AVX2` | dot_i8x8_amd64.s | `dotI8x8` | `TestDotI8x8_matchesScalar` |
 | amd64 | `dotIQ1SAVX2` | ggml_native_amd64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
 | amd64 | `dotIQ2SAVX2` | ggml_native_amd64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
@@ -68,7 +68,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `dequantI8NEON` | dequant_i8_arm64.s | `dequantRowInt8` | `TestDequantizeRowsInt8_bitIdentical` |
 | arm64 | `dotI8NEON` | dot_i8_arm64.s | `dotI8` | `TestDotI8_matchesScalar` |
 | arm64 | `dotI8SDOT` | dot_i8dp_arm64.s | `dotI8` | `TestDotI8SDOT_matchesScalar` |
-| arm64 | `dotI8Tile4x4` | dot_i8_tile_arm64.s | `w8a8TileRect` | `TestW8A8TileVsSpanAB` |
+| arm64 | `dotI8Tile4x4` | dot_i8_tile_arm64.s | `w8a8TileRectPanel` | `TestW8A8TileVsSpanAB` |
 | arm64 | `dotIQ1SNEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
 | arm64 | `dotIQ2SNEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
 | arm64 | `dotIQ2XSNEON` | ggml_native_arm64.s | `ggmlDotSpan` | `TestGGMLNative_simdBitIdenticalRandom` |
@@ -114,7 +114,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `q6kDot4RowsSDOT` | q56k_dot4_arm64.s | `q6kDot4Cols` | `TestQ56KDot4Rows_bitIdentical` |
 | arm64 | `q6kIntDotsSDOT` | q56k_arm64.s | `dotQ6K` | `TestQ56K_kernelMatchesGo` |
 | arm64 | `q6kTile4x2SDOT` | act32_tile_arm64.s | `q6kTileSpan` | `TestQ56KTile_matmulBitIdentical` |
-| arm64 | `q8_0Tile4x1SDOT` | q8_0_arm64.s | `q8_0DotSpan` | `TestQ8_0_matmulBitIdenticalToNaive` |
+| arm64 | `q8_0Tile4x1SDOT` | q8_0_arm64.s | `q8_0DotSpanPanel` | `TestQ8_0_matmulBitIdenticalToNaive` |
 | arm64 | `quantizeF32NEON` | quant_act_arm64.s | `quantizeRowScaled` | `TestQuantActNEONKernels_matchScalar` |
 | arm64 | `quantizeInt4F32NEON` | quant_int4_arm64.s | `quantizeInt4Block` | `TestQuantizeInt4Block_matchesScalar` |
 | arm64 | `sdotIssuePeak` | sdot_peak_arm64.s | none (a register-only SDOT issue-rate probe (takes an iteration count)) | none (not swept: a register-only SDOT issue-rate probe (takes an iteration count)) |
