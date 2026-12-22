@@ -1036,6 +1036,15 @@ on resolve it?" On a ~1 ms-tick CI runner a µs-scale micro-benchmark did not, a
 assertion is measuring the timer, not the code. `p50 == 0.000 ms` in the failure log is
 the fingerprint.
 
+**A resolved clock is not enough for an inequality between two windows (2026-12-22).** The
+`1.5×` ceiling failed again after this guard, on a Linux runner whose clock resolved the
+query easily: `QPS 12253 exceeds 8357`, with `p50 = 0.217 ms`. The serial mean and the
+concurrent rate are timed one after the other, so another package's tests loading the
+machine during the first window only moves their ratio without bound, and no factor is safe.
+The ceiling is gone; `TestConcurrentQPS_exactOnAFakeClock` checks the same arithmetic exactly
+under `testing/synctest`, where load cannot reach it. Prefer that wherever the thing under
+test is how a figure is computed and not how fast the code is.
+
 ### 1.38 A marker matched by substring cannot be discussed in the file it governs
 
 `TestKernelFMALint` opts kernels in by declaration: a `.cu` carries a
