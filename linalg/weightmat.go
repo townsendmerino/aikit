@@ -361,14 +361,19 @@ const (
 	KindQ8_0 Kind = "q8_0"
 
 	// The native GGUF kinds (WrapGGML): ggml's block formats, each named by its ggml type name lower-cased (the
-	// name embed.GGUFFile.LowBitRaw returns).
+	// name gguf.GGUFFile.LowBitRaw returns).
 	KindQ2_0   Kind = "q2_0"
 	KindMXFP4  Kind = "mxfp4"
 	KindNVFP4  Kind = "nvfp4"
 	KindIQ1S   Kind = "iq1_s"
+	KindIQ1M   Kind = "iq1_m"
 	KindIQ2XXS Kind = "iq2_xxs"
 	KindIQ2XS  Kind = "iq2_xs"
 	KindIQ2S   Kind = "iq2_s"
+	KindIQ3XXS Kind = "iq3_xxs"
+	KindIQ3S   Kind = "iq3_s"
+	KindIQ4NL  Kind = "iq4_nl"
+	KindIQ4XS  Kind = "iq4_xs"
 )
 
 // String returns k's stable name ("int4", "q4k", ...).

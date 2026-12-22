@@ -25,7 +25,16 @@ type ggmlGoldenCase struct {
 // ggmlGoldenKinds maps the golden's type names to the native kinds.
 var ggmlGoldenKinds = map[string]Kind{
 	"Q2_0": KindQ2_0, "MXFP4": KindMXFP4, "NVFP4": KindNVFP4,
-	"IQ1_S": KindIQ1S, "IQ2_XXS": KindIQ2XXS, "IQ2_XS": KindIQ2XS, "IQ2_S": KindIQ2S,
+	"IQ1_S": KindIQ1S, "IQ1_M": KindIQ1M,
+	"IQ2_XXS": KindIQ2XXS, "IQ2_XS": KindIQ2XS, "IQ2_S": KindIQ2S,
+	"IQ3_XXS": KindIQ3XXS, "IQ3_S": KindIQ3S,
+	"IQ4_NL": KindIQ4NL, "IQ4_XS": KindIQ4XS,
+}
+
+// ggmlGoldenBPR chooses blocks per row from c so the golden yields at least two rows (for parallel fan-out) while
+// reaching K >= 128 whenever the golden has enough blocks.
+func ggmlGoldenBPR(f *ggmlFormat, c ggmlGoldenCase) int {
+	return min(max(1, 128/f.blockElems), max(1, c.Elems/(2*f.blockElems)))
 }
 
 func loadGGMLGolden(t *testing.T) map[Kind]ggmlGoldenCase {
@@ -132,7 +141,7 @@ func TestGGMLNative_matmulMatchesReference(t *testing.T) {
 	rng := rand.New(rand.NewPCG(7, 11))
 	for k, c := range loadGGMLGolden(t) {
 		f := ggmlFormatOfKind(k)
-		bpr := max(1, 128/f.blockElems)
+		bpr := ggmlGoldenBPR(f, c)
 		raw, deq, N, K := ggmlGoldenMatrix(k, c, bpr)
 		if N < 2 {
 			t.Fatalf("%s: only %d usable rows", k, N)
@@ -183,7 +192,7 @@ func TestGGMLNative_matmulGateSeesDotOrder(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 5))
 	for k, c := range loadGGMLGolden(t) {
 		f := ggmlFormatOfKind(k)
-		raw, deq, N, K := ggmlGoldenMatrix(k, c, max(1, 128/f.blockElems))
+		raw, deq, N, K := ggmlGoldenMatrix(k, c, ggmlGoldenBPR(f, c))
 		w, err := WrapGGML(k, raw, N, K, 1)
 		if err != nil {
 			t.Fatalf("%s: %v", k, err)
@@ -241,25 +250,29 @@ func TestGGMLNative_goldenCatchesPlants(t *testing.T) {
 	cases = append(cases, plantCase{"Q2_0 level of code 3 = 3", func() { q2_0Values[3] = 3 }, func() { q2_0Values = q2 }, []Kind{KindQ2_0}})
 	e2 := ggmltab.E2M1Doubled
 	cases = append(cases, plantCase{"e2m1 code 7 = 11", func() { ggmltab.E2M1Doubled[7] = 11 }, func() { ggmltab.E2M1Doubled = e2 }, []Kind{KindMXFP4, KindNVFP4}})
+	iq4 := ggmltab.KValuesIQ4NL
+	cases = append(cases, plantCase{"iq4nl code 15 = 112", func() { ggmltab.KValuesIQ4NL[15] = 112 }, func() { ggmltab.KValuesIQ4NL = iq4 }, []Kind{KindIQ4NL, KindIQ4XS}})
 	for _, g := range []struct {
-		name string
-		grid []int8
-		kind Kind
+		name  string
+		grid  []int8
+		kinds []Kind
 	}{
-		{"IQ1SGrid", ggmltab.IQ1SGrid, KindIQ1S},
-		{"IQ2XXSGrid", ggmltab.IQ2XXSGrid, KindIQ2XXS},
-		{"IQ2XSGrid", ggmltab.IQ2XSGrid, KindIQ2XS},
-		{"IQ2SGrid", ggmltab.IQ2SGrid, KindIQ2S},
+		{"IQ1SGrid", ggmltab.IQ1SGrid, []Kind{KindIQ1S, KindIQ1M}},
+		{"IQ2XXSGrid", ggmltab.IQ2XXSGrid, []Kind{KindIQ2XXS}},
+		{"IQ2XSGrid", ggmltab.IQ2XSGrid, []Kind{KindIQ2XS}},
+		{"IQ2SGrid", ggmltab.IQ2SGrid, []Kind{KindIQ2S}},
+		{"IQ3XXSGrid", ggmltab.IQ3XXSGrid, []Kind{KindIQ3XXS}},
+		{"IQ3SGrid", ggmltab.IQ3SGrid, []Kind{KindIQ3S}},
 	} {
 		p, r := bumpGrid(g.grid)
-		cases = append(cases, plantCase{g.name + " low bit flipped", p, r, []Kind{g.kind}})
+		cases = append(cases, plantCase{g.name + " low bit flipped", p, r, g.kinds})
 	}
 	ks := append([]byte(nil), ggmltab.KSignsIQ2XS...)
 	cases = append(cases, plantCase{"ksigns bit 0 flipped", func() {
 		for i := range ggmltab.KSignsIQ2XS {
 			ggmltab.KSignsIQ2XS[i] ^= 1
 		}
-	}, func() { copy(ggmltab.KSignsIQ2XS, ks) }, []Kind{KindIQ2XXS, KindIQ2XS}})
+	}, func() { copy(ggmltab.KSignsIQ2XS, ks) }, []Kind{KindIQ2XXS, KindIQ2XS, KindIQ3XXS}})
 
 	for _, pc := range cases {
 		for _, k := range pc.kinds {
@@ -324,9 +337,19 @@ func TestGGMLNative_wrap(t *testing.T) {
 			t.Fatalf("Row[%d] = %v, want %v", j, v, want)
 		}
 	}
-	for _, k := range []Kind{KindQ2_0, KindMXFP4, KindNVFP4, KindIQ1S, KindIQ2XXS, KindIQ2XS, KindIQ2S} {
+	for _, k := range []Kind{
+		KindQ2_0, KindMXFP4, KindNVFP4,
+		KindIQ1S, KindIQ1M,
+		KindIQ2XXS, KindIQ2XS, KindIQ2S,
+		KindIQ3XXS, KindIQ3S,
+		KindIQ4NL, KindIQ4XS,
+	} {
 		if !IsGGMLKind(k) {
 			t.Errorf("IsGGMLKind(%q) = false", k)
+		}
+		f := ggmlFormatOfKind(k)
+		if rb, ok := GGMLRowBytes(k, f.blockElems); !ok || rb != f.blockBytes {
+			t.Errorf("GGMLRowBytes(%q, %d) = %d, %v; want %d, true", k, f.blockElems, rb, ok, f.blockBytes)
 		}
 	}
 	if IsGGMLKind(KindQ4K) || IsGGMLKind(KindInt4) {
@@ -361,6 +384,16 @@ func randomGGMLBlocks(f *ggmlFormat, nblk int, rng *rand.Rand) []byte {
 			blk[0] = byte(112 + rng.IntN(25))
 		case KindNVFP4:
 			// All 256 ue4m3 values are finite; leave random bytes untouched (includes 0x00 and 0x7F zeros).
+		case KindIQ1M:
+			// f16 scale split across the top nibbles of the four u16 scales at blk[48:56].
+			sign := uint16(rng.IntN(2)) << 15
+			exp := uint16(rng.IntN(23)) << 10
+			man := uint16(rng.IntN(1024))
+			u := sign | exp | man
+			blk[49] = (blk[49] & 0x0F) | byte((u&0x000F)<<4)
+			blk[51] = (blk[51] & 0x0F) | byte(u&0x00F0)
+			blk[53] = (blk[53] & 0x0F) | byte((u>>4)&0x00F0)
+			blk[55] = (blk[55] & 0x0F) | byte((u>>8)&0x00F0)
 		default:
 			// f16 scale at blk[0:2]: choose finite exponents 0..22 (includes subnormals & ±0) and random sign.
 			sign := uint16(rng.IntN(2)) << 15
@@ -499,7 +532,7 @@ func TestGGMLNative_simdCatchesPlants(t *testing.T) {
 	fixtures := map[Kind]fixture{}
 	for k, c := range golden {
 		f := ggmlFormatOfKind(k)
-		raw, deq, N, K := ggmlGoldenMatrix(k, c, max(1, 128/f.blockElems))
+		raw, deq, N, K := ggmlGoldenMatrix(k, c, ggmlGoldenBPR(f, c))
 		w, err := WrapGGML(k, raw, N, K, 1)
 		if err != nil {
 			t.Fatalf("%s: %v", k, err)
@@ -548,6 +581,8 @@ func TestGGMLNative_simdCatchesPlants(t *testing.T) {
 	cases = append(cases, plantCase{"q2_0Values[3]=3", func() { q2_0Values[3] = 3 }, func() { q2_0Values = q2 }, []Kind{KindQ2_0}})
 	e2 := ggmltab.E2M1Doubled
 	cases = append(cases, plantCase{"E2M1Doubled[7]=11", func() { ggmltab.E2M1Doubled[7] = 11 }, func() { ggmltab.E2M1Doubled = e2 }, []Kind{KindMXFP4, KindNVFP4}})
+	iq4 := ggmltab.KValuesIQ4NL
+	cases = append(cases, plantCase{"KValuesIQ4NL[15]=112", func() { ggmltab.KValuesIQ4NL[15] = 112 }, func() { ggmltab.KValuesIQ4NL = iq4 }, []Kind{KindIQ4NL, KindIQ4XS}})
 	ue := ggmltab.UE4M3HalfTab
 	cases = append(cases, plantCase{"UE4M3HalfTab scaled", func() {
 		for i := range ggmltab.UE4M3HalfTab {
@@ -561,24 +596,26 @@ func TestGGMLNative_simdCatchesPlants(t *testing.T) {
 		}
 	}, func() { ggmltab.E8M0HalfTab = e8 }, []Kind{KindMXFP4}})
 	for _, g := range []struct {
-		name string
-		grid []int8
-		kind Kind
+		name  string
+		grid  []int8
+		kinds []Kind
 	}{
-		{"IQ1SGrid", ggmltab.IQ1SGrid, KindIQ1S},
-		{"IQ2XXSGrid", ggmltab.IQ2XXSGrid, KindIQ2XXS},
-		{"IQ2XSGrid", ggmltab.IQ2XSGrid, KindIQ2XS},
-		{"IQ2SGrid", ggmltab.IQ2SGrid, KindIQ2S},
+		{"IQ1SGrid", ggmltab.IQ1SGrid, []Kind{KindIQ1S, KindIQ1M}},
+		{"IQ2XXSGrid", ggmltab.IQ2XXSGrid, []Kind{KindIQ2XXS}},
+		{"IQ2XSGrid", ggmltab.IQ2XSGrid, []Kind{KindIQ2XS}},
+		{"IQ2SGrid", ggmltab.IQ2SGrid, []Kind{KindIQ2S}},
+		{"IQ3XXSGrid", ggmltab.IQ3XXSGrid, []Kind{KindIQ3XXS}},
+		{"IQ3SGrid", ggmltab.IQ3SGrid, []Kind{KindIQ3S}},
 	} {
 		p, r := bumpGrid(g.grid)
-		cases = append(cases, plantCase{g.name + " flipped", p, r, []Kind{g.kind}})
+		cases = append(cases, plantCase{g.name + " flipped", p, r, g.kinds})
 	}
 	ks := append([]byte(nil), ggmltab.KSignsIQ2XS...)
 	cases = append(cases, plantCase{"KSignsIQ2XS flipped", func() {
 		for i := range ggmltab.KSignsIQ2XS {
 			ggmltab.KSignsIQ2XS[i] ^= 1
 		}
-	}, func() { copy(ggmltab.KSignsIQ2XS, ks) }, []Kind{KindIQ2XXS, KindIQ2XS}})
+	}, func() { copy(ggmltab.KSignsIQ2XS, ks) }, []Kind{KindIQ2XXS, KindIQ2XS, KindIQ3XXS}})
 
 	for _, pc := range cases {
 		for _, k := range pc.kinds {

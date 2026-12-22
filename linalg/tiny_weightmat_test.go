@@ -217,6 +217,11 @@ func twGGMLRaw(f *ggmlFormat, s twShape) []byte {
 			blk[0] = 120
 		case KindNVFP4:
 			blk[0], blk[1], blk[2], blk[3] = 0x38, 0x30, 0x28, 0x40
+		case KindIQ1M:
+			blk[49] = (blk[49] & 0x0F) | byte((d&0x000F)<<4)
+			blk[51] = (blk[51] & 0x0F) | byte(d&0x00F0)
+			blk[53] = (blk[53] & 0x0F) | byte((d>>4)&0x00F0)
+			blk[55] = (blk[55] & 0x0F) | byte((d>>8)&0x00F0)
 		default:
 			blk[0], blk[1] = byte(d), byte(d>>8)
 		}

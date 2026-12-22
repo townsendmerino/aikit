@@ -9,8 +9,8 @@ import (
 	"github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 )
 
-// Native GGUF kinds: low-bit ggml block formats (Q2_0, MXFP4, NVFP4, IQ1_S, IQ2_XXS, IQ2_XS, IQ2_S) kept as the
-// file's bytes and multiplied without a re-quantization. Activations stay f32.
+// Native GGUF kinds: low-bit ggml block formats (Q2_0, MXFP4, NVFP4, IQ1_S, IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS,
+// IQ3_S, IQ4_NL, IQ4_XS) kept as the file's bytes and multiplied without a re-quantization. Activations stay f32.
 //
 // The arithmetic is defined by a reference, and every kernel for these kinds, scalar or SIMD, must be bit-identical
 // to it: dequantize weight row n with ggml's formula for its type (dequantize_row_<type> in ggml-quants.c, held
@@ -36,9 +36,14 @@ const (
 	kqMXFP4
 	kqNVFP4
 	kqIQ1S
+	kqIQ1M
 	kqIQ2XXS
 	kqIQ2XS
 	kqIQ2S
+	kqIQ3XXS
+	kqIQ3S
+	kqIQ4NL
+	kqIQ4XS
 )
 
 var ggmlFormats = [...]ggmlFormat{
@@ -46,9 +51,14 @@ var ggmlFormats = [...]ggmlFormat{
 	{KindMXFP4, kqMXFP4, 32, 17, dequantMXFP4Blk},
 	{KindNVFP4, kqNVFP4, 64, 36, dequantNVFP4Blk},
 	{KindIQ1S, kqIQ1S, 256, 50, dequantIQ1SBlk},
+	{KindIQ1M, kqIQ1M, 256, 56, dequantIQ1MBlk},
 	{KindIQ2XXS, kqIQ2XXS, 256, 66, dequantIQ2XXSBlk},
 	{KindIQ2XS, kqIQ2XS, 256, 74, dequantIQ2XSBlk},
 	{KindIQ2S, kqIQ2S, 256, 82, dequantIQ2SBlk},
+	{KindIQ3XXS, kqIQ3XXS, 256, 98, dequantIQ3XXSBlk},
+	{KindIQ3S, kqIQ3S, 256, 110, dequantIQ3SBlk},
+	{KindIQ4NL, kqIQ4NL, 32, 18, dequantIQ4NLBlk},
+	{KindIQ4XS, kqIQ4XS, 256, 136, dequantIQ4XSBlk},
 }
 
 func ggmlFormatOfKind(k Kind) *ggmlFormat {
@@ -355,6 +365,117 @@ func dequantIQ2SBlk(blk []byte, out []float32) {
 			for j := range 8 {
 				o[j] = signedGrid(db[l/2], g[j], signs[k], j)
 			}
+		}
+	}
+}
+
+// dequantIQ1MBlk: qs[32] (low 8 bits of each 8-wide grid index), qh[16] (per 8-element group, a nibble: low 3 bits are
+// the index's high bits, bit 3 the delta's sign), scales[8] as four u16s whose top nibbles assemble the f16 super-scale
+// d and whose low 12 bits hold four 3-bit scales (two per 32-element sub-block): dl = d·(2s+1), value = dl·(grid ± delta).
+func dequantIQ1MBlk(blk []byte, out []float32) {
+	qs, qh := blk[0:32:32], blk[32:48:48]
+	sc0, sc1, sc2, sc3 := u16le(blk[48:]), u16le(blk[50:]), u16le(blk[52:]), u16le(blk[54:])
+	sc := [4]uint16{sc0, sc1, sc2, sc3}
+	d := half.ToF32(sc0>>12 | (sc1>>8)&0x00F0 | (sc2>>4)&0x0F00 | sc3&0xF000)
+	out = out[:256:256]
+	for ib := range 8 {
+		shift := 6 * (ib % 2)
+		dl := [2]float32{
+			d * float32(2*((sc[ib/2]>>shift)&7)+1),
+			d * float32(2*((sc[ib/2]>>(shift+3))&7)+1),
+		}
+		for l := range 4 {
+			nib := qh[2*ib+l/2] >> (4 * (l % 2))
+			idx := int(qs[4*ib+l]) | int(nib&7)<<8
+			delta := float32(ggmltab.IQ1Delta)
+			if nib&8 != 0 {
+				delta = -ggmltab.IQ1Delta
+			}
+			g := ggmltab.IQ1SGrid[idx*8 : idx*8+8 : idx*8+8]
+			o := out[32*ib+8*l : 32*ib+8*l+8 : 32*ib+8*l+8]
+			for j := range 8 {
+				o[j] = dl[l/2] * (float32(g[j]) + delta)
+			}
+		}
+	}
+}
+
+// dequantIQ3XXSBlk: d (f16), qs[64] (4-wide grid indices, 8 per 32-element sub-block), then one u32 per sub-block:
+// four 7-bit sign indices (bits 0, 7, 14, 21) and a 4-bit scale (bits 28..31): db = d·(0.5+scale)·0.5.
+func dequantIQ3XXSBlk(blk []byte, out []float32) {
+	d := half.ToF32(u16le(blk))
+	qs := blk[2:66:66]
+	out = out[:256:256]
+	for ib := range 8 {
+		a := blk[66+4*ib : 70+4*ib : 70+4*ib]
+		aux := uint32(a[0]) | uint32(a[1])<<8 | uint32(a[2])<<16 | uint32(a[3])<<24
+		db := d * (0.5 + float32(aux>>28)) * 0.5
+		for l := range 4 {
+			signs := ggmltab.KSignsIQ2XS[(aux>>(7*l))&127]
+			g1 := ggmltab.IQ3XXSGrid[int(qs[8*ib+2*l])*4 : int(qs[8*ib+2*l])*4+4 : int(qs[8*ib+2*l])*4+4]
+			g2 := ggmltab.IQ3XXSGrid[int(qs[8*ib+2*l+1])*4 : int(qs[8*ib+2*l+1])*4+4 : int(qs[8*ib+2*l+1])*4+4]
+			o := out[32*ib+8*l : 32*ib+8*l+8 : 32*ib+8*l+8]
+			for j := range 4 {
+				o[j] = signedGrid(db, g1[j], signs, j)
+				o[j+4] = signedGrid(db, g2[j], signs, j+4)
+			}
+		}
+	}
+}
+
+// dequantIQ3SBlk: d (f16), qs[64] (low 8 bits of each 4-wide grid index), qh[8] (1 high bit per index), signs[32]
+// (a bit per element), scales[4] (one 4-bit scale per 32-element sub-block): db = d·(1+2·scale).
+func dequantIQ3SBlk(blk []byte, out []float32) {
+	d := half.ToF32(u16le(blk))
+	qs, qh, signs, scales := blk[2:66:66], blk[66:74:74], blk[74:106:106], blk[106:110:110]
+	out = out[:256:256]
+	for ib := range 8 {
+		sc := int((scales[ib/2] >> (4 * (ib & 1))) & 0x0F)
+		db := d * float32(1+2*sc)
+		hb := qh[ib]
+		for l := range 4 {
+			idx0 := int(qs[8*ib+2*l]) | int((hb>>(2*l))&1)<<8
+			idx1 := int(qs[8*ib+2*l+1]) | int((hb>>(2*l+1))&1)<<8
+			g1 := ggmltab.IQ3SGrid[idx0*4 : idx0*4+4 : idx0*4+4]
+			g2 := ggmltab.IQ3SGrid[idx1*4 : idx1*4+4 : idx1*4+4]
+			sg := signs[4*ib+l]
+			o := out[32*ib+8*l : 32*ib+8*l+8 : 32*ib+8*l+8]
+			for j := range 4 {
+				o[j] = signedGrid(db, g1[j], sg, j)
+				o[j+4] = signedGrid(db, g2[j], sg, j+4)
+			}
+		}
+	}
+}
+
+// dequantIQ4NLBlk: d (f16), then 16 bytes holding element j in the low nibble and j+16 in the high one; each nibble
+// indexes KValuesIQ4NL: value = d·KValuesIQ4NL[code].
+func dequantIQ4NLBlk(blk []byte, out []float32) {
+	d := half.ToF32(u16le(blk))
+	qs := blk[2:18:18]
+	out = out[:32:32]
+	for j := range 16 {
+		out[j] = d * float32(ggmltab.KValuesIQ4NL[qs[j]&0x0F])
+		out[j+16] = d * float32(ggmltab.KValuesIQ4NL[qs[j]>>4])
+	}
+}
+
+// dequantIQ4XSBlk: d (f16), scales_h (u16), scales_l[4], qs[128]. Eight 32-element sub-blocks, each with a 6-bit scale
+// ls assembled from scales_l (low 4 bits) and scales_h (high 2 bits): dl = d·(ls-32); nibbles index KValuesIQ4NL.
+func dequantIQ4XSBlk(blk []byte, out []float32) {
+	d := half.ToF32(u16le(blk))
+	scalesH := u16le(blk[2:])
+	scalesL := blk[4:8:8]
+	qs := blk[8:136:136]
+	out = out[:256:256]
+	for ib := range 8 {
+		ls := int((scalesL[ib/2]>>(4*(ib&1)))&0x0F) | int((scalesH>>(2*ib))&3)<<4
+		dl := d * float32(ls-32)
+		q := qs[ib*16 : ib*16+16 : ib*16+16]
+		o := out[ib*32 : ib*32+32 : ib*32+32]
+		for j := range 16 {
+			o[j] = dl * float32(ggmltab.KValuesIQ4NL[q[j]&0x0F])
+			o[j+16] = dl * float32(ggmltab.KValuesIQ4NL[q[j]>>4])
 		}
 	}
 }

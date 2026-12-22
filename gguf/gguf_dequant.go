@@ -14,11 +14,9 @@ import (
 // concerns across sibling files (flat_i8.go vs flat_i8_mmap.go vs
 // flat_i8_persist.go) rather than one file per type.
 
-// kvaluesIQ4NL is the 16-entry non-linear codebook shared by IQ4_NL and IQ4_XS:
-// a 4-bit code indexes one of these int8 levels (ggml's kvalues_iq4nl), scaled by
-// the block's f16 (and, for IQ4_XS, per-sub-block) scale. Unlike the linear
-// Q4_* quants there is no `code-8` recentering — the codebook is the mapping.
-var kvaluesIQ4NL = [16]int8{-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113}
+// kvaluesIQ4NL is ggml's 16-entry non-linear codebook (ggmltab.KValuesIQ4NL), copied at init into a package array
+// so the IQ4_NL and IQ4_XS kernels index an array, not a slice.
+var kvaluesIQ4NL = ggmltab.KValuesIQ4NL
 
 // dequantRange dequantizes the block-aligned element range [start, start+len(dst))
 // of a tensor's raw bytes into dst, dispatching to the per-block kernels. blockElems is the
