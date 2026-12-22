@@ -9,6 +9,22 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [2.3.2] — 2026-12-22
+
+`perfgate` VERDICT: PASS — no regression vs v2.3.1 above each shape's floor — 72/107 shapes resolve the 5.0% class
+
+sensitivity: 72/107 shapes have a floor ≤ 5.0% (the class this gate targets)
+
+Ryzen 9 5900XT (linux/amd64), 5667fde vs v2.3.1, 2026-12-22 (05:24–05:39 PST), under the exclusive timing lock, Go 1.27.5.
+
+RETRIEVAL: yes — vs v2.3.1, 1 of 4 changed files are in the retrieval zone (linalg/linalg.go)
+
+STATEMENT: no reachable vulnerabilities in 11/11 modules at 5667fde (2026-12-22T13:39:35Z)
+
+### Fixed
+
+- `linalg`: `parallelSpawnCols` uses v2.3.1's schedule (`chunk / 8` grains, the caller drains as a worker) on Apple silicon only. Every other platform returns to v2.3.0's (`chunk / 4` grains, the caller parks), because the newer one slowed CPU decode on a many-core amd64 desktop: on a Ryzen 9 5900XT at 12 threads, `goinfer` greedy decode of Qwen2.5-Coder int4 went from 72.24 to 76.13 tok/s (0.5B) and from 25.42 to 26.25 tok/s (1.5B) with this change. Results are bit-identical (`#157`).
+
 ## [2.3.1] — 2026-12-21
 
 `perfgate` VERDICT: INCONCLUSIVE — 1 regression(s) did not reproduce on a second measurement — not green, not a fail; re-run or investigate
@@ -6988,7 +7004,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.3.1...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.3.2...HEAD
+[2.3.2]: https://github.com/townsendmerino/aikit/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/townsendmerino/aikit/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/townsendmerino/aikit/compare/v2.2.4...v2.3.0
 [2.2.4]: https://github.com/townsendmerino/aikit/compare/v2.2.3...v2.2.4
