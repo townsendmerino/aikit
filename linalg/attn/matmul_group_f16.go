@@ -8,6 +8,10 @@ package attn
 func MatmulQKAcc64GroupF16(a []float32, bMat []uint16, dst []float32, G, K, N, bOff, rowStride int) {
 	checkMatmulQKAcc64Group(len(a), len(bMat), len(dst), G, K, N, bOff, rowStride)
 	j0 := qkAcc64GroupKeysF16(a, bMat, dst, G, K, N, bOff, rowStride)
+	if j0 == 0 { // no kernel for this G: the G-row call, whose rows share their key loads where a kernel exists
+		MatmulQKAcc64F16(a, bMat, dst, G, K, N, bOff, rowStride)
+		return
+	}
 	if j0 >= N {
 		return
 	}
@@ -25,6 +29,12 @@ func MatmulAVAcc64GroupF16(scores []float32, vals []uint16, dst []float32, acc [
 	checkMatmulAVAcc64Group(len(scores), len(vals), len(dst), len(acc), G, nKeys, hd, headOff, rowStride)
 	d0 := avAcc64GroupBlocksF16(scores, vals, dst, G, nKeys, hd, headOff, rowStride)
 	if d0 >= hd {
+		return
+	}
+	if d0 == 0 { // no kernel for this G: the G-row call, whose rows share their value loads where a kernel exists
+		if G > 0 {
+			MatmulAVAcc64F16(scores, vals, dst, acc[:hd], G, nKeys, hd, headOff, rowStride)
+		}
 		return
 	}
 	span := hd - d0

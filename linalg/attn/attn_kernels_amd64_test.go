@@ -87,6 +87,52 @@ func attnAdapters() []kernreg.Adapter {
 		}
 		return dst
 	}
+	// The multi-row kernels: rows query rows over keys keys a block (QK) or width dims (AV).
+	qkRowsCall := func(s qkShape, rows, keys int, p *kernreg.Placer, isF16 bool) any {
+		K, nKeys := 4*s.k4, keys*s.blocks
+		q := kernreg.Put(p, "q["+s.String()+"]", seqF64(rows*K, 1))
+		dst := kernreg.Put(p, "dst", make([]float32, rows*nKeys))
+		n := rowsLen(nKeys, K, s.stride)
+		if isF16 {
+			kv := kernreg.Put(p, "rows["+s.String()+"]", seqF16(n, 2))
+			f := qkAcc64Rows4AVX8F16
+			if rows == 2 {
+				f = qkAcc64Rows2AVX16F16
+			}
+			f(ptr(q), K*8, ptr(kv), 2*s.stride, s.k4, s.blocks, ptr(dst), nKeys*4)
+			return dst
+		}
+		kv := kernreg.Put(p, "rows["+s.String()+"]", seqF32(n, 2))
+		f := qkAcc64Rows4AVX8
+		if rows == 2 {
+			f = qkAcc64Rows2AVX16
+		}
+		f(ptr(q), K*8, ptr(kv), 4*s.stride, s.k4, s.blocks, ptr(dst), nKeys*4)
+		return dst
+	}
+	avRowsCall := func(s avShape, rows, width int, p *kernreg.Placer, isF16 bool) any {
+		w := kernreg.Put(p, "w["+s.String()+"]", seqF64(rows*s.nKeys, 1))
+		acc := kernreg.Put(p, "acc", seqF64(rows*width, 3))
+		n := rowsLen(s.nKeys, width, s.stride)
+		if isF16 {
+			v := kernreg.Put(p, "vals["+s.String()+"]", seqF16(n, 2))
+			f := avAcc64Rows4AVX8F16
+			if rows == 2 {
+				f = avAcc64Rows2AVX16F16
+			}
+			f(ptr(w), s.nKeys*8, ptr(v), s.nKeys, 2*s.stride, ptr(acc), width*8)
+			return acc
+		}
+		v := kernreg.Put(p, "vals["+s.String()+"]", seqF32(n, 2))
+		f := avAcc64Rows4AVX8
+		if rows == 2 {
+			f = avAcc64Rows2AVX16
+		}
+		f(ptr(w), s.nKeys*8, ptr(v), s.nKeys, 4*s.stride, ptr(acc), width*8)
+		return acc
+	}
+	av16 := avShapes(16)
+	qk8 := qkShapes(4)
 	return []kernreg.Adapter{
 		{Symbol: "softmaxExpAVX2", Needs: avx2, Lengths: []int{1, 2, 3, 5, 8},
 			Call: func(p *kernreg.Placer, n4 int) any {
@@ -137,5 +183,36 @@ func attnAdapters() []kernreg.Adapter {
 			Call: func(p *kernreg.Placer, i int) any { return avGrpCall(av8[i], 6, p, true) }},
 		{Symbol: "avAcc64Group7AVX8F16", Needs: f16, Lengths: shapeIndices(len(av8)),
 			Call: func(p *kernreg.Placer, i int) any { return avGrpCall(av8[i], 7, p, true) }},
+		{Symbol: "qkAcc64Rows4AVX8", Needs: avx2, Lengths: shapeIndices(len(qk8)),
+			Call: func(p *kernreg.Placer, i int) any { return qkRowsCall(qk8[i], 4, 8, p, false) }},
+		{Symbol: "qkAcc64Rows4AVX8F16", Needs: f16, Lengths: shapeIndices(len(qk8)),
+			Call: func(p *kernreg.Placer, i int) any { return qkRowsCall(qk8[i], 4, 8, p, true) }},
+		{Symbol: "qkAcc64Rows2AVX16", Needs: avx2, Lengths: shapeIndices(len(qk16)),
+			Call: func(p *kernreg.Placer, i int) any { return qkRowsCall(qk16[i], 2, 16, p, false) }},
+		{Symbol: "qkAcc64Rows2AVX16F16", Needs: f16, Lengths: shapeIndices(len(qk16)),
+			Call: func(p *kernreg.Placer, i int) any { return qkRowsCall(qk16[i], 2, 16, p, true) }},
+		{Symbol: "avAcc64Rows4AVX8", Needs: avx2, Lengths: shapeIndices(len(av8)),
+			Call: func(p *kernreg.Placer, i int) any { return avRowsCall(av8[i], 4, 8, p, false) }},
+		{Symbol: "avAcc64Rows4AVX8F16", Needs: f16, Lengths: shapeIndices(len(av8)),
+			Call: func(p *kernreg.Placer, i int) any { return avRowsCall(av8[i], 4, 8, p, true) }},
+		{Symbol: "avAcc64Rows2AVX16", Needs: avx2, Lengths: shapeIndices(len(av16)),
+			Call: func(p *kernreg.Placer, i int) any { return avRowsCall(av16[i], 2, 16, p, false) }},
+		{Symbol: "avAcc64Rows2AVX16F16", Needs: f16, Lengths: shapeIndices(len(av16)),
+			Call: func(p *kernreg.Placer, i int) any { return avRowsCall(av16[i], 2, 16, p, true) }},
+		{Symbol: "widenF64AVX2", Needs: avx2, Lengths: []int{1, 2, 3, 5, 8},
+			Call: func(p *kernreg.Placer, n4 int) any {
+				src := kernreg.Put(p, "src", seqF32(4*n4, 3))
+				dst := kernreg.Put(p, "dst", make([]float64, 4*n4))
+				widenF64AVX2(ptr(dst), ptr(src), n4)
+				return dst
+			}},
 	}
+}
+
+func seqF64(n, seed int) []float64 {
+	x := make([]float64, n)
+	for i, v := range seqF32(n, seed) {
+		x[i] = float64(v)
+	}
+	return x
 }

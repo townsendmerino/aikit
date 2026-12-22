@@ -8,7 +8,7 @@ symbols, so a new kernel without a row fails there. Do not edit by hand.
 Each entry point is its Go stub's name. "Dispatched by" is the production function that calls it; a kernel no production
 code calls says why instead. "Oracle" is the test that holds it, or its dispatcher, equal to the reference.
 
-156 entry points: 75 amd64, 81 arm64.
+165 entry points: 84 amd64, 81 arm64.
 
 ## linalg (106)
 
@@ -121,7 +121,7 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | arm64 | `unpackW4A8Row4QuadI8` | dot_w4a8_tile_arm64.s | `w4a8Row4TileSpan` | `TestDotW4A8Row4Tile4x4I8_bitIdenticalToSplitHalf4Row` |
 | arm64 | `w4a8LaneCorrNeg8` | dot_w4a8_fold_arm64.s | `matmulBTW4A8Row4Into` | `TestW4A8LaneCorrNeg8_matchesScalar` |
 
-## linalg/attn (32)
+## linalg/attn (41)
 
 | arch | entry point | file | dispatched by | oracle |
 |---|---|---|---|---|
@@ -131,6 +131,10 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `avAcc64Group6AVX8F16` | attn_acc64_group_amd64.s | `avAcc64GroupBlocksF16` | `TestMatmulAVAcc64GroupF16_matchesUngrouped` |
 | amd64 | `avAcc64Group7AVX8` | attn_acc64_group_amd64.s | `avAcc64GroupBlocks` | `TestMatmulAVAcc64GroupAVX_matchesUngrouped` |
 | amd64 | `avAcc64Group7AVX8F16` | attn_acc64_group_amd64.s | `avAcc64GroupBlocksF16` | `TestMatmulAVAcc64GroupF16_matchesUngrouped` |
+| amd64 | `avAcc64Rows2AVX16` | attn_acc64_rows_amd64.s | `avAcc64RowsBlock` | `TestAcc64Rows_matchReference` |
+| amd64 | `avAcc64Rows2AVX16F16` | attn_acc64_rows_amd64.s | `avAcc64RowsBlock` | `TestAcc64Rows_matchReference` |
+| amd64 | `avAcc64Rows4AVX8` | attn_acc64_rows_amd64.s | `avAcc64RowsBlock` | `TestAcc64Rows_matchReference` |
+| amd64 | `avAcc64Rows4AVX8F16` | attn_acc64_rows_amd64.s | `avAcc64RowsBlock` | `TestAcc64Rows_matchReference` |
 | amd64 | `fusedScaleMaxAVX2` | fused_softmax_amd64.s | `scaleMaxBlocks` | `TestFusedScaleMax_matchesScalarLoop` |
 | amd64 | `fusedSubAVX2` | fused_softmax_amd64.s | `subBlocks` | `TestFusedSub_matchesScalarLoop` |
 | amd64 | `qkAcc64AVX16` | attn_acc64_amd64.s | `qkAcc64Keys16` | `TestQkAcc64AVX16_matchesAVX4AndGo` |
@@ -141,7 +145,12 @@ code calls says why instead. "Oracle" is the test that holds it, or its dispatch
 | amd64 | `qkAcc64Group6AVX4F16` | attn_acc64_group_amd64.s | `qkAcc64GroupKeysF16` | `TestMatmulQKAcc64GroupF16_matchesUngrouped` |
 | amd64 | `qkAcc64Group7AVX4` | attn_acc64_group_amd64.s | `qkAcc64GroupKeys` | `TestMatmulQKAcc64GroupAVX_matchesUngrouped` |
 | amd64 | `qkAcc64Group7AVX4F16` | attn_acc64_group_amd64.s | `qkAcc64GroupKeysF16` | `TestMatmulQKAcc64GroupF16_matchesUngrouped` |
+| amd64 | `qkAcc64Rows2AVX16` | attn_acc64_rows_amd64.s | `qkAcc64RowsIn` | `TestAcc64Rows_matchReference` |
+| amd64 | `qkAcc64Rows2AVX16F16` | attn_acc64_rows_amd64.s | `qkAcc64RowsIn` | `TestAcc64Rows_matchReference` |
+| amd64 | `qkAcc64Rows4AVX8` | attn_acc64_rows_amd64.s | `qkAcc64RowsIn` | `TestAcc64Rows_matchReference` |
+| amd64 | `qkAcc64Rows4AVX8F16` | attn_acc64_rows_amd64.s | `qkAcc64RowsIn` | `TestAcc64Rows_matchReference` |
 | amd64 | `softmaxExpAVX2` | softmax_exp_acc64_amd64.s | `softmaxExpBlocks` | `TestSoftmaxExpAcc64_matchesMathExp` |
+| amd64 | `widenF64AVX2` | attn_acc64_rows_amd64.s | `widenF64` | `TestAcc64Rows_matchReference` |
 | arm64 | `avAcc64NEON32` | attn_acc64_arm64.s | `avAcc64Blocks` | `TestAVAcc64NEON32_matchesGo` |
 | arm64 | `avAcc64NEON32F16` | attn_acc64_arm64.s | `avAcc64BlocksF16` | `TestAcc64F16NEON_isLoadBearing` |
 | arm64 | `avAcc64NEON8G6` | attn_acc64_group_arm64.s | `avAcc64GroupBlocks` | `TestAVAcc64NEON8G6_matchesGo` |

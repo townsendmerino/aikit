@@ -37,7 +37,15 @@ import "github.com/townsendmerino/aikit/v2/linalg/internal/shape"
 // prefix is used.
 func MatmulAVAcc64(scores, vals, dst []float32, acc []float64, M, nKeys, hd, headOff, rowStride int) {
 	checkMatmulAVAcc64(len(scores), len(vals), len(dst), len(acc), M, nKeys, hd, headOff, rowStride)
-	for i := range M {
+	// amd64: rows go through the kernels in fours and a last two (attn_acc64_rows_amd64.go), which read each value once for all of
+	// them. They return the rows covered and the dims written for each; the same sums finish below, one row at a time.
+	i0, dr := avAcc64Rows(scores, vals, dst, M, nKeys, hd, headOff, rowStride)
+	if dr < hd {
+		for i := range i0 {
+			MatmulAVAcc64(scores[i*nKeys:i*nKeys+nKeys], vals, dst[i*hd+dr:i*hd+hd], acc, 1, nKeys, hd-dr, headOff+dr, rowStride)
+		}
+	}
+	for i := i0; i < M; i++ {
 		srow := scores[i*nKeys : i*nKeys+nKeys]
 		// REGISTER-BLOCKED OVER THE OUTPUT DIMS (task-simd-audit.md S-04, step 1).
 		//
