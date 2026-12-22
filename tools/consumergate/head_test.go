@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/townsendmerino/aikit/tools/gate"
@@ -77,5 +79,61 @@ func TestModuleDirs_coverPublished(t *testing.T) {
 		if _, ok := dirs[m]; !ok {
 			t.Errorf("published module %s has no go.mod in the tree", m)
 		}
+	}
+}
+
+// writeModule writes files (path → contents) as a module with no requires and returns its directory.
+func writeModule(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	files["go.mod"] = "module sample.invalid/m\n\ngo 1.27.0\n"
+	for name, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// A failing test is named, even though `go test ./...` prints the passing packages before it, and its output reaches
+// the log. Its message holds "512 ", which the unreachable-proxy pattern takes for a 5xx status: a test that ran and
+// failed is a FAIL all the same.
+func TestVetAndTest_namesTheFailingTest(t *testing.T) {
+	dir := writeModule(t, map[string]string{
+		"apass/a_test.go": "package apass\n\nimport \"testing\"\n\nfunc TestFine(t *testing.T) {}\n",
+		"bfail/b_test.go": "package bfail\n\nimport \"testing\"\n\nfunc TestBroken(t *testing.T) { t.Error(\"want 512 tokens\") }\n",
+	})
+	var log bytes.Buffer
+	fields, outcome := vetAndTest(config{proxy: "off", goos: "any", log: &log}, dir, "", true)
+	last := fields[len(fields)-1]
+	if want := "TestBroken in sample.invalid/m/bfail"; last.Key != "test" || last.Detail != want {
+		t.Errorf("test field = %s, want its detail to be %q", last, want)
+	}
+	if outcome != gate.Fail {
+		t.Errorf("outcome = %s, want FAIL: the test ran and failed", outcome)
+	}
+	for _, want := range []string{"--- FAIL: TestBroken", "want 512 tokens", "FAIL\tsample.invalid/m/bfail"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("the log does not contain %q:\n%s", want, log.String())
+		}
+	}
+	if strings.Contains(log.String(), "sample.invalid/m/apass") {
+		t.Errorf("the log repeats a passing package:\n%s", log.String())
+	}
+}
+
+// A leg whose tests pass writes nothing to the log.
+func TestVetAndTest_passIsQuiet(t *testing.T) {
+	dir := writeModule(t, map[string]string{
+		"apass/a_test.go": "package apass\n\nimport \"testing\"\n\nfunc TestFine(t *testing.T) {}\n",
+	})
+	var log bytes.Buffer
+	fields, outcome := vetAndTest(config{proxy: "off", goos: "any", log: &log}, dir, "", true)
+	if outcome != gate.OK || fields[len(fields)-1].State != "ok" || log.Len() != 0 {
+		t.Errorf("a passing leg: %v, %s, log %q; want ok and an empty log", fields, outcome, log.String())
 	}
 }

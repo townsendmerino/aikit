@@ -137,7 +137,8 @@ func inRepo(mf modFile) (paths []string, label string) {
 // headTestable reports whether a module's tests run without a device.
 func headTestable(dir string) bool { return dir != "gpu" && !strings.HasPrefix(dir, "gpu/") }
 
-// vetAndTest runs the leg in dir and returns one Field per step plus the leg's outcome.
+// vetAndTest runs the leg in dir and returns one Field per step plus the leg's outcome. A
+// failed test step also writes its output, less the passing packages, to cfg.log.
 func vetAndTest(cfg config, dir, prefix string, test bool) ([]gate.Field, gate.Outcome) {
 	env := []string{"GOFLAGS=-mod=mod", "CGO_ENABLED=0"}
 	judge := func(out string) gate.Outcome {
@@ -158,8 +159,12 @@ func vetAndTest(cfg config, dir, prefix string, test bool) ([]gate.Field, gate.O
 		return append(fields, gate.Field{Key: prefix + "test", State: "n/a", Detail: "device tests are hand-run"}), gate.OK
 	}
 	if out, err := goRunEnv(cfg, dir, env, "go", "test", "./..."); err != nil {
-		o := judge(out)
-		return append(fields, gate.Field{Key: prefix + "test", State: string(o), Detail: buildError(out)}), o
+		o := gate.Fail
+		if !reTestRan.MatchString(out) {
+			o = judge(out) // only a leg where no test ran can be the proxy's fault
+		}
+		fmt.Fprintf(cfg.log, "  %stest: go test ./... failed; its output without the passing packages:\n\n%s\n", prefix, failureOutput(out))
+		return append(fields, gate.Field{Key: prefix + "test", State: string(o), Detail: testError(out)}), o
 	}
 	return append(fields, gate.Field{Key: prefix + "test", State: "ok"}), gate.OK
 }

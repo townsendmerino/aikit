@@ -64,6 +64,7 @@ func run(args []string) int {
 		attempts: envInt("CONSUMER_GATE_ATTEMPTS", 4),
 		backoff:  time.Duration(envInt("CONSUMER_GATE_BACKOFF", 5)) * time.Second,
 		goos:     goos,
+		log:      os.Stdout,
 	}
 	// root, prov, box, date computed before the repoRoot error check below, same as before:
 	// gpumod.Provenance("") still resolves commit/dirty (git auto-discovers the repo from
