@@ -264,13 +264,16 @@ func parallelSpawnCols(N, workers int, fn func(j0, j1 int)) {
 	// 8-aligned, so no 8-column group is ever split. WHICH worker takes a chunk
 	// does not enter the arithmetic.
 	//
-	// grain is chunk/8 (~8 grains per worker) so heterogeneous CPUs (P-cores +
-	// slower E-cores) leave only a small final grain to any late E-core at the
-	// barrier, while keeping atomic claims negligible relative to per-grain MACs.
-	// The calling goroutine participates directly as one of the workers instead of
-	// parking immediately on wg.Wait, avoiding an extra goroutine spawn and keeping
-	// the caller's already-scheduled P-core and L1d activation lines hot.
-	grain := chunk / 8
+	// How finely to split, and whether the caller works too, depends on the platform (callerDrains). On Apple silicon the grain is
+	// chunk/8, so a slower E-core holds the barrier with a small final grain only, and the calling goroutine drains
+	// alongside workers-1 spawned ones, keeping its already-scheduled core and warm L1d. Elsewhere the grain is chunk/4
+	// and the caller parks while `workers` goroutines drain: on a many-core amd64 desktop the finer grain and the working
+	// caller each cost CPU decode speed.
+	div, spawned := 4, workers
+	if callerDrains {
+		div, spawned = 8, workers-1
+	}
+	grain := chunk / div
 	if r := grain % 8; r != 0 {
 		grain += 8 - r
 	}
@@ -288,13 +291,19 @@ func parallelSpawnCols(N, workers int, fn func(j0, j1 int)) {
 		}
 	}
 	var wg sync.WaitGroup
-	for range workers - 1 {
+	for range spawned {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			drain()
 		}()
 	}
-	drain()
+	if callerDrains {
+		drain()
+	}
 	wg.Wait()
 }
+
+// callerDrains selects parallelSpawnCols' schedule for CPUs that mix fast and slow cores. It changes which goroutine computes a
+// column, never the result.
+const callerDrains = runtime.GOARCH == "arm64" && (runtime.GOOS == "darwin" || runtime.GOOS == "ios")
