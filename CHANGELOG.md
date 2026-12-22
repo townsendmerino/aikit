@@ -9,6 +9,26 @@ excluded from that promise and may change in any release until it graduates.
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-12-22
+
+`perfgate` VERDICT: PASS — no regression vs v2.3.3 above each shape's floor — 46/91 shapes resolve the 5.0% class
+
+sensitivity: 46/91 shapes have a floor ≤ 5.0% (the class this gate targets)
+
+Apple M1 Pro (darwin/arm64, 16 GiB), 98f3874 vs v2.3.3, 2026-12-22 (14:12–14:23 PST), under the exclusive timing lock, Go 1.27.5.
+
+RETRIEVAL: yes — vs v2.3.3, 7 of 28 changed files are in the retrieval zone (internal/ggmltab/fp4.go, linalg/ggml_native.go, linalg/ggml_native_amd64.go, linalg/ggml_native_amd64.s, and 3 more)
+
+> **VULNCHECK EXCEPTION:** Cut on an Apple M1 Pro (`darwin/arm64`) where `tools/vulncheck` declines (`*cuda` modules have no packages off `GOOS=linux`); CI's Linux `govulncheck (every module)` job on `ubuntu-latest` (`Go 1.27.5`) passed across every module in the tree at `bd719f0` (`#164`).
+
+### Added
+
+- `linalg`, `gguf`: native kept-block support and bit-identical M=1 fused row-dot SIMD kernels (arm64 NEON and amd64 AVX2+F16C, no FMA) for five additional low-bit GGUF quantization formats used by GSQ-RCO and dynamic quants: `KindIQ1M` (`IQ1_M`), `KindIQ3XXS` (`IQ3_XXS`), `KindIQ3S` (`IQ3_S`), `KindIQ4NL` (`IQ4_NL`), and `KindIQ4XS` (`IQ4_XS`). All five are exposed through `gguf.GGUFFile.LowBitRaw`, `linalg.WrapGGML`, `linalg.IsGGMLKind`, and `linalg.GGMLRowBytes` (`#164`).
+
+### Fixed
+
+- `bench`, `linalg`, `tools/consumergate`: stabilized warm-up and QPS tests on a fake clock, sampled repack allocation assertions over five runs, and checked the root module explicitly in `consumergate --head` (`#162`, `#163`).
+
 ## [2.3.3] — 2026-12-22
 
 `perfgate` VERDICT: PASS — no regression vs v2.3.2 above each shape's floor — 84/107 shapes resolve the 5.0% class
@@ -7023,7 +7043,8 @@ broad slice of the open-weights ecosystem.
   golden cosine 1.000000 vs PyTorch+MPS CodeRankEmbed. See
   [README.md](README.md) for stability tiers.
 
-[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.3.3...HEAD
+[Unreleased]: https://github.com/townsendmerino/aikit/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/townsendmerino/aikit/compare/v2.3.3...v2.4.0
 [2.3.3]: https://github.com/townsendmerino/aikit/compare/v2.3.2...v2.3.3
 [2.3.2]: https://github.com/townsendmerino/aikit/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/townsendmerino/aikit/compare/v2.3.0...v2.3.1
