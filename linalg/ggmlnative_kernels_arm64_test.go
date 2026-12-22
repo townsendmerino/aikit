@@ -61,6 +61,46 @@ func ggmlnativeAdapters() []kernreg.Adapter {
 			},
 		},
 		{
+			Symbol: "dotIQ1MNEON", Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindIQ1M, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*256, 10))
+				return dotIQ1MNEON(ptr(raw), ptr(a), nblk, &ggmltab.IQ1SGrid[0])
+			},
+		},
+		{
+			Symbol: "dotIQ3XXSNEON", Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindIQ3XXS, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*256, 11))
+				return dotIQ3XXSNEON(ptr(raw), ptr(a), nblk, &ggmltab.IQ3XXSGrid[0], &ggmltab.KSignsIQ2XS[0])
+			},
+		},
+		{
+			Symbol: "dotIQ3SNEON", Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindIQ3S, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*256, 12))
+				return dotIQ3SNEON(ptr(raw), ptr(a), nblk, &ggmltab.IQ3SGrid[0])
+			},
+		},
+		{
+			Symbol: "dotIQ4NLNEON", Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindIQ4NL, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*32, 13))
+				return dotIQ4NLNEON(ptr(raw), ptr(a), nblk, &ggmltab.KValuesIQ4NL[0])
+			},
+		},
+		{
+			Symbol: "dotIQ4XSNEON", Lengths: blkCounts,
+			Call: func(p *kernreg.Placer, nblk int) any {
+				raw := kernreg.Put(p, "raw", makeRaw(KindIQ4XS, nblk))
+				a := kernreg.Put(p, "a", seqF32(nblk*256, 14))
+				return dotIQ4XSNEON(ptr(raw), ptr(a), nblk, &ggmltab.KValuesIQ4NL[0])
+			},
+		},
+		{
 			Symbol: "dotNVFP4NEON", Lengths: blkCounts,
 			Call: func(p *kernreg.Placer, nblk int) any {
 				raw := kernreg.Put(p, "raw", makeRaw(KindNVFP4, nblk))

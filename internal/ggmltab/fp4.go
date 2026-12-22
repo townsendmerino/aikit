@@ -7,6 +7,9 @@ import "math"
 // both read it.
 var E2M1Doubled = [16]int8{0, 1, 2, 3, 4, 6, 8, 12, 0, -1, -2, -3, -4, -6, -8, -12}
 
+// KValuesIQ4NL is ggml's kvalues_iq4nl: the 16-entry non-linear codebook shared by IQ4_NL and IQ4_XS.
+var KValuesIQ4NL = [16]int8{-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113}
+
 // IQ1Delta is ggml's IQ1S_DELTA (and IQ1M_DELTA): the offset added to every IQ1 grid value, its sign chosen per
 // group.
 const IQ1Delta = 0.125

@@ -388,8 +388,8 @@ done:
 	FMOVS F0, ret+40(FP)
 	RET
 
-// IQ1S_DOT_8: grid at (R3 + R9<<3), V20 = dl, V21 = delta, R1 post-incremented by 32.
-#define IQ1S_DOT_8() \
+// IQ1_DOT_8: grid at (R3 + R9<<3), VDL = dl, V21 = delta, R1 post-incremented by 32.
+#define IQ1_DOT_8(VDL) \
 	ADD    R9<<3, R3, R11; \
 	FMOVD  (R11), F4; \
 	SXTL_8H(4, 4); \
@@ -399,9 +399,97 @@ done:
 	SCVTF_4S(6, 6); \
 	FADD_4S(5, 5, 21); \
 	FADD_4S(6, 6, 21); \
+	FMUL_4S(5, 5, VDL); \
+	FMUL_4S(6, 6, VDL); \
+	VLD1.P 32(R1), [V7.S4, V8.S4]; \
+	FMUL_4S(5, 5, 7); \
+	FMUL_4S(6, 6, 8); \
+	FADD_4S(0, 0, 5); \
+	FADD_4S(1, 1, 6)
+
+// IQ3_SIGNED_DOT_8: given two 4-int8 grid entries at (R3 + R9<<2) and (R3 + R13<<2),
+// scale vector in VDB, sign byte in R10, activation pointer R1 (post-incremented by 32),
+// accumulates 8 elements into V0/V1. Exact 4-byte loads prevent over-read at the end of grid.
+// Clobbers R11, R12, V4..V8.
+#define IQ3_SIGNED_DOT_8(VDB) \
+	ADD    R9<<2, R3, R11; \
+	FMOVS  (R11), F4; \
+	ADD    R13<<2, R3, R12; \
+	MOVWU  (R12), R12; \
+	VMOV   R12, V4.S[1]; \
+	SXTL_8H(4, 4); \
+	SXTL_4S(5, 4); \
+	SXTL2_4S(6, 4); \
+	SCVTF_4S(5, 5); \
+	SCVTF_4S(6, 6); \
+	FMUL_4S(5, 5, VDB); \
+	FMUL_4S(6, 6, VDB); \
+	VDUP   R10, V7.S4; \
+	USHL_4S(8, 7, 24); \
+	VAND   V26.B16, V8.B16, V8.B16; \
+	VEOR   V8.B16, V5.B16, V5.B16; \
+	USHL_4S(8, 7, 25); \
+	VAND   V26.B16, V8.B16, V8.B16; \
+	VEOR   V8.B16, V6.B16, V6.B16; \
+	VLD1.P 32(R1), [V7.S4, V8.S4]; \
+	FMUL_4S(5, 5, 7); \
+	FMUL_4S(6, 6, 8); \
+	FADD_4S(0, 0, 5); \
+	FADD_4S(1, 1, 6)
+
+// NIBBLE_LUT_DOT_32: given 16 nibble bytes in V3.B16 (lo -> 0..15, hi -> 16..31),
+// 16-entry int8 LUT in V24.B16, 0x0F mask in V25.B16, broadcast scale in V20,
+// activation pointer R1 (post-incremented by 128), accumulates 32 elems into V0/V1.
+// Clobbers V4..V9.
+#define NIBBLE_LUT_DOT_32() \
+	VAND    V25.B16, V3.B16, V4.B16; \
+	TBL_16B(4, 24, 4); \
+	SXTL_8H(9, 4); \
+	SXTL_4S(5, 9); \
+	SXTL2_4S(6, 9); \
+	SCVTF_4S(5, 5); \
+	SCVTF_4S(6, 6); \
 	FMUL_4S(5, 5, 20); \
 	FMUL_4S(6, 6, 20); \
-	VLD1.P 32(R1), [V7.S4, V8.S4]; \
+	VLD1.P  32(R1), [V7.S4, V8.S4]; \
+	FMUL_4S(5, 5, 7); \
+	FMUL_4S(6, 6, 8); \
+	FADD_4S(0, 0, 5); \
+	FADD_4S(1, 1, 6); \
+	SXTL2_8H(9, 4); \
+	SXTL_4S(5, 9); \
+	SXTL2_4S(6, 9); \
+	SCVTF_4S(5, 5); \
+	SCVTF_4S(6, 6); \
+	FMUL_4S(5, 5, 20); \
+	FMUL_4S(6, 6, 20); \
+	VLD1.P  32(R1), [V7.S4, V8.S4]; \
+	FMUL_4S(5, 5, 7); \
+	FMUL_4S(6, 6, 8); \
+	FADD_4S(0, 0, 5); \
+	FADD_4S(1, 1, 6); \
+	USHR4_16B(4, 3); \
+	TBL_16B(4, 24, 4); \
+	SXTL_8H(9, 4); \
+	SXTL_4S(5, 9); \
+	SXTL2_4S(6, 9); \
+	SCVTF_4S(5, 5); \
+	SCVTF_4S(6, 6); \
+	FMUL_4S(5, 5, 20); \
+	FMUL_4S(6, 6, 20); \
+	VLD1.P  32(R1), [V7.S4, V8.S4]; \
+	FMUL_4S(5, 5, 7); \
+	FMUL_4S(6, 6, 8); \
+	FADD_4S(0, 0, 5); \
+	FADD_4S(1, 1, 6); \
+	SXTL2_8H(9, 4); \
+	SXTL_4S(5, 9); \
+	SXTL2_4S(6, 9); \
+	SCVTF_4S(5, 5); \
+	SCVTF_4S(6, 6); \
+	FMUL_4S(5, 5, 20); \
+	FMUL_4S(6, 6, 20); \
+	VLD1.P  32(R1), [V7.S4, V8.S4]; \
 	FMUL_4S(5, 5, 7); \
 	FMUL_4S(6, 6, 8); \
 	FADD_4S(0, 0, 5); \
@@ -451,25 +539,25 @@ sub_loop:
 	MOVBU 2(R14), R9
 	AND   $7, R6, R12
 	ORR   R12<<8, R9, R9
-	IQ1S_DOT_8()
+	IQ1_DOT_8(20)
 
 	// l = 1
 	MOVBU 3(R14), R9
 	UBFX  $3, R6, $3, R12
 	ORR   R12<<8, R9, R9
-	IQ1S_DOT_8()
+	IQ1_DOT_8(20)
 
 	// l = 2
 	MOVBU 4(R14), R9
 	UBFX  $6, R6, $3, R12
 	ORR   R12<<8, R9, R9
-	IQ1S_DOT_8()
+	IQ1_DOT_8(20)
 
 	// l = 3
 	MOVBU 5(R14), R9
 	UBFX  $9, R6, $3, R12
 	ORR   R12<<8, R9, R9
-	IQ1S_DOT_8()
+	IQ1_DOT_8(20)
 
 	ADD   $1, R5, R5
 	CMP   $8, R5
@@ -484,7 +572,387 @@ done:
 	FMOVS F0, ret+32(FP)
 	RET
 
-// func dotNVFP4NEON(raw *byte, a *float32, nblk int, e2m1 *int8, scaleTab *float32) float32
+// func dotIQ1MNEON(raw *byte, a *float32, nblk int, grid *int8) float32
+// Block (56 B, 256 elems): qs[32] [0:32], qh[16] [32:48], scales[8] (4x u16 LE) [48:56].
+TEXT ·dotIQ1MNEON(SB), NOSPLIT, $0-36
+	MOVD  raw+0(FP), R0
+	MOVD  a+8(FP), R1
+	MOVD  nblk+16(FP), R2
+	MOVD  grid+24(FP), R3
+	VMOVI $0, V0.B16
+	VMOVI $0, V1.B16
+	CMP   $0, R2
+	BLE   done
+
+	MOVW  $0x3e000000, R15 // float32(0.125)
+
+blk_loop:
+	MOVD  48(R0), R13 // four u16 scales packed in 64 bits
+	UBFX  $12, R13, $4, R4
+	LSR   $24, R13, R12
+	AND   $0x00F0, R12, R12
+	ORR   R12, R4, R4
+	LSR   $36, R13, R12
+	AND   $0x0F00, R12, R12
+	ORR   R12, R4, R4
+	LSR   $48, R13, R12
+	AND   $0xF000, R12, R12
+	ORR   R12, R4, R4
+	VMOV  R4, V29.H[0]
+	FCVTL_4S(29, 29) // F29 = d
+
+	MOVD  $0, R5 // ib = 0..7
+sub_loop:
+	// dl0 = d * float32(2*(R13&7)+1) -> V20
+	AND     $7, R13, R7
+	ADD     R7, R7, R7
+	ADD     $1, R7, R7
+	UCVTFWS R7, F20
+	FMULS   F29, F20, F20
+	DUP0_4S(20, 20)
+
+	// dl1 = d * float32(2*((R13>>3)&7)+1) -> V22
+	UBFX    $3, R13, $3, R7
+	ADD     R7, R7, R7
+	ADD     $1, R7, R7
+	UCVTFWS R7, F22
+	FMULS   F29, F22, F22
+	DUP0_4S(22, 22)
+
+	// Advance R13 by 6 (even ib) or 10 (odd ib, skipping top nibble of u16).
+	AND   $1, R5, R12
+	MOVD  $6, R7
+	ADD   R12<<2, R7, R7
+	LSR   R7, R13, R13
+
+	ADD   $32, R0, R12
+	MOVHU (R12)(R5<<1), R6 // qh[2*ib : 2*ib+2]
+	ADD   R5<<2, R0, R14   // &qs[4*ib]
+
+	// l = 0 (dl0)
+	MOVBU 0(R14), R9
+	AND   $7, R6, R12
+	ORR   R12<<8, R9, R9
+	AND   $8, R6, R7
+	LSL   $28, R7, R7
+	ORR   R15, R7, R7
+	VDUP  R7, V21.S4
+	IQ1_DOT_8(20)
+
+	// l = 1 (dl0)
+	MOVBU 1(R14), R9
+	UBFX  $4, R6, $3, R12
+	ORR   R12<<8, R9, R9
+	AND   $0x80, R6, R7
+	LSL   $24, R7, R7
+	ORR   R15, R7, R7
+	VDUP  R7, V21.S4
+	IQ1_DOT_8(20)
+
+	// l = 2 (dl1)
+	MOVBU 2(R14), R9
+	UBFX  $8, R6, $3, R12
+	ORR   R12<<8, R9, R9
+	AND   $0x800, R6, R7
+	LSL   $20, R7, R7
+	ORR   R15, R7, R7
+	VDUP  R7, V21.S4
+	IQ1_DOT_8(22)
+
+	// l = 3 (dl1)
+	MOVBU 3(R14), R9
+	UBFX  $12, R6, $3, R12
+	ORR   R12<<8, R9, R9
+	AND   $0x8000, R6, R7
+	LSL   $16, R7, R7
+	ORR   R15, R7, R7
+	VDUP  R7, V21.S4
+	IQ1_DOT_8(22)
+
+	ADD   $1, R5, R5
+	CMP   $8, R5
+	BLT   sub_loop
+
+	ADD   $56, R0, R0
+	SUBS  $1, R2, R2
+	BNE   blk_loop
+
+done:
+	REDUCE_V0V1_TO_F0()
+	FMOVS F0, ret+32(FP)
+	RET
+
+// func dotIQ3XXSNEON(raw *byte, a *float32, nblk int, grid *int8, ksigns *byte) float32
+// Block (98 B, 256 elems): d(f16) [0:2], qs[64] [2:66], aux[8] u32 [66:98].
+TEXT ·dotIQ3XXSNEON(SB), NOSPLIT, $0-44
+	MOVD  raw+0(FP), R0
+	MOVD  a+8(FP), R1
+	MOVD  nblk+16(FP), R2
+	MOVD  grid+24(FP), R3
+	MOVD  ksigns+32(FP), R4
+	VMOVI $0, V0.B16
+	VMOVI $0, V1.B16
+	CMP   $0, R2
+	BLE   done
+
+	MOVD  $ggmlArmSignLo<>(SB), R12
+	VLD1  (R12), [V24.S4]
+	MOVD  $ggmlArmSignHi<>(SB), R12
+	VLD1  (R12), [V25.S4]
+	MOVD  $ggmlArmSignBit<>(SB), R12
+	VLD1  (R12), [V26.S4]
+	FMOVS $0.5, F27
+
+blk_loop:
+	MOVHU (R0), R5
+	VMOV  R5, V29.H[0]
+	FCVTL_4S(29, 29) // F29 = d
+
+	MOVD  $0, R5 // ib = 0..7
+sub_loop:
+	ADD     $66, R0, R12
+	MOVWU   (R12)(R5<<2), R6 // aux
+	LSR     $28, R6, R7
+	UCVTFWS R7, F20
+	FADDS   F27, F20, F20
+	FMULS   F29, F20, F20
+	FMULS   F27, F20, F20
+	DUP0_4S(20, 20) // db = d * (0.5 + sc) * 0.5
+
+	ADD   $2, R0, R14
+	ADD   R5<<3, R14, R14 // &qs[8*ib]
+
+	// l = 0
+	MOVBU 0(R14), R9
+	MOVBU 1(R14), R13
+	AND   $127, R6, R12
+	MOVBU (R4)(R12), R10
+	IQ3_SIGNED_DOT_8(20)
+
+	// l = 1
+	MOVBU 2(R14), R9
+	MOVBU 3(R14), R13
+	UBFX  $7, R6, $7, R12
+	MOVBU (R4)(R12), R10
+	IQ3_SIGNED_DOT_8(20)
+
+	// l = 2
+	MOVBU 4(R14), R9
+	MOVBU 5(R14), R13
+	UBFX  $14, R6, $7, R12
+	MOVBU (R4)(R12), R10
+	IQ3_SIGNED_DOT_8(20)
+
+	// l = 3
+	MOVBU 6(R14), R9
+	MOVBU 7(R14), R13
+	UBFX  $21, R6, $7, R12
+	MOVBU (R4)(R12), R10
+	IQ3_SIGNED_DOT_8(20)
+
+	ADD   $1, R5, R5
+	CMP   $8, R5
+	BLT   sub_loop
+
+	ADD   $98, R0, R0
+	SUBS  $1, R2, R2
+	BNE   blk_loop
+
+done:
+	REDUCE_V0V1_TO_F0()
+	FMOVS F0, ret+40(FP)
+	RET
+
+// func dotIQ3SNEON(raw *byte, a *float32, nblk int, grid *int8) float32
+// Block (110 B, 256 elems): d(f16) [0:2], qs[64] [2:66], qh[8] [66:74], signs[32] [74:106], scales[4] [106:110].
+TEXT ·dotIQ3SNEON(SB), NOSPLIT, $0-36
+	MOVD  raw+0(FP), R0
+	MOVD  a+8(FP), R1
+	MOVD  nblk+16(FP), R2
+	MOVD  grid+24(FP), R3
+	VMOVI $0, V0.B16
+	VMOVI $0, V1.B16
+	CMP   $0, R2
+	BLE   done
+
+	MOVD  $ggmlArmSignLo<>(SB), R12
+	VLD1  (R12), [V24.S4]
+	MOVD  $ggmlArmSignHi<>(SB), R12
+	VLD1  (R12), [V25.S4]
+	MOVD  $ggmlArmSignBit<>(SB), R12
+	VLD1  (R12), [V26.S4]
+
+blk_loop:
+	MOVHU (R0), R4
+	VMOV  R4, V29.H[0]
+	FCVTL_4S(29, 29) // F29 = d
+
+	MOVD  $0, R5 // ib = 0..7
+sub_loop:
+	ADD     $106, R0, R12
+	LSR     $1, R5, R7
+	MOVBU   (R12)(R7), R6 // scales[ib/2]
+	AND     $1, R5, R7
+	LSL     $2, R7, R7
+	LSR     R7, R6, R6
+	AND     $0x0F, R6, R6
+	ADD     R6, R6, R6
+	ADD     $1, R6, R6 // 1 + 2*sc
+	UCVTFWS R6, F20
+	FMULS   F29, F20, F20
+	DUP0_4S(20, 20) // db = d * float32(1+2*sc)
+
+	ADD   $66, R0, R12
+	MOVBU (R12)(R5), R8 // qh[ib]
+	ADD   $2, R0, R14
+	ADD   R5<<3, R14, R14 // &qs[8*ib]
+	ADD   $74, R0, R15
+	ADD   R5<<2, R15, R15 // &signs[4*ib]
+
+	// l = 0
+	MOVBU 0(R14), R9
+	AND   $1, R8, R12
+	ORR   R12<<8, R9, R9
+	MOVBU 1(R14), R13
+	UBFX  $1, R8, $1, R12
+	ORR   R12<<8, R13, R13
+	MOVBU 0(R15), R10
+	IQ3_SIGNED_DOT_8(20)
+
+	// l = 1
+	MOVBU 2(R14), R9
+	UBFX  $2, R8, $1, R12
+	ORR   R12<<8, R9, R9
+	MOVBU 3(R14), R13
+	UBFX  $3, R8, $1, R12
+	ORR   R12<<8, R13, R13
+	MOVBU 1(R15), R10
+	IQ3_SIGNED_DOT_8(20)
+
+	// l = 2
+	MOVBU 4(R14), R9
+	UBFX  $4, R8, $1, R12
+	ORR   R12<<8, R9, R9
+	MOVBU 5(R14), R13
+	UBFX  $5, R8, $1, R12
+	ORR   R12<<8, R13, R13
+	MOVBU 2(R15), R10
+	IQ3_SIGNED_DOT_8(20)
+
+	// l = 3
+	MOVBU 6(R14), R9
+	UBFX  $6, R8, $1, R12
+	ORR   R12<<8, R9, R9
+	MOVBU 7(R14), R13
+	LSR   $7, R8, R12
+	ORR   R12<<8, R13, R13
+	MOVBU 3(R15), R10
+	IQ3_SIGNED_DOT_8(20)
+
+	ADD   $1, R5, R5
+	CMP   $8, R5
+	BLT   sub_loop
+
+	ADD   $110, R0, R0
+	SUBS  $1, R2, R2
+	BNE   blk_loop
+
+done:
+	REDUCE_V0V1_TO_F0()
+	FMOVS F0, ret+32(FP)
+	RET
+
+// func dotIQ4NLNEON(raw *byte, a *float32, nblk int, kv *int8) float32
+// Block (18 B, 32 elems): d(f16) [0:2], qs[16] [2:18] (lo -> 0..15, hi -> 16..31).
+TEXT ·dotIQ4NLNEON(SB), NOSPLIT, $0-36
+	MOVD  raw+0(FP), R0
+	MOVD  a+8(FP), R1
+	MOVD  nblk+16(FP), R2
+	MOVD  kv+24(FP), R3
+	VMOVI $0, V0.B16
+	VMOVI $0, V1.B16
+	CMP   $0, R2
+	BLE   done
+
+	VLD1  (R3), [V24.B16] // KValuesIQ4NL[0..15]
+	MOVD  $ggmlArmMask0F<>(SB), R12
+	VLD1  (R12), [V25.B16]
+
+blk_loop:
+	MOVHU (R0), R4
+	VMOV  R4, V20.H[0]
+	FCVTL_4S(20, 20)
+	DUP0_4S(20, 20) // V20 = d
+
+	ADD   $2, R0, R12
+	VLD1  (R12), [V3.B16] // 16 bytes of nibbles
+	NIBBLE_LUT_DOT_32()
+
+	ADD   $18, R0, R0
+	SUBS  $1, R2, R2
+	BNE   blk_loop
+
+done:
+	REDUCE_V0V1_TO_F0()
+	FMOVS F0, ret+32(FP)
+	RET
+
+// func dotIQ4XSNEON(raw *byte, a *float32, nblk int, kv *int8) float32
+// Block (136 B, 256 elems): d(f16) [0:2], scales_h(u16) [2:4], scales_l[4] [4:8], qs[128] [8:136].
+TEXT ·dotIQ4XSNEON(SB), NOSPLIT, $0-36
+	MOVD  raw+0(FP), R0
+	MOVD  a+8(FP), R1
+	MOVD  nblk+16(FP), R2
+	MOVD  kv+24(FP), R3
+	VMOVI $0, V0.B16
+	VMOVI $0, V1.B16
+	CMP   $0, R2
+	BLE   done
+
+	VLD1  (R3), [V24.B16] // KValuesIQ4NL[0..15]
+	MOVD  $ggmlArmMask0F<>(SB), R12
+	VLD1  (R12), [V25.B16]
+
+blk_loop:
+	MOVHU (R0), R4
+	VMOV  R4, V29.H[0]
+	FCVTL_4S(29, 29) // F29 = d
+	MOVHU 2(R0), R6  // scales_h
+
+	MOVD  $0, R5 // ib = 0..7
+sub_loop:
+	ADD     $4, R0, R12
+	LSR     $1, R5, R7
+	MOVBU   (R12)(R7), R8 // scales_l[ib/2]
+	AND     $1, R5, R7
+	LSL     $2, R7, R7
+	LSR     R7, R8, R8
+	AND     $0x0F, R8, R8
+	AND     $3, R6, R7
+	ORR     R7<<4, R8, R8
+	LSR     $2, R6, R6
+	SUB     $32, R8, R8
+	SCVTFWS R8, F20
+	FMULS   F29, F20, F20
+	DUP0_4S(20, 20) // dl = d * float32(ls-32)
+
+	ADD   $8, R0, R12
+	ADD   R5<<4, R12, R12
+	VLD1  (R12), [V3.B16] // qs[16*ib : 16*ib+16]
+	NIBBLE_LUT_DOT_32()
+
+	ADD   $1, R5, R5
+	CMP   $8, R5
+	BLT   sub_loop
+
+	ADD   $136, R0, R0
+	SUBS  $1, R2, R2
+	BNE   blk_loop
+
+done:
+	REDUCE_V0V1_TO_F0()
+	FMOVS F0, ret+32(FP)
+	RET
 // Block (36 B, 64 elems): scales[4] ue4m3 [0:4], 4 sub-blocks of 8 B [4:36].
 TEXT ·dotNVFP4NEON(SB), NOSPLIT, $0-44
 	MOVD  raw+0(FP), R0

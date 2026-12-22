@@ -36,3 +36,10 @@ func TestE2M1Doubled_matchGGMLSource(t *testing.T) {
 		t.Fatalf("E2M1Doubled %v, want kvalues_fp4 %v", E2M1Doubled, want)
 	}
 }
+
+// TestKValuesIQ4NL_matchGGMLSource pins the table to ggml-common.h's kvalues_iq4nl, written out here as it is there.
+func TestKValuesIQ4NL_matchGGMLSource(t *testing.T) {
+	if want := [16]int8{-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113}; KValuesIQ4NL != want {
+		t.Fatalf("KValuesIQ4NL %v, want kvalues_iq4nl %v", KValuesIQ4NL, want)
+	}
+}
