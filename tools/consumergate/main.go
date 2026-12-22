@@ -30,7 +30,7 @@
 //	go run -C tools ./consumergate                     # every published module @latest (watch)
 //	go run -C tools ./consumergate MOD@VER [MOD@VER…]  # explicit pairs
 //	go run -C tools ./consumergate --tag <ref>         # map one pushed tag → its module@version
-//	go run -C tools ./consumergate --head              # the TREE's copy of each published nested module,
+//	go run -C tools ./consumergate --head              # the TREE's copy of each published module,
 //	                                                   # replaces dropped, against the versions it requires (head.go)
 //
 // Env:

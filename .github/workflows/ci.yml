@@ -413,7 +413,8 @@ jobs:
     # its replaces dropped, and vetted (tested, outside gpu/) with GOWORK=off against the
     # proxy. chunk/treesitter, which has no replace, also gets the opposite leg: against the
     # tree. Two OSes because the *metal modules have packages only on darwin and the *cuda
-    # only on Linux. See tools/consumergate/head.go.
+    # only on Linux. The root module is checked here too: the macOS leg is the only job that
+    # runs its tests on darwin. See tools/consumergate/head.go.
     strategy:
       fail-fast: false
       matrix:
