@@ -581,6 +581,6 @@ aikit is the shared pure-Go substrate of a local coding stack ([goinfer.dev](htt
 
 ## License
 
-MIT. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for Go
-module licenses (`golang.org/x/sys`, `golang.org/x/text`) and [`NOTICE`](NOTICE)
+Apache-2.0. See [`LICENSE`](LICENSE), [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for Go
+module licenses (`golang.org/x/sys`, `golang.org/x/text`), and [`NOTICE`](NOTICE)
 for model attributions.

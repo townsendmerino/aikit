@@ -4,7 +4,7 @@ This is the entry point for the conventions that only live as tribal
 knowledge today — scattered across [`RELEASING.md`](RELEASING.md),
 [`docs/architecture.md`](docs/architecture.md), and code comments. It does
 not repeat what those already say well; it points at them and fills the
-gaps. aikit is [MIT-licensed](LICENSE).
+gaps. aikit is [Apache-2.0-licensed](LICENSE).
 
 ## Quick start
 
